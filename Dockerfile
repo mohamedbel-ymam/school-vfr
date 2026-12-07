@@ -48,8 +48,8 @@ RUN echo 'DirectoryIndex index.html index.php' > ./public/.htaccess \
     && echo '    RewriteEngine On' >> ./public/.htaccess \
     && echo '    RewriteBase /' >> ./public/.htaccess \
     && echo '' >> ./public/.htaccess \
-    # 2. Si l'URL commence par /api, on l'envoie à index.php (Laravel)
-    && echo '    RewriteRule ^api(/.*)?$ index.php [QSA,L]' >> ./public/.htaccess \
+    # 2. Si l'URL commence par /api, /sanctum ou /attendance(s), on l'envoie à index.php (Laravel)
+    && echo '    RewriteRule ^(api|sanctum|attendances|attendance)(/.*)?$ index.php [QSA,L]' >> ./public/.htaccess \
     && echo '' >> ./public/.htaccess \
     # 3. Si le fichier ou dossier physique existe (assets JS, CSS, images), on le sert directement
     && echo '    RewriteCond %{REQUEST_FILENAME} -f [OR]' >> ./public/.htaccess \
@@ -68,4 +68,4 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
 EXPOSE 80
-CMD ["apache2-foreground"]
+CMD ["sh", "-c", "php artisan optimize:clear && php artisan storage:link || true; php artisan migrate --force && php artisan db:seed --class=LabExperimentSeeder --force && php artisan config:cache && php artisan route:cache && exec apache2-foreground"]
