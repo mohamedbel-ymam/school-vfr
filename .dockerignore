@@ -1,0 +1,16 @@
+# Ignore local/Windows dependencies & build artifacts from Docker context
+node_modules
+**/node_modules
+vendor
+frontend/dist
+.git
+.github
+.env
+.env.*
+!.env.example
+.phpunit.result.cache
+storage/logs/*.log
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+tests

@@ -3,10 +3,10 @@ FROM node:20 AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
-RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+RUN npm ci --include=dev --no-audit --no-fund || npm install --include=dev --no-audit --no-fund
 
 COPY frontend/ ./
-RUN npm run build
+RUN node ./node_modules/vite/bin/vite.js build
 
 
 # Stage 2: PHP 8.2 + Apache Runtime for Laravel
