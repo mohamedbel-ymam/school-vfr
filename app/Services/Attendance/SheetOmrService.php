@@ -35,10 +35,16 @@ class SheetOmrService
             throw new \InvalidArgumentException("Le fichier de scan n'existe pas : {$filePath}");
         }
 
-        // 1. Load image into GD resource
+        // 1. Validate image dimensions before GD allocation (prevent image bomb DoS)
         $imageInfo = @getimagesize($filePath);
         if (!$imageInfo) {
             throw new \RuntimeException("Format d'image non valide ou illisible.");
+        }
+
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        if ($width <= 0 || $height <= 0 || $width > 6000 || $height > 6000 || ($width * $height) > 25000000) {
+            throw new \RuntimeException("Dimensions d'image non supportées.");
         }
 
         $mime = $imageInfo['mime'];

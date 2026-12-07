@@ -9,12 +9,14 @@ class UpdateBoursierRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin');
+        return (bool) ($this->user()?->isAdminOrSuperAdmin() ?? false);
     }
 
     public function rules(): array
     {
         return [
+            'first_name'     => ['sometimes', 'string', 'max:255'],
+            'last_name'      => ['sometimes', 'string', 'max:255'],
             'name'           => ['sometimes', 'string', 'max:255'],
             'email'          => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($this->boursier->user_id ?? null)],
             'password'       => ['sometimes', 'string', 'min:8'],

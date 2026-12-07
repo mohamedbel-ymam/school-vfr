@@ -1,365 +1,655 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-
-import { Card, CardContent } from "../ui/card";
-import { Button } from "../ui/button";
-import { Badge } from "../ui/badge";
-import { Separator } from "../ui/separator";
-
+import { toast } from "sonner";
 import {
-  FileText,
-  Upload,
   Calendar,
+  Clock,
+  Users,
   BookOpen,
   ClipboardList,
-  CheckCircle,
-  Clock,
+  FileText,
+  FlaskConical,
+  CheckCircle2,
+  XCircle,
+  ShieldAlert,
+  BarChart3,
+  Upload,
+  RefreshCw,
   ArrowRight,
   Sparkles,
-  QrCode,
-  Download,
+  CheckCheck,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+} from "recharts";
 
-// APIs
-import DocumentApi from "../../services/api/DocumentApi";
-import HomeworkApi from "../../services/api/HomeworkApi";
-import DegreeApi from "../../services/api/admin/DegreeApi";
-
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Skeleton } from "../ui/skeleton";
 import { useAuth } from "../../context/AuthContext";
+import { axiosClient } from "../../api/axios";
+import DashboardApi from "../../services/api/DashboardApi";
 import { TEACHER_SCHEDULE_ROUTE } from "../../router/pahts";
+import {
+  KpiCard,
+  SectionCard,
+  EmptyState,
+  DashboardSkeleton,
+  ChartTooltip,
+} from "../dashboard/DashboardPrimitives";
 
-/* ------------------------------------------------------------
- * Utils
- * ------------------------------------------------------------ */
-const unwrap = (r) => r?.data?.data?.data ?? r?.data?.data ?? [];
-
-function labelFromSubject(code, fallback = "Matière") {
-  const c = (code || "").toUpperCase().replace(/[^A-Z]/g, "");
-  switch (c) {
-    case "MATH":    return "Mathématiques";
-    case "PC":      return "Physique & Chimie";
-    case "SVT":     return "SVT";
-    case "FR":      return "Français";
-    case "ANG":     return "Anglais";
-    case "ARAB":    return "Arabe";
-    case "INFO":    return "Informatique & Algorithmique";
-    case "HISGEO":  return "Histoire-Géographie";
-    case "EDUCISL": return "Éducation islamique";
-    default:        return fallback;
-  }
-}
-
-function Header({ title, icon }) {
-  return (
-    <div className="p-4 sm:p-5 flex items-center justify-between border-b border-border/60">
-      <div className="flex items-center gap-2.5 text-foreground font-bold text-base">
-        <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-          {icon}
-        </div>
-        <span>{title}</span>
-      </div>
-    </div>
-  );
-}
-
-function EmptyState({ text, action }) {
-  return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-dashed border-border p-6 text-center sm:text-left bg-muted/20">
-      <p className="text-xs sm:text-sm text-muted-foreground">{text}</p>
-      {action}
-    </div>
-  );
-}
+const SUBJECT_LABELS = {
+  pc: "Physique & Chimie",
+  math: "Mathématiques",
+  bio_geo: "SVT",
+};
 
 export default function TeacherDashboard() {
   const { user } = useAuth();
-
-  const teacherFullName =
-    `${user?.firstname ?? ""} ${user?.lastname ?? ""}`.trim() || user?.name || "Enseignant";
-
-  const subjectCode =
-    user?.subject?.code ||
-    user?.subject_code ||
-    null;
-
-  const subjectName =
-    user?.subject?.name ||
-    user?.subject_name ||
-    "Matière";
-
-  const subjectLabel = labelFromSubject(subjectCode, subjectName);
-
-  // Data
-  const [docs, setDocs] = useState([]);
-  const [hws, setHws] = useState([]);
-  const [degrees, setDegrees] = useState([]);
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Load data
-  useEffect(() => {
-    (async () => {
-      try {
-        const [d, h, deg] = await Promise.all([
-          DocumentApi.listTeacher({ per_page: 5 }),
-          HomeworkApi.listTeacher({ per_page: 5 }),
-          DegreeApi.publicList({ per_page: 1000 }),
-        ]);
+  // Embedded Quick Attendance Taker state
+  const [selectedDegreeId, setSelectedDegreeId] = useState("");
+  const [roster, setRoster] = useState({ session: null, students: [] });
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [markingId, setMarkingId] = useState(null);
 
-        setDocs(unwrap(d));
-        setHws(unwrap(h));
+  // Chart tab: 'distribution' | 'classes'
+  const [chartTab, setChartTab] = useState("distribution");
 
-        const degList =
-          Array.isArray(deg?.data?.data)
-            ? deg.data.data
-            : Array.isArray(deg?.data)
-            ? deg.data
-            : [];
+  const teacherName =
+    `${user?.firstname ?? ""} ${user?.lastname ?? ""}`.trim() ||
+    user?.name ||
+    "Enseignant";
+  const subjectName = user?.subject?.name || user?.subject_name || "Matière";
 
-        setDegrees(degList);
-      } catch {
-        // silent
-      } finally {
-        setLoading(false);
+  const loadSummary = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await DashboardApi.teacherSummary();
+      const payload = res?.data?.data ?? null;
+      setData(payload);
+
+      if (payload?.classes?.length) {
+        setSelectedDegreeId((prev) => prev || String(payload.classes[0].id));
       }
-    })();
+      if (isRefresh) toast.success("Tableau de bord actualisé.");
+    } catch {
+      toast.error("Impossible de charger votre tableau de bord.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  // Degree name resolver
-  const degreeNameOf = useMemo(() => {
-    const map = new Map();
-    degrees.forEach((d) => {
-      map.set(String(d.id), d.name ?? `Degré #${d.id}`);
-    });
+  useEffect(() => {
+    loadSummary(false);
+  }, [loadSummary]);
 
-    return (row) => {
-      if (row?.degree?.name) return row.degree.name;
-      if (row?.degree_name) return row.degree_name;
-      if (row?.degree_id && map.get(String(row.degree_id)))
-        return map.get(String(row.degree_id));
-      return row?.degree_id ? `Degré #${row.degree_id}` : "—";
-    };
-  }, [degrees]);
+  // Load attendance roster when teacher selects a class
+  const loadRoster = useCallback(async (degreeId) => {
+    if (!degreeId) return;
+    setRosterLoading(true);
+    try {
+      const res = await axiosClient.get("/enseignant/attendance/roster", {
+        params: { degree_id: degreeId },
+      });
+      setRoster({
+        session: res?.data?.session ?? null,
+        students: Array.isArray(res?.data?.students) ? res.data.students : [],
+      });
+    } catch {
+      setRoster({ session: null, students: [] });
+    } finally {
+      setRosterLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedDegreeId) {
+      loadRoster(selectedDegreeId);
+    }
+  }, [selectedDegreeId, loadRoster]);
+
+  async function handleQuickMark(studentId, status) {
+    if (!roster.session?.id) return;
+    setMarkingId(studentId);
+
+    // Optimistic update
+    const prevStudents = roster.students;
+    setRoster((r) => ({
+      ...r,
+      students: r.students.map((s) =>
+        s.id === studentId ? { ...s, status } : s
+      ),
+    }));
+
+    try {
+      await axiosClient.put("/enseignant/attendance/mark", {
+        session_id: roster.session.id,
+        student_id: studentId,
+        status,
+      });
+    } catch {
+      setRoster((r) => ({ ...r, students: prevStudents }));
+      toast.error("Échec de l'enregistrement de la présence.");
+    } finally {
+      setMarkingId(null);
+    }
+  }
+
+  if (loading && !data) {
+    return <DashboardSkeleton kpiCount={4} />;
+  }
+
+  const kpis = data?.kpis ?? {};
+  const classes = data?.classes ?? [];
+  const todaySchedule = data?.today_schedule ?? [];
+  const gradeDistribution = data?.grade_distribution ?? [];
+  const classAverages = data?.class_averages ?? [];
+  const upcomingHomeworks = data?.upcoming_homeworks ?? [];
+  const recentDocuments = data?.recent_documents ?? [];
+  const elabActivities = data?.elab_activities ?? [];
+
+  const markedCount = roster.students.filter(
+    (s) => s.status && s.status !== "not_marked"
+  ).length;
 
   return (
-    <div className="space-y-6">
-      {/* HEADER BANNER */}
-      <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* HERO HEADER */}
+      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-900 text-white p-6 sm:p-7 shadow-sm">
+        <div className="absolute -right-14 -top-14 h-52 w-52 rounded-full bg-emerald-400/20 blur-3xl pointer-events-none" />
+
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-emerald-200 border border-white/10">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Espace Enseignant • Direction Pédagogique</span>
+              <span>{subjectName} • {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Bonjour, Pr. {teacherFullName} 👋
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Bonjour, Pr. {teacherName}
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Gérez vos cours, publiez des devoirs surveillés et validez l'assiduité de vos classes.
+            <p className="text-sm text-emerald-100/80 max-w-2xl">
+              Consultez vos séances du jour, prenez les présences en un clic, suivez les résultats de vos classes et lancez vos ateliers E-Lab.
             </p>
           </div>
 
-          <div className="shrink-0">
-            <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-3.5 py-1.5 text-xs font-semibold rounded-full">
-              {subjectLabel}
-            </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-xl bg-white/12 text-white hover:bg-white/20 border border-white/15"
+              onClick={() => loadSummary(true)}
+              disabled={refreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
+              Actualiser
+            </Button>
+            <Button asChild size="sm" className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white">
+              <Link to="/enseignant/devoirs">
+                <Upload className="h-3.5 w-3.5 mr-1.5" />
+                Publier un devoir
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="secondary" className="rounded-xl bg-white text-slate-900 hover:bg-slate-100">
+              <Link to="/lab">
+                <FlaskConical className="h-3.5 w-3.5 mr-1.5 text-emerald-700" />
+                E-Lab Sciences
+              </Link>
+            </Button>
           </div>
-        </div>
-
-        {/* QUICK ACTIONS BAR */}
-        <div className="mt-6 pt-5 border-t border-border/60 flex flex-wrap gap-2.5">
-          <Link to="/enseignant/attendance">
-            <Button size="sm" className="gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm font-semibold">
-              <QrCode className="h-4 w-4" />
-              <span>Faire l'appel (Scan QR)</span>
-            </Button>
-          </Link>
-
-          <Link to="/enseignant/devoirs">
-            <Button size="sm" className="gap-2 rounded-xl font-semibold shadow-sm">
-              <ClipboardList className="h-4 w-4" />
-              <span>Donner un devoir</span>
-            </Button>
-          </Link>
-
-          <Link to="/enseignant/documents">
-            <Button size="sm" variant="secondary" className="gap-2 rounded-xl border border-border">
-              <Upload className="h-4 w-4" />
-              <span>Déposer un document</span>
-            </Button>
-          </Link>
-
-          <Link to={TEACHER_SCHEDULE_ROUTE}>
-            <Button size="sm" variant="outline" className="gap-2 rounded-xl border border-border">
-              <Calendar className="h-4 w-4" />
-              <span>Mon emploi du temps</span>
-            </Button>
-          </Link>
         </div>
       </div>
 
-      {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Documents actifs</span>
-            <FileText className="h-4 w-4 text-primary" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-foreground">
-            {loading ? "…" : docs.length}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Supports partagés</div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Devoirs publiés</span>
-            <ClipboardList className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-foreground">
-            {loading ? "…" : hws.length}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Évaluations et exercices</div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Matière d'enseignement</span>
-            <BookOpen className="h-4 w-4 text-indigo-500" />
-          </div>
-          <div className="text-sm sm:text-base font-bold text-foreground truncate">
-            {subjectLabel}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Spécialité certifiée</div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Niveaux pris en charge</span>
-            <CheckCircle className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-foreground">
-            {degrees.length ? Math.min(degrees.length, 6) : "—"}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Groupes et filières</div>
-        </div>
+      {/* KPI ROW */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <KpiCard
+          label="Séances aujourd'hui"
+          value={kpis.today_sessions ?? 0}
+          subtext={`${kpis.weekly_slots ?? 0} créneaux cette semaine`}
+          icon={Calendar}
+          accent="emerald"
+          to={TEACHER_SCHEDULE_ROUTE}
+        />
+        <KpiCard
+          label="Classes assignées"
+          value={kpis.assigned_classes ?? 0}
+          subtext={`${kpis.total_students ?? 0} élèves suivis`}
+          icon={Users}
+          accent="sky"
+          to="/enseignant/attendance"
+        />
+        <KpiCard
+          label="Moyenne des notes"
+          value={kpis.avg_on_20 != null ? `${kpis.avg_on_20}/20` : "—"}
+          subtext={`${kpis.grades_count ?? 0} notes saisies`}
+          icon={BarChart3}
+          accent="indigo"
+          to="/enseignant/notes"
+        />
+        <KpiCard
+          label="Ressources & Examens"
+          value={(kpis.documents_count ?? 0) + (kpis.homeworks_count ?? 0)}
+          subtext={`${kpis.homeworks_count ?? 0} devoirs • ${kpis.tests_count ?? 0} examens`}
+          icon={BookOpen}
+          accent="amber"
+          to="/enseignant/tests"
+        />
       </div>
 
-      {/* CONTENT GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* DOCUMENTS */}
-        <Card className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
-          <CardContent className="p-0">
-            <Header
-              title="Mes derniers documents publiés"
-              icon={<FileText className="h-4 w-4" />}
+      {/* TODAY'S SCHEDULE + QUICK ATTENDANCE TAKER */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <SectionCard
+          className="xl:col-span-5"
+          title="Séances d'aujourd'hui"
+          subtitle="Votre emploi du temps du jour"
+          icon={Clock}
+          accent="emerald"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to={TEACHER_SCHEDULE_ROUTE}>
+                Semaine <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Link>
+            </Button>
+          }
+        >
+          {todaySchedule.length === 0 ? (
+            <EmptyState
+              icon={Calendar}
+              title="Aucune séance programmée aujourd'hui"
+              description="Consultez votre emploi du temps complet pour préparer vos prochains cours."
+              compact
+              action={
+                <Button asChild size="sm" variant="outline">
+                  <Link to={TEACHER_SCHEDULE_ROUTE}>Voir l'emploi du temps</Link>
+                </Button>
+              }
             />
+          ) : (
+            <div className="space-y-3">
+              {todaySchedule.map((slot) => (
+                <div
+                  key={slot.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/20 p-3.5 hover:border-emerald-500/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-2.5 py-2 text-center shrink-0">
+                      <p className="text-xs font-bold leading-none">
+                        {slot.start_time || "--:--"}
+                      </p>
+                      <p className="text-[10px] opacity-80 mt-0.5">
+                        {slot.end_time || ""}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {slot.degree_name}
+                        {slot.group_name ? ` • ${slot.group_name}` : ""}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {slot.subject_name}
+                        {slot.room_name ? ` • Salle ${slot.room_name}` : ""}
+                      </p>
+                    </div>
+                  </div>
 
-            <div className="p-5">
-              {docs.length === 0 ? (
-                <EmptyState
-                  text="Aucun support de cours ou fiche d'exercices récent."
-                  action={
-                    <Link to="/enseignant/documents">
-                      <Button size="sm" className="gap-2 rounded-xl">
-                        <Upload className="h-4 w-4" />
-                        Partager un document
+                  <div className="flex items-center gap-2 shrink-0">
+                    {slot.attendance_marked ? (
+                      <Badge
+                        variant="outline"
+                        className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]"
+                      >
+                        <CheckCheck className="h-3 w-3 mr-1" /> Fait
+                      </Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs rounded-lg"
+                        onClick={() => setSelectedDegreeId(String(slot.degree_id))}
+                      >
+                        Appel
                       </Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {docs.map((d) => (
-                    <li
-                      key={d.id}
-                      className="p-3.5 rounded-2xl border border-border bg-background/50 hover:bg-muted/40 transition-colors flex items-center justify-between gap-4"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="font-bold text-sm text-foreground truncate">{d.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {d.subject_name ? `${d.subject_name} • ` : ""}
-                          Degré : <strong className="text-foreground">{degreeNameOf(d)}</strong>
-                        </p>
-                      </div>
-
-                      {d.file_url && (
-                        <a
-                          href={d.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold shrink-0 transition-colors"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          <span>Fichier</span>
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </SectionCard>
 
-        {/* HOMEWORKS */}
-        <Card className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
-          <CardContent className="p-0">
-            <Header
-              title="Mes derniers devoirs assignés"
-              icon={<BookOpen className="h-4 w-4" />}
+        {/* QUICK ATTENDANCE TAKER */}
+        <SectionCard
+          className="xl:col-span-7"
+          title="Appel rapide (Aujourd'hui)"
+          subtitle={
+            roster.session
+              ? `${roster.session.degree_name} • ${markedCount}/${roster.students.length} élèves marqués`
+              : "Sélectionnez une de vos classes assignées"
+          }
+          icon={CheckCircle2}
+          accent="sky"
+          action={
+            classes.length > 0 && (
+              <select
+                value={selectedDegreeId}
+                onChange={(e) => setSelectedDegreeId(e.target.value)}
+                className="h-8 rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.students_count})
+                  </option>
+                ))}
+              </select>
+            )
+          }
+        >
+          {classes.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="Aucune classe assignée"
+              description="Dès qu'un emploi du temps vous est attribué, vos élèves apparaîtront ici pour la prise d'appel rapide."
+              compact
             />
-
-            <div className="p-5">
-              {hws.length === 0 ? (
-                <EmptyState
-                  text="Aucun devoir ou travail à la maison récent."
-                  action={
-                    <Link to="/enseignant/devoirs">
-                      <Button size="sm" className="gap-2 rounded-xl">
-                        <ClipboardList className="h-4 w-4" />
-                        Donner un devoir
-                      </Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {hws.map((d) => (
-                    <li
-                      key={d.id}
-                      className="p-3.5 rounded-2xl border border-border bg-background/50 hover:bg-muted/40 transition-colors flex items-center justify-between gap-4"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="font-bold text-sm text-foreground truncate">{d.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {d.subject_name ? `${d.subject_name} • ` : ""}
-                          Degré : <strong className="text-foreground">{degreeNameOf(d)}</strong>
-                          {d.due_at && (
-                            <span className="text-amber-600 dark:text-amber-400 font-medium">
-                              {" "}• Échéance : {new Date(d.due_at).toLocaleDateString()}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-
-                      {d.file_url && (
-                        <a
-                          href={d.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold shrink-0 transition-colors"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          <span>Sujet</span>
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+          ) : rosterLoading ? (
+            <div className="space-y-2.5">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-xl" />
+              ))}
             </div>
-          </CardContent>
-        </Card>
+          ) : roster.students.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="Aucun élève dans cette classe"
+              compact
+            />
+          ) : (
+            <div className="max-h-72 overflow-y-auto pr-1 space-y-2">
+              {roster.students.map((st) => {
+                const isBusy = markingId === st.id;
+                return (
+                  <div
+                    key={st.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-background/70 px-3 py-2"
+                  >
+                    <span className="text-sm font-medium text-foreground truncate">
+                      {st.full_name}
+                    </span>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleQuickMark(st.id, "presence")}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                          st.status === "presence"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "bg-muted text-muted-foreground hover:bg-emerald-500/15 hover:text-emerald-700"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Présent</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleQuickMark(st.id, "absence")}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                          st.status === "absence"
+                            ? "bg-rose-600 text-white shadow-xs"
+                            : "bg-muted text-muted-foreground hover:bg-rose-500/15 hover:text-rose-700"
+                        }`}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Absent</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleQuickMark(st.id, "absence_justifiee")}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                          st.status === "absence_justifiee"
+                            ? "bg-amber-500 text-white shadow-xs"
+                            : "bg-muted text-muted-foreground hover:bg-amber-500/15 hover:text-amber-700"
+                        }`}
+                        title="Absence justifiée"
+                      >
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        <span className="hidden md:inline">Justifié</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* GRADE DISTRIBUTION CHART + E-LAB SHORTCUTS */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <SectionCard
+          className="xl:col-span-7"
+          title="Répartition des notes & moyennes"
+          subtitle="Analyse des évaluations saisies dans vos classes"
+          icon={BarChart3}
+          accent="indigo"
+          action={
+            <div className="inline-flex rounded-xl bg-muted p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setChartTab("distribution")}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  chartTab === "distribution"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Distribution (/20)
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartTab("classes")}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  chartTab === "classes"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Par classe
+              </button>
+            </div>
+          }
+        >
+          {kpis.grades_count === 0 ? (
+            <EmptyState
+              icon={BarChart3}
+              title="Aucune note enregistrée"
+              description="Saisissez vos premières évaluations pour visualiser la courbe de répartition."
+              compact
+              action={
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/enseignant/notes">Saisir des notes</Link>
+                </Button>
+              }
+            />
+          ) : chartTab === "distribution" ? (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={gradeDistribution} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/60" />
+                  <XAxis dataKey="band" tick={{ fontSize: 12 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip content={<ChartTooltip suffix=" copies" />} />
+                  <Bar dataKey="count" name="Copies" radius={[8, 8, 0, 0]} maxBarSize={48}>
+                    {gradeDistribution.map((b, i) => (
+                      <Cell key={i} fill={b.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={classAverages} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/60" />
+                  <XAxis dataKey="degree_name" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[0, 20]} tick={{ fontSize: 11 }} />
+                  <Tooltip content={<ChartTooltip suffix="/20" />} />
+                  <Bar dataKey="avg_on_20" name="Moyenne" fill="#6366f1" radius={[8, 8, 0, 0]} maxBarSize={48} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </SectionCard>
+
+        {/* E-LAB ACTIVITIES LAUNCHER */}
+        <SectionCard
+          className="xl:col-span-5"
+          title="Raccourcis E-Lab Sciences"
+          subtitle="Lancez une simulation interactive avec vos classes"
+          icon={FlaskConical}
+          accent="violet"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/lab">
+                Catalogue <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Link>
+            </Button>
+          }
+        >
+          {elabActivities.length === 0 ? (
+            <EmptyState
+              icon={FlaskConical}
+              title="Aucun atelier E-Lab publié"
+              description="Le catalogue d'expériences interactives apparaîtra dès publication."
+              compact
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {elabActivities.map((exp) => (
+                <Link
+                  key={exp.id}
+                  to={`/lab/${exp.slug}`}
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2.5 hover:border-violet-500/40 hover:bg-violet-500/5 transition-all"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground group-hover:text-violet-600 dark:group-hover:text-violet-300 truncate">
+                      {exp.title}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {SUBJECT_LABELS[exp.subject] || exp.subject}
+                      {Array.isArray(exp.level_tags) && exp.level_tags.length > 0
+                        ? ` • ${exp.level_tags.join(", ")}`
+                        : ""}
+                    </p>
+                  </div>
+                  <Badge variant="secondary" className="shrink-0 text-[11px]">
+                    Lancer
+                  </Badge>
+                </Link>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* RECENT HOMEWORKS & DOCUMENTS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <SectionCard
+          title="Devoirs à venir"
+          subtitle="Vos derniers devoirs publiés"
+          icon={ClipboardList}
+          accent="amber"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/enseignant/devoirs">Gérer</Link>
+            </Button>
+          }
+        >
+          {upcomingHomeworks.length === 0 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title="Aucun devoir en cours"
+              description="Assignez un devoir pour vos classes depuis la page Devoirs."
+              compact
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {upcomingHomeworks.map((hw) => (
+                <div
+                  key={hw.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{hw.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {hw.degree?.name || "Classe"}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="text-[11px] shrink-0">
+                    {hw.due_at ? new Date(hw.due_at).toLocaleDateString("fr-FR") : "Sans échéance"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title="Documents partagés"
+          subtitle="Supports de cours récents"
+          icon={FileText}
+          accent="sky"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/enseignant/documents">Gérer</Link>
+            </Button>
+          }
+        >
+          {recentDocuments.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="Aucun document partagé"
+              description="Téléversez vos fiches PDF pour vos élèves."
+              compact
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {recentDocuments.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{doc.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {doc.degree?.name || "Classe"}
+                    </p>
+                  </div>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    {doc.created_at ? new Date(doc.created_at).toLocaleDateString("fr-FR") : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
       </div>
     </div>
   );

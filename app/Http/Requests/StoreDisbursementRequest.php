@@ -8,7 +8,7 @@ class StoreDisbursementRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin');
+        return (bool) ($this->user()?->isAdminOrSuperAdmin() ?? false);
     }
 
     public function rules(): array

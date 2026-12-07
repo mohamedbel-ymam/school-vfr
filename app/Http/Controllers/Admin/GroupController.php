@@ -11,7 +11,12 @@ class GroupController extends Controller
 {
     public function index()
     {
-        $groups = Group::with(['degree', 'students', 'teachers'])->get();
+        $groups = Group::with([
+            'degree:id,name,slug',
+            'students:id,firstname,lastname,email,degree_id',
+            'students.degree:id,name,slug',
+            'teachers:id,firstname,lastname,email,subject_id',
+        ])->get();
         return response()->json($groups);
     }
 
@@ -30,7 +35,12 @@ class GroupController extends Controller
 
     public function show(Group $group)
     {
-        return response()->json($group->load(['degree', 'students', 'teachers']));
+        return response()->json($group->load([
+            'degree:id,name,slug',
+            'students:id,firstname,lastname,email,degree_id',
+            'students.degree:id,name,slug',
+            'teachers:id,firstname,lastname,email,subject_id',
+        ]));
     }
 
     public function update(Request $request, Group $group)

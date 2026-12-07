@@ -375,22 +375,6 @@ export default function UserLogin() {
                 {isSubmitting && <Loader className="mr-2 size-4 animate-spin" />}
                 {locked ? `Patientez (${secondsLeft}s)` : "Ouvrir ma session"}
               </Button>
-
-              {/* Reset attempts limiter link if locked in test */}
-              {limit.fails > 0 && (
-                <div className="text-center pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetLimiter();
-                      form.clearErrors("root");
-                    }}
-                    className="text-[11px] text-muted-foreground hover:underline"
-                  >
-                    Réinitialiser le compteur de tentatives
-                  </button>
-                </div>
-              )}
             </form>
           </Form>
         </div>

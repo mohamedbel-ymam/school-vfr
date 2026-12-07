@@ -5,6 +5,7 @@ import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
+import { isSafeUrl } from "../../utils/sanitizeHtml";
 
 export default function TipTapEditor({ value, onChange }) {
   const editor = useEditor({
@@ -67,9 +68,12 @@ export default function TipTapEditor({ value, onChange }) {
         </button>
 
         <button
+          type="button"
           onClick={() => {
-            const url = prompt("Insérer un lien URL :");
-            if (url) editor.chain().focus().setLink({ href: url }).run();
+            const url = prompt("Insérer un lien URL (https://...) :");
+            if (url && isSafeUrl(url)) {
+              editor.chain().focus().setLink({ href: url.trim() }).run();
+            }
           }}
           className="px-2 py-1 border rounded"
         >
@@ -77,9 +81,12 @@ export default function TipTapEditor({ value, onChange }) {
         </button>
 
         <button
+          type="button"
           onClick={() => {
-            const url = prompt("URL de l'image :");
-            if (url) editor.chain().focus().setImage({ src: url }).run();
+            const url = prompt("URL de l'image (https://...) :");
+            if (url && isSafeUrl(url)) {
+              editor.chain().focus().setImage({ src: url.trim() }).run();
+            }
           }}
           className="px-2 py-1 border rounded"
         >

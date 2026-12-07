@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             // DegreeSeeder::class, // only if you have one; otherwise UserSeeder will create a default degree if needed
             SubjectSeeder::class,
             RoomSeeder::class,
+            LabExperimentSeeder::class,
         ]);
 
         // 2) Users (creates/updates admin@school.com, enseignant@school.com, etc.,

@@ -18,6 +18,7 @@ import {
   Settings,
   LogOut,
   StarIcon,
+  FlaskConical,
 } from "lucide-react";
 
 /**
@@ -33,16 +34,15 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
 
   const items = [
     { label: "Tableau de bord", to: "/élève/tableau de bord", icon: House },
-    { label: "Cours",           to: "/élève/courses",         icon: BookOpen },
-    { label: "Devoirs",         to: "/élève/devoirs",     icon: ClipboardList },
-    { label: "Emploi du temps", to: "/élève/emploi du temps",  icon: CalendarDays },
+    { label: "E-Lab Sciences",  to: "/lab",                   icon: FlaskConical },
+    { label: "Devoirs",         to: "/élève/devoirs",         icon: ClipboardList },
+    { label: "Emploi du temps", to: "/élève/emploi du temps", icon: CalendarDays },
     { label: "Notes & relevés", to: "/élève/notes",           icon: BarChart2 },
-    { label: "Discipline",      to: "/élève/discipline",           icon: StarIcon },
-    { label: "Messages",        to: "/élève/messages",         icon: MessageSquare },
-    { label: "Examens",         to: "/élève/tests",            icon: ClipboardList },
-    { label: "Événements",      to: "/élève/événements",       icon: CalendarDays },
-    { label: "Documents",       to: "/élève/documents",        icon: FileText },
-    { label: "Paramètres",      to: "/élève/paramètres",       icon: Settings },
+    { label: "Discipline",      to: "/élève/discipline",      icon: StarIcon },
+    { label: "Examens",         to: "/élève/tests",           icon: BookOpen },
+    { label: "Événements",      to: "/élève/événements",      icon: CalendarDays },
+    { label: "Documents",       to: "/élève/documents",       icon: FileText },
+    { label: "Paramètres",      to: "/élève/paramètres",      icon: Settings },
   ];
 
   const handleLogout = async () => {

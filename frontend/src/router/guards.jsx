@@ -1,9 +1,7 @@
 // src/router/guards.jsx
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { LOGIN_ROUTE } from "./pahts.js";
-
-/* ---------------- Helpers ---------------- */
+import { LOGIN_ROUTE, startPathForUser } from "./pahts.js";
 
 function hasRole(user, needed) {
   if (!user) return false;
@@ -15,10 +13,13 @@ function hasRole(user, needed) {
     : [];
 
   const neededArr = Array.isArray(needed) ? needed : [needed];
-  return neededArr.some((r) => userRoles.includes(r));
-}
+  // Treat superadmin as authorized wherever admin is allowed
+  const expanded = neededArr.includes("admin")
+    ? [...neededArr, "superadmin"]
+    : neededArr;
 
-/* ---------------- Guards ---------------- */
+  return expanded.some((r) => userRoles.includes(r));
+}
 
 export function RequireAuth() {
   const { user, loading } = useAuth();
@@ -37,7 +38,7 @@ export function GuestOnly() {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={startPathForUser(user)} replace />;
   }
   return <Outlet />;
 }
@@ -48,7 +49,9 @@ export function RequireRole({ roles }) {
   if (loading) return null;
   if (!user) return <Navigate to={LOGIN_ROUTE} replace />;
 
-  return hasRole(user, roles)
-    ? <Outlet />
-    : <Navigate to="/unauthorized" replace />;
+  return hasRole(user, roles) ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/unauthorized" replace />
+  );
 }

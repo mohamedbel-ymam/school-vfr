@@ -9,7 +9,7 @@ class StoreContributionRequest extends FormRequest
     public function authorize(): bool
     {
         // Only boursiers can create their own contribution proposals
-        return $this->user()?->hasRole('boursier');
+        return (bool) ($this->user()?->hasAnyRoleSafe(['boursier']) ?? false);
     }
 
     public function rules(): array

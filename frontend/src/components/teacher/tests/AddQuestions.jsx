@@ -4,6 +4,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import TipTapEditor from "../../ui/TipTapEditor.jsx";
 
 import { axiosClient } from "../../../api/axios";
+import { stripHtmlToText } from "../../../utils/sanitizeHtml";
 import { Card, CardHeader, CardTitle, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -362,12 +363,9 @@ export default function AddQuestions() {
                 </span>
               </div>
 
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: q.statement.slice(0, 200) + "...",
-                }}
-                className="text-sm"
-              />
+              <div className="text-sm text-foreground">
+                {stripHtmlToText(q.statement, 200)}
+              </div>
 
               {q.categories?.length > 0 && (
                 <div className="flex gap-1 flex-wrap">

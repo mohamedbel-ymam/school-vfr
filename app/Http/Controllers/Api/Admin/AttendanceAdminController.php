@@ -130,11 +130,15 @@ public function weekly(Request $request)
         $end   = (clone $start)->endOfMonth();
 
         $data = AttendanceRecord::query()
-            ->whereHas('session', fn($q) =>
+            ->whereHas('session', fn ($q) =>
                 $q->where('degree_id', $request->degree_id)
-                  ->whereBetween('session_date', [$start->toDateString(), $end->toDateString()])
+                    ->whereBetween('session_date', [$start->toDateString(), $end->toDateString()])
             )
-	    ->with(['student:id,firstname,lastname,degree_id,avatar_url,avatar_status', 'session:id,session_date,degree_id'])
+            ->with([
+                'student:id,firstname,lastname,degree_id,avatar_url,avatar_status',
+                'student.degree:id,name,slug',
+                'session:id,session_date,degree_id',
+            ])
             ->get();
 
         return response()->json([
@@ -216,25 +220,26 @@ public function backfill(Request $request)
     }
 
     $studentIds = $studentsQuery->pluck('id')->all();
+    $now = now();
+    $rows = array_map(fn ($sid) => [
+        'attendance_session_id' => $session->id,
+        'student_id'            => $sid,
+        'status'                => $request->default_status,
+        'date'                  => $session->session_date,
+        'marked_by'             => $request->user()->id,
+        'marked_at'             => $now,
+        'created_at'            => $now,
+        'updated_at'            => $now,
+    ], $studentIds);
 
-    foreach ($studentIds as $sid) {
+    if (!empty($rows)) {
         if ($onlyMissing) {
-            \App\Models\AttendanceRecord::firstOrCreate(
-                ['attendance_session_id' => $session->id, 'student_id' => $sid],
-                [
-                    'status'    => $request->default_status,
-                    'marked_by' => $request->user()->id,
-                    'marked_at' => now(),
-                ]
-            );
+            \App\Models\AttendanceRecord::insertOrIgnore($rows);
         } else {
-            \App\Models\AttendanceRecord::updateOrCreate(
-                ['attendance_session_id' => $session->id, 'student_id' => $sid],
-                [
-                    'status'    => $request->default_status,
-                    'marked_by' => $request->user()->id,
-                    'marked_at' => now(),
-                ]
+            \App\Models\AttendanceRecord::upsert(
+                $rows,
+                ['attendance_session_id', 'student_id'],
+                ['status', 'date', 'marked_by', 'marked_at', 'updated_at']
             );
         }
     }

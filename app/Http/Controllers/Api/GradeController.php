@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Grade;
-use Illuminate\Http\Request;
+use App\Models\User;
 use App\Support\AppliesTermDateFilter;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
 
 class GradeController extends Controller
 {
@@ -17,23 +18,43 @@ class GradeController extends Controller
         $this->authorize('viewAny', Grade::class);
 
         $q = Grade::query()
-            ->with(['subject:id,name', 'student:id,firstname,lastname,email', 'teacher:id,firstname,lastname'])
+            ->with([
+                'subject:id,name',
+                'student:id,firstname,lastname,email,degree_id',
+                'student.degree:id,name,slug',
+                'teacher:id,firstname,lastname',
+            ])
             ->latest();
 
-        if ($request->filled('student_id')) $q->where('student_id', $request->integer('student_id'));
-        if ($request->filled('subject_id')) $q->where('subject_id', $request->integer('subject_id'));
+        if ($request->filled('student_id')) {
+            $q->where('student_id', $request->integer('student_id'));
+        }
+        if ($request->filled('subject_id')) {
+            $q->where('subject_id', $request->integer('subject_id'));
+        }
         if ($request->filled('term')) {
             $term = (string) $request->string('term');
             $q->where('term', $term);
             $this->applyTermDateFilter($q, $term);
         }
 
-        // safe default: teacher sees only what they entered
-        if ($request->user()->hasRole('teacher')) {
-            $q->where('teacher_id', $request->user()->id);
+        // Teachers (non-admin) only see grades they own/entered
+        $user = $request->user();
+        if (!$user->isAdminOrSuperAdmin()) {
+            $q->where(function ($sub) use ($user) {
+                $sub->where('teacher_id', $user->id)
+                    ->orWhere('entered_by', $user->id);
+            });
         }
 
-        return response()->json($q->paginate(20));
+        $perPage = max(1, min((int) $request->integer('per_page', 20), 100));
+
+        $page = $q->paginate($perPage);
+        $page->setCollection(
+            $page->getCollection()->map(fn ($g) => (new \App\Http\Resources\GradeResource($g))->resolve())
+        );
+
+        return response()->json($page);
     }
 
     public function store(Request $request)
@@ -50,13 +71,44 @@ class GradeController extends Controller
             'score'      => ['required', 'numeric', 'min:0'],
             'max_score'  => ['required', 'numeric', 'min:1'],
             'graded_at'  => ['nullable', 'date'],
-            'comment'    => ['nullable', 'string'],
+            'comment'    => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $data['entered_by'] = $request->user()->id;
+        if ((float) $data['score'] > (float) $data['max_score']) {
+            return response()->json([
+                'message' => 'La note ne peut pas dépasser le barème maximal.',
+                'errors'  => ['score' => ['score must be <= max_score']],
+            ], 422);
+        }
+
+        $student = User::findOrFail((int) $data['student_id']);
+        if (!$student->isStudent()) {
+            return response()->json([
+                'message' => 'L\'utilisateur sélectionné n\'est pas un élève.',
+                'errors'  => ['student_id' => ['Invalid student']],
+            ], 422);
+        }
+
+        $user = $request->user();
+        if (!$user->isAdminOrSuperAdmin()) {
+            // Prevent teacher impersonation
+            $data['teacher_id'] = $user->id;
+
+            // Enforce subject scope
+            if (!$user->canTeachSubject((int) $data['subject_id'])) {
+                return response()->json(['message' => 'Vous n\'êtes pas autorisé à noter cette matière.'], 403);
+            }
+
+            // Enforce class/degree scope when student belongs to a degree
+            if ($student->degree_id !== null && !$user->canAccessDegree((int) $student->degree_id)) {
+                return response()->json(['message' => 'Cet élève n\'appartient pas à vos classes assignées.'], 403);
+            }
+        }
+
+        $data['entered_by'] = $user->id;
 
         try {
-            $grade = Grade::create($data); // exam_key computed by model
+            $grade = Grade::create($data);
         } catch (UniqueConstraintViolationException $e) {
             return response()->json([
                 'message' => 'Une note pour cet élève, matière, session et évaluation existe déjà.',
@@ -64,14 +116,33 @@ class GradeController extends Controller
             ], 422);
         }
 
-        return response()->json($grade->load(['subject:id,name', 'student:id,firstname,lastname,email', 'teacher:id,firstname,lastname']), 201);
+        return response()->json(
+            (new \App\Http\Resources\GradeResource(
+                $grade->load([
+                    'subject:id,name',
+                    'student:id,firstname,lastname,email,degree_id',
+                    'student.degree:id,name,slug',
+                    'teacher:id,firstname,lastname',
+                ])
+            ))->resolve(),
+            201
+        );
     }
 
     public function show(Grade $grade)
     {
         $this->authorize('view', $grade);
 
-        return response()->json($grade->load(['subject:id,name', 'student:id,firstname,lastname,email', 'teacher:id,firstname,lastname']));
+        return response()->json(
+            (new \App\Http\Resources\GradeResource(
+                $grade->load([
+                    'subject:id,name',
+                    'student:id,firstname,lastname,email,degree_id',
+                    'student.degree:id,name,slug',
+                    'teacher:id,firstname,lastname',
+                ])
+            ))->resolve()
+        );
     }
 
     public function update(Request $request, Grade $grade)
@@ -86,10 +157,14 @@ class GradeController extends Controller
             'score'      => ['sometimes', 'numeric', 'min:0'],
             'max_score'  => ['sometimes', 'numeric', 'min:1'],
             'graded_at'  => ['nullable', 'date'],
-            'comment'    => ['nullable', 'string'],
+            'comment'    => ['nullable', 'string', 'max:2000'],
         ]);
 
-        // ✅ compute final values (if not provided, use current values)
+        // Prevent non-admin teachers from reassigning teacher_id
+        if (!$request->user()->isAdminOrSuperAdmin()) {
+            unset($data['teacher_id']);
+        }
+
         $finalScore    = array_key_exists('score', $data) ? (float) $data['score'] : (float) $grade->score;
         $finalMaxScore = array_key_exists('max_score', $data) ? (float) $data['max_score'] : (float) $grade->max_score;
 
@@ -110,7 +185,14 @@ class GradeController extends Controller
         }
 
         return response()->json(
-            $grade->fresh()->load(['subject:id,name', 'student:id,firstname,lastname,email', 'teacher:id,firstname,lastname'])
+            (new \App\Http\Resources\GradeResource(
+                $grade->fresh()->load([
+                    'subject:id,name',
+                    'student:id,firstname,lastname,email,degree_id',
+                    'student.degree:id,name,slug',
+                    'teacher:id,firstname,lastname',
+                ])
+            ))->resolve()
         );
     }
 

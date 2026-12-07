@@ -92,30 +92,32 @@ class NotificationBroadcastController extends Controller
             $q->whereIn('id', array_map('intval', $data['user_ids']));
         }
 
-        $users = $q->get()->unique('id');
-        if ($users->isEmpty()) {
-            return response()->json(['message' => 'Aucun destinataire trouvé.'], 422);
-        }
-
         $broadcastId = (string) Str::ulid();
         $sentBy = $req->user()?->id;
+        $notification = new AdminBroadcast($title, $message, [
+            'broadcast_id' => $broadcastId,
+            'audience'     => $audience,
+            'degree_id'    => $data['degree_id'] ?? null,
+            'user_id'      => $audience === 'user'  ? ($data['user_id'] ?? null)  : null,
+            'user_ids'     => $audience === 'users' ? ($data['user_ids'] ?? [])   : [],
+            'sent_by'      => $sentBy,
+            'channels'     => $channels,
+        ]);
 
-        foreach ($users as $u) {
-            $u->notify(new AdminBroadcast($title, $message, [
-                'broadcast_id' => $broadcastId,
-                'audience'     => $audience,
-                'degree_id'    => $data['degree_id'] ?? null,
-                'user_id'      => $audience === 'user'  ? ($data['user_id'] ?? null)  : null,
-                'user_ids'     => $audience === 'users' ? ($data['user_ids'] ?? [])   : [],
-                'sent_by'      => $sentBy,
-                'channels'     => $channels,
-            ]));
+        $sentCount = 0;
+        $q->distinct('users.id')->orderBy('users.id')->chunkById(200, function ($chunk) use ($notification, &$sentCount) {
+            \Illuminate\Support\Facades\Notification::send($chunk, $notification);
+            $sentCount += $chunk->count();
+        });
+
+        if ($sentCount === 0) {
+            return response()->json(['message' => 'Aucun destinataire trouvé.'], 422);
         }
 
         return response()->json([
             'ok'           => true,
             'broadcast_id' => $broadcastId,
-            'count'        => $users->count(),
+            'count'        => $sentCount,
             'audience'     => $audience,
             'channels'     => $channels,
         ], 201);

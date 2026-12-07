@@ -1,6 +1,6 @@
 // src/components/teacher/grades/TeacherGradesDialog.jsx
 import React, { useEffect, useMemo, useState } from "react";
-import { axiosClient } from "../../../api/axios";
+import { axiosClient, resolveMediaUrl } from "../../../api/axios";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -44,22 +44,12 @@ function initialsFromStudent(s) {
   return (first + last).toUpperCase() || "?";
 }
 
-const API_ORIGIN = "https://api.takwaetablissement.com";
-
-
 function pickAvatarUrl(u) {
   return u?.avatar_public_url || u?.avatar_url || u?.avatar || u?.photo_url || null;
 }
 
 function toPublicAvatarUrl(src) {
-  if (!src) return null;
-  if (src.startsWith("http://") || src.startsWith("https://")) return src;
-
-  // src like "avatars/approved/223/avatar.png"
-  // public disk URL is: https://api.takwaetablissement.com/storage/avatars/approved/223/avatar.png
-  const API = "https://api.takwaetablissement.com";
-  const clean = src.replace(/^\/+/, "");
-  return `${API}/storage/${clean.replace(/^storage\//, "")}`;
+  return src ? resolveMediaUrl(src) : null;
 }
 
 

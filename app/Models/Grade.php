@@ -19,8 +19,7 @@ class Grade extends Model
         'max_score',
         'graded_at',
         'comment',
-        // exam_key NOT fillable from request (we compute it)
-        'exam_key',
+        // exam_key NOT fillable from request (computed in saving hook)
     ];
 
     protected $casts = [

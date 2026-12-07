@@ -8,15 +8,7 @@ class StoreTimetableRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // TEMP to unblock 403s — switch back to a Gate later if you want
-        return true;
-
-        // If you prefer Gate/Role instead, use:
-        // return $this->user()?->can('manage timetables')
-        //     || $this->user()?->can('admin')
-        //     || $this->user()?->can('isAdmin')
-        //     || (method_exists($this->user(), 'hasAnyRole') && $this->user()->hasAnyRole(['admin','superadmin']))
-        //     ?? false;
+        return (bool) ($this->user()?->isAdminOrSuperAdmin() ?? false);
     }
 
     public function rules(): array

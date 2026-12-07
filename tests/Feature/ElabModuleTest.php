@@ -1,0 +1,301 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Degree;
+use App\Models\LabAssignment;
+use App\Models\LabExperiment;
+use App\Models\LabSubmission;
+use App\Models\Subject;
+use App\Models\Timetable;
+use App\Models\User;
+use Database\Seeders\LabExperimentSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class ElabModuleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['superadmin', 'admin', 'teacher', 'student', 'parent', 'boursier'] as $r) {
+            Role::findOrCreate($r);
+        }
+    }
+
+    public function test_seeder_populates_physics_chemistry_and_math_experiments_idempotently(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+        $this->seed(LabExperimentSeeder::class); // idempotency check
+
+        $this->assertEquals(9, LabExperiment::count());
+        $this->assertEquals(3, LabExperiment::forSubject('physics')->count());
+        $this->assertEquals(3, LabExperiment::forSubject('chemistry')->count());
+        $this->assertEquals(3, LabExperiment::forSubject('math')->count());
+    }
+
+    public function test_admin_can_manage_and_toggle_experiments_while_non_admins_are_blocked(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $admin->assignRole('admin');
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $teacher->assignRole('teacher');
+        $student = User::factory()->create(['role' => 'student']);
+        $student->assignRole('student');
+
+        $exp = LabExperiment::first();
+
+        // Teacher & student cannot toggle or create experiments
+        $this->actingAs($teacher)->patchJson("/api/admin/elab/experiments/{$exp->id}/toggle")->assertStatus(403);
+        $this->actingAs($student)->patchJson("/api/admin/elab/experiments/{$exp->id}/toggle")->assertStatus(403);
+
+        // Admin can toggle experiment off -> student sandbox returns 403
+        $this->actingAs($admin)
+            ->patchJson("/api/admin/elab/experiments/{$exp->id}/toggle")
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_active', false);
+
+        $this->actingAs($student)
+            ->getJson("/api/eleve/elab/sandbox/{$exp->slug}")
+            ->assertStatus(403);
+
+        // Admin toggles back on -> student sandbox succeeds
+        $this->actingAs($admin)
+            ->patchJson("/api/admin/elab/experiments/{$exp->id}/toggle", ['is_active' => true])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_active', true);
+
+        $this->actingAs($student)
+            ->getJson("/api/eleve/elab/sandbox/{$exp->slug}")
+            ->assertStatus(200)
+            ->assertJsonPath('mode', 'sandbox');
+    }
+
+    public function test_full_teacher_student_parent_elab_workflow_with_strict_rbac(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+
+        $classA  = Degree::create(['name' => '1BAC SM', 'slug' => '1bac-sm-elab']);
+        $classB  = Degree::create(['name' => '2BAC PC', 'slug' => '2bac-pc-elab']);
+        $subject = Subject::create(['name' => 'Physique', 'code' => 'PC']);
+
+        $teacherA = User::factory()->create(['role' => 'teacher', 'subject_id' => $subject->id]);
+        $teacherA->assignRole('teacher');
+        $teacherB = User::factory()->create(['role' => 'teacher', 'subject_id' => $subject->id]);
+        $teacherB->assignRole('teacher');
+
+        // Assign Teacher A strictly to Class A
+        Timetable::create([
+            'degree_id'   => $classA->id,
+            'subject_id'  => $subject->id,
+            'teacher_id'  => $teacherA->id,
+            'day_of_week' => 1,
+            'start_time'  => '08:00:00',
+            'end_time'    => '09:30:00',
+        ]);
+
+        $parentA = User::factory()->create(['role' => 'parent']);
+        $parentA->assignRole('parent');
+        $parentB = User::factory()->create(['role' => 'parent']);
+        $parentB->assignRole('parent');
+
+        $studentA = User::factory()->create([
+            'role'              => 'student',
+            'degree_id'         => $classA->id,
+            'student_parent_id' => $parentA->id,
+        ]);
+        $studentA->assignRole('student');
+
+        $studentB = User::factory()->create([
+            'role'              => 'student',
+            'degree_id'         => $classB->id,
+            'student_parent_id' => $parentB->id,
+        ]);
+        $studentB->assignRole('student');
+
+        $exp = LabExperiment::where('slug', 'physics-ohms-law-circuit')->firstOrFail();
+
+        // 1. Teacher A CANNOT assign to unassigned Class B -> 403
+        $this->actingAs($teacherA)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id' => $exp->id,
+            'class_id'      => $classB->id,
+            'title'         => 'TP Unauthorized',
+        ])->assertStatus(403);
+
+        // 2. Teacher A assigns experiment to Class A with custom resistance parameter
+        $assignRes = $this->actingAs($teacherA)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id'     => $exp->id,
+            'class_id'          => $classA->id,
+            'title'             => "TP Loi d'Ohm — R = 220 Ω",
+            'custom_parameters' => ['resistance_ohm' => 220],
+            'due_date'          => now()->addDays(7)->toIso8601String(),
+            'max_score'         => 20,
+        ])->assertStatus(201);
+
+        $assignmentId = $assignRes->json('data.id');
+        $this->assertEquals(220, $assignRes->json('data.effective_parameters.resistance_ohm'));
+
+        // 3. Student B (in Class B) CANNOT view or submit Class A's assignment -> 403
+        $this->actingAs($studentB)->getJson("/api/eleve/elab/assignments/{$assignmentId}")->assertStatus(403);
+        $this->actingAs($studentB)->postJson("/api/eleve/elab/assignments/{$assignmentId}/submit", [
+            'recorded_data' => ['variables' => ['voltage' => 6]],
+        ])->assertStatus(403);
+
+        // 4. Student A views assignments, saves draft progress, then submits
+        $this->actingAs($studentA)
+            ->getJson('/api/eleve/elab/assignments')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        $this->actingAs($studentA)
+            ->putJson("/api/eleve/elab/assignments/{$assignmentId}/progress", [
+                'recorded_data' => [
+                    'variables'    => ['resistance_ohm' => 220, 'voltage_v' => 4],
+                    'measurements' => [['u' => 2, 'i_ma' => 9.1], ['u' => 4, 'i_ma' => 18.2]],
+                    'graph_points' => [['x' => 0.0091, 'y' => 2], ['x' => 0.0182, 'y' => 4]],
+                ],
+                'student_conclusion' => 'Brouillon en cours.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'in_progress');
+
+        $submitRes = $this->actingAs($studentA)
+            ->postJson("/api/eleve/elab/assignments/{$assignmentId}/submit", [
+                'recorded_data' => [
+                    'variables'    => ['resistance_ohm' => 220],
+                    'measurements' => [
+                        ['u' => 2, 'i_ma' => 9.09],
+                        ['u' => 6, 'i_ma' => 27.27],
+                        ['u' => 10, 'i_ma' => 45.45],
+                    ],
+                    'graph_points' => [
+                        ['x' => 0.00909, 'y' => 2],
+                        ['x' => 0.02727, 'y' => 6],
+                        ['x' => 0.04545, 'y' => 10],
+                    ],
+                ],
+                'student_conclusion' => 'La courbe U = f(I) est une droite passant par l\'origine de pente 220 Ohms.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'submitted');
+
+        $submissionId = $submitRes->json('data.id');
+
+        // 5. Teacher B CANNOT view submissions or grade Teacher A's assignment -> 403
+        $this->actingAs($teacherB)->getJson("/api/enseignant/elab/assignments/{$assignmentId}/submissions")->assertStatus(403);
+        $this->actingAs($teacherB)->postJson("/api/enseignant/elab/submissions/{$submissionId}/grade", [
+            'score' => 15,
+        ])->assertStatus(403);
+
+        // 6. Teacher A cannot exceed max_score (20) -> 422
+        $this->actingAs($teacherA)->postJson("/api/enseignant/elab/submissions/{$submissionId}/grade", [
+            'score' => 25,
+        ])->assertStatus(422);
+
+        // 7. Teacher A views submissions & grades Student A
+        $this->actingAs($teacherA)
+            ->getJson("/api/enseignant/elab/assignments/{$assignmentId}/submissions")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        $this->actingAs($teacherA)
+            ->postJson("/api/enseignant/elab/submissions/{$submissionId}/grade", [
+                'score'            => 18.5,
+                'teacher_feedback' => 'Excellente analyse graphique et conclusion précise.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'graded')
+            ->assertJsonPath('data.score', 18.5);
+
+        // 8. Student A cannot modify a graded submission -> 409
+        $this->actingAs($studentA)
+            ->putJson("/api/eleve/elab/assignments/{$assignmentId}/progress", [
+                'recorded_data' => ['variables' => ['voltage' => 12]],
+            ])
+            ->assertStatus(409);
+
+        // 9. Parent A sees child's graded lab (read-only); Parent B gets 403 (IDOR blocked)
+        $this->actingAs($parentA)
+            ->getJson("/api/parent/elab/children/{$studentA->id}/labs")
+            ->assertStatus(200)
+            ->assertJsonPath('summary.graded', 1)
+            ->assertJsonPath('data.0.score', 18.5)
+            ->assertJsonPath('data.0.status', 'graded');
+
+        $this->actingAs($parentB)
+            ->getJson("/api/parent/elab/children/{$studentA->id}/labs")
+            ->assertStatus(403);
+    }
+
+    public function test_json_payload_validation_blocks_oversized_xss_and_deep_payloads(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+
+        $class   = Degree::create(['name' => 'TC', 'slug' => 'tc-json-sec']);
+        $subject = Subject::create(['name' => 'Chimie', 'code' => 'CH']);
+        $teacher = User::factory()->create(['role' => 'teacher', 'subject_id' => $subject->id]);
+        $teacher->assignRole('teacher');
+        $student = User::factory()->create(['role' => 'student', 'degree_id' => $class->id]);
+        $student->assignRole('student');
+
+        Timetable::create([
+            'degree_id'   => $class->id,
+            'subject_id'  => $subject->id,
+            'teacher_id'  => $teacher->id,
+            'day_of_week' => 2,
+            'start_time'  => '10:00:00',
+            'end_time'    => '11:00:00',
+        ]);
+
+        $exp = LabExperiment::forSubject('chemistry')->firstOrFail();
+
+        // Malicious XSS inside custom_parameters -> 422
+        $this->actingAs($teacher)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id'     => $exp->id,
+            'class_id'          => $class->id,
+            'title'             => 'TP Chimie',
+            'custom_parameters' => ['label' => '<script>alert(1)</script>'],
+        ])->assertStatus(422)
+          ->assertJsonValidationErrors(['custom_parameters']);
+
+        // Deeply nested JSON inside custom_parameters -> 422
+        $this->actingAs($teacher)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id'     => $exp->id,
+            'class_id'          => $class->id,
+            'title'             => 'TP Chimie',
+            'custom_parameters' => ['a' => ['b' => ['c' => ['d' => 1]]]],
+        ])->assertStatus(422)
+          ->assertJsonValidationErrors(['custom_parameters']);
+
+        $assignment = LabAssignment::create([
+            'experiment_id' => $exp->id,
+            'class_id'      => $class->id,
+            'teacher_id'    => $teacher->id,
+            'title'         => 'TP Valide',
+            'max_score'     => 20,
+        ]);
+
+        // Prototype pollution key inside recorded_data -> 422
+        $this->actingAs($student)->putJson("/api/eleve/elab/assignments/{$assignment->id}/progress", [
+            'recorded_data' => [
+                'variables' => ['__proto__' => 'polluted'],
+            ],
+        ])->assertStatus(422)
+          ->assertJsonValidationErrors(['recorded_data']);
+
+        // Oversized recorded_data (> 64KB) -> 422
+        $hugePoints = [];
+        for ($i = 0; $i < 490; $i++) {
+            $hugePoints[] = ['x' => $i, 'y' => $i * 2, 'meta' => str_repeat('A', 200)];
+        }
+        $this->actingAs($student)->putJson("/api/eleve/elab/assignments/{$assignment->id}/progress", [
+            'recorded_data' => ['graph_points' => $hugePoints],
+        ])->assertStatus(422)
+          ->assertJsonValidationErrors(['recorded_data']);
+    }
+}

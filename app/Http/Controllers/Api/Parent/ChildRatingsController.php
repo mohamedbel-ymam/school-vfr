@@ -1,6 +1,5 @@
 <?php
 
-
 namespace App\Http\Controllers\Api\Parent;
 
 use App\Http\Controllers\Controller;
@@ -12,16 +11,17 @@ class ChildRatingsController extends Controller
 {
     public function __invoke(Request $request, User $child)
     {
-        abort_unless(
-            $child->role === 'student' && (int) $child->student_parent_id === (int) $request->user()->id,
-            403
-        );
+        abort_unless($request->user()->isParentOf($child), 403, 'Enfant non autorisé.');
 
         $q = StudentRating::query()
             ->where('student_id', $child->id);
 
-        if ($request->filled('term'))   $q->where('term', $request->string('term'));
-        if ($request->filled('period')) $q->where('period', $request->string('period'));
+        if ($request->filled('term')) {
+            $q->where('term', $request->string('term'));
+        }
+        if ($request->filled('period')) {
+            $q->where('period', $request->string('period'));
+        }
 
         $rows = $q->selectRaw("
                 term,

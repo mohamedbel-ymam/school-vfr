@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreBoursierRequest extends FormRequest {
-    public function authorize(): bool { return $this->user()->hasRole('admin'); }
+    public function authorize(): bool { return (bool) ($this->user()?->isAdminOrSuperAdmin() ?? false); }
     public function rules(): array
 {
     return [

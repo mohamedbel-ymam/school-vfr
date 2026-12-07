@@ -8,6 +8,7 @@ import { Search, X } from "lucide-react";
 
 import TeacherGradesDialog from "./TeacherGradesDialog";
 import { useAuth } from "../../../context/AuthContext";
+import { resolveMediaUrl } from "../../../api/axios";
 
 /* ------------------------------ helpers ------------------------------ */
 function initialsFromStudent(s) {
@@ -22,8 +23,6 @@ function initialsFromStudent(s) {
   return (first + last).toUpperCase();
 }
 
-const API_ORIGIN = "https://api.takwaetablissement.com";
-
 function fullName(s) {
   const f = (s?.firstname ?? "").trim();
   const l = (s?.lastname ?? "").trim();
@@ -36,12 +35,7 @@ function pickAvatarUrl(u) {
 }
 
 function toPublicAvatarUrl(src) {
-  if (!src) return null;
-  if (src.startsWith("http://") || src.startsWith("https://")) return src;
-
-  // "avatars/approved/223/avatar.png" => ".../storage/avatars/approved/223/avatar.png"
-  const clean = src.replace(/^\/+/, "");
-  return `${API_ORIGIN}/storage/${clean.replace(/^storage\//, "")}`;
+  return src ? resolveMediaUrl(src) : null;
 }
 
 function normalizeAvatarUrl(url) {

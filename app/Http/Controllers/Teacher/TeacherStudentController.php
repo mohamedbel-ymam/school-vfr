@@ -10,14 +10,14 @@ class TeacherStudentController extends Controller
 {
     public function byDegree(Request $request)
     {
-        $degreeId = $request->degree_id;
+        $request->validate([
+            'degree_id' => ['required', 'integer', 'exists:degrees,id'],
+        ]);
 
-        if (!$degreeId) {
-            return response()->json(['message' => 'degree_id manquant'], 422);
-        }
+        $degreeId = (int) $request->degree_id;
+        abort_unless($request->user()->canAccessDegree($degreeId), 403, 'Classe non assignée.');
 
-        // Only students
-        $students = User::whereHas('roles', fn($q) => $q->where('name', 'student'))
+        $students = User::whereHas('roles', fn ($q) => $q->where('name', 'student'))
             ->where('degree_id', $degreeId)
             ->select('id', 'firstname', 'lastname')
             ->orderBy('firstname')
@@ -26,4 +26,3 @@ class TeacherStudentController extends Controller
         return response()->json($students);
     }
 }
-

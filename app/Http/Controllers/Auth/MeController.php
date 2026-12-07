@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Auth;
 
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 
 class MeController extends Controller
 {
@@ -11,22 +11,21 @@ class MeController extends Controller
     {
         $user = $request->user()->load([
             'degree:id,slug,name',
-            'subject:id,name,code', // ✅ ADD THIS
+            'subject:id,name,code',
         ]);
 
-        $spatie = method_exists($user, 'getRoleNames')
-            ? $user->getRoleNames()
-            : collect();
+        $roles = method_exists($user, 'getRoleNames')
+            ? $user->getRoleNames()->values()->all()
+            : array_values(array_filter([$user->role]));
 
-        $roles = $user->getRoleNames()->values()->all();
+        $userData = $user->toArray();
 
-	return response()->json([
-  	'data' => array_merge($user->toArray(), [
-    	'roles' => $roles,
-    	'role'  => $roles[0] ?? null, // ✅ derived, not stored
-    	'user' => $request->user()->load('subject:id,name,code'),
-  	
-]),
-	]);
+        return response()->json([
+            'data' => array_merge($userData, [
+                'roles' => $roles,
+                'role'  => $roles[0] ?? ($user->role ?? null),
+                'user'  => $userData,
+            ]),
+        ]);
     }
 }

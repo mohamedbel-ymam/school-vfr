@@ -120,8 +120,8 @@ class AttendanceWeeklySummaryExport implements FromCollection, WithHeadings, Wit
     public function map($row): array
     {
         return [
-            $row->full_name,
-            $row->degree_name,
+            \App\Support\SpreadsheetSanitizer::cell($row->full_name),
+            \App\Support\SpreadsheetSanitizer::cell($row->degree_name),
             $row->presence,
             $row->absence,
             $row->absence_justifiee,

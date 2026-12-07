@@ -31,8 +31,7 @@ class BoursierController extends Controller
             });
         }
 
-        $perPage = (int) $request->get('per_page', 15);
-        $perPage = $perPage > 0 ? $perPage : 15;
+        $perPage = max(1, min((int) $request->get('per_page', 15), 100));
 
         return response()->json($query->paginate($perPage));
     }

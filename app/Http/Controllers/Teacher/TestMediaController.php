@@ -11,13 +11,10 @@ class TestMediaController extends Controller
 {
     public function uploadImage(Request $request, Test $test)
     {
-        // (optional) check that the auth user is the test owner
-        if ($test->teacher_id !== auth()->id() && !auth()->user()->hasRole('admin')) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
+        $this->authorize('update', $test);
 
         $request->validate([
-            'image' => 'required|image|max:4096', // 4MB max
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
 
         $path = $request->file('image')->store("tests/{$test->id}", 'public');
@@ -30,4 +27,3 @@ class TestMediaController extends Controller
         ]);
     }
 }
-

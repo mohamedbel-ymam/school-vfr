@@ -2,31 +2,48 @@
 
 namespace App\Providers;
 
+use App\Models\AttendanceSession;
+use App\Models\Document;
+use App\Models\Grade;
+use App\Models\Homework;
+use App\Models\LabAssignment;
+use App\Models\LabExperiment;
+use App\Models\LabSubmission;
+use App\Models\StudentRating;
+use App\Models\Test;
 use App\Models\User;
+use App\Policies\AttendanceSessionPolicy;
+use App\Policies\DocumentPolicy;
+use App\Policies\GradePolicy;
+use App\Policies\HomeworkPolicy;
+use App\Policies\LabAssignmentPolicy;
+use App\Policies\LabExperimentPolicy;
+use App\Policies\LabSubmissionPolicy;
+use App\Policies\StudentRatingPolicy;
+use App\Policies\TestPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Gate;
 
 class AuthServiceProvider extends ServiceProvider
 {
     protected $policies = [
-	Grade::class => GradePolicy::class,
+        Grade::class             => GradePolicy::class,
+        Test::class              => TestPolicy::class,
+        Document::class          => DocumentPolicy::class,
+        Homework::class          => HomeworkPolicy::class,
+        AttendanceSession::class => AttendanceSessionPolicy::class,
+        StudentRating::class     => StudentRatingPolicy::class,
+        LabExperiment::class     => LabExperimentPolicy::class,
+        LabAssignment::class     => LabAssignmentPolicy::class,
+        LabSubmission::class     => LabSubmissionPolicy::class,
     ];
 
     public function boot(): void
     {
         $this->registerPolicies();
 
-        Gate::define('isAdmin', function (User $user) {
-            // normalize to lowercase just in case
-            return strtolower((string) $user->role) === 'admin';
-        });
-         Gate::define('admin', fn($user) => $user->role === 'admin');
-	
-	Gate::define('manage timetables', function (User $user) {
-        // allow both admin & superadmin if you use either; adjust to your setup
-        $role = strtolower((string) $user->role);
-        return in_array($role, ['admin','superadmin'], true)
-            || ($user->hasAnyRole?->call($user, ['admin','superadmin']) ?? false); // works if Spatie HasRoles is on User
-    });
+        Gate::define('isAdmin', fn (User $user) => $user->isAdminOrSuperAdmin());
+        Gate::define('admin', fn (User $user) => $user->isAdminOrSuperAdmin());
+        Gate::define('manage timetables', fn (User $user) => $user->isAdminOrSuperAdmin());
     }
 }

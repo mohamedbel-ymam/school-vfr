@@ -5,6 +5,7 @@ import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { renderEventImage } from "../../services/media/EventImage";
 import { resolveMediaUrl } from "../../api/axios";
+import { isSafeUrl } from "../../utils/sanitizeHtml";
 
 // Optional: if you have shadcn Skeleton. If not, replace with a simple div shimmer.
 import { Skeleton } from "../ui/skeleton";
@@ -177,12 +178,12 @@ export default function EventsList({ query = {} }) {
                     ID&nbsp;#{ev.id}
                   </div> */}
 
-                  {ev.data?.cta_url && (
+                  {ev.data?.cta_url && isSafeUrl(ev.data.cta_url) && (
                     <Button asChild size="sm" className="shadow-sm">
                       <a
                         href={ev.data.cta_url}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         title={ev.data.cta_text || "Open link"}
                       >
                         {ev.data.cta_text || "Découvrir"}

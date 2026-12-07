@@ -3,9 +3,7 @@ import { Card, CardContent } from "../../../components/ui/card";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { Star } from "lucide-react";
 import TeacherDisciplineDialog from "./TeacherDisciplineDialog";
-
-/* ----- same helpers as grades ----- */
-const API_ORIGIN = "https://api.takwaetablissement.com";
+import { resolveMediaUrl } from "../../../api/axios";
 
 function initialsFromStudent(s) {
   const f = (s?.firstname ?? "").trim();
@@ -21,9 +19,7 @@ function initialsFromStudent(s) {
 
 function normalizeAvatarUrl(url) {
   if (!url || typeof url !== "string") return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (url.startsWith("/")) return `${API_ORIGIN}${url}`;
-  return `${API_ORIGIN}/${url}`;
+  return resolveMediaUrl(url);
 }
 
 function fullName(s) {

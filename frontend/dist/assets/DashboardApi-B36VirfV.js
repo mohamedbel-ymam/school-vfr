@@ -1,0 +1,1 @@
+import{h as a}from"./index-eUuPzlYE.js";const m={adminSummary(){return a.get("/admin/dashboard/summary")},teacherSummary(){return a.get("/enseignant/dashboard/summary")},studentSummary(){return a.get("/eleve/dashboard/summary")},parentSummary(r){return a.get("/parent/dashboard/summary",{params:r?{child_id:r}:void 0})}};export{m as D};

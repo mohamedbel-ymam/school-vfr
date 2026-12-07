@@ -30,6 +30,10 @@ class AttendanceSheetController extends Controller
             return redirect('/connexion');
         }
 
+        if (!$user->isAdminOrSuperAdmin()) {
+            abort(403, 'Accès réservé aux administrateurs.');
+        }
+
         $validated = $request->validate([
             'degree_id'   => ['required', 'integer', 'exists:degrees,id'],
             'group_id'    => ['nullable', 'integer', 'exists:groups,id'],
@@ -72,6 +76,10 @@ class AttendanceSheetController extends Controller
         $user = $request->user() ?? Auth::guard('web')->user() ?? Auth::guard('sanctum')->user();
         if (!$user) {
             return response()->json(['message' => 'Non authentifié. Veuillez vous connecter.'], 401);
+        }
+
+        if (!$user->isAdminOrSuperAdmin()) {
+            return response()->json(['message' => 'Accès réservé aux administrateurs.'], 403);
         }
 
         $validated = $request->validate([

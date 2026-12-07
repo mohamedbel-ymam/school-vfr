@@ -83,7 +83,7 @@ class NotificationController extends Controller
      */
     public function markAllRead(Request $r)
     {
-        $r->user()->unreadNotifications->markAsRead();
+        $r->user()->unreadNotifications()->update(['read_at' => now()]);
         return response()->json(['ok' => true]);
     }
 

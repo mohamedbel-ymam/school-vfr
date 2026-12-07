@@ -7,47 +7,50 @@ use App\Models\User;
 
 class GradePolicy
 {
-    private function hasRole(User $user, array $roles): bool
+    public function viewAny(User $user): bool
     {
-        $role = strtolower((string) $user->role);
+        return $user->hasAnyRoleSafe(['admin', 'superadmin', 'teacher']);
+    }
 
-        if (in_array($role, $roles, true)) return true;
+    public function view(User $user, Grade $grade): bool
+    {
+        if ($user->isAdminOrSuperAdmin()) {
+            return true;
+        }
 
-        // If Spatie exists
-        if (method_exists($user, 'hasAnyRole')) {
-            return $user->hasAnyRole($roles);
+        if ($user->isTeacher()) {
+            return (int) $grade->entered_by === (int) $user->id
+                || (int) $grade->teacher_id === (int) $user->id;
+        }
+
+        if ($user->isStudent()) {
+            return (int) $grade->student_id === (int) $user->id;
+        }
+
+        if ($user->isParent()) {
+            return $user->children()->whereKey($grade->student_id)->exists();
         }
 
         return false;
     }
 
-    public function viewAny(User $user): bool
-    {
-        return $this->hasRole($user, ['admin', 'superadmin', 'teacher']);
-    }
-
-    public function view(User $user, Grade $grade): bool
-    {
-        if ($this->hasRole($user, ['admin','superadmin'])) return true;
-
-        // teacher can view only what they entered (safe default)
-        return $this->hasRole($user, ['teacher']) && $grade->entered_by === $user->id;
-    }
-
     public function create(User $user): bool
     {
-        return $this->hasRole($user, ['admin','superadmin','teacher']);
+        return $user->hasAnyRoleSafe(['admin', 'superadmin', 'teacher']);
     }
 
     public function update(User $user, Grade $grade): bool
     {
-        if ($this->hasRole($user, ['admin','superadmin'])) return true;
+        if ($user->isAdminOrSuperAdmin()) {
+            return true;
+        }
 
-        return $this->hasRole($user, ['teacher']) && $grade->entered_by === $user->id;
+        return $user->isTeacher()
+            && ((int) $grade->entered_by === (int) $user->id || (int) $grade->teacher_id === (int) $user->id);
     }
 
     public function delete(User $user, Grade $grade): bool
     {
-        return $this->hasRole($user, ['admin','superadmin']);
+        return $user->isAdminOrSuperAdmin();
     }
 }

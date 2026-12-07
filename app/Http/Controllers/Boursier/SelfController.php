@@ -27,7 +27,7 @@ class SelfController extends Controller
                 'progress'       => $profile->progress_summary,   // accessor
             ] : null,
             'disbursements' => $profile
-                ? $profile->disbursements()->orderBy('period_start', 'desc')->get()
+                ? $profile->disbursements->sortByDesc('period_start')->values()
                 : [],
         ]);
     }

@@ -15,8 +15,12 @@ class ExperimentAttempt extends Model
         'state',
         'started_at',
         'ended_at',
-	'public_token',   
- ];
+        'public_token',
+    ];
+
+    protected $hidden = [
+        'public_token',
+    ];
 
     protected $casts = [
         'state' => 'array',

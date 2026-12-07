@@ -90,7 +90,7 @@ export const HOME_ROUTE                        = "/";
 export const WAITING_LIST_PUBLIC_ROUTE         = "/waiting-list";
 
 // Role priority
-export const ROLE_PRIORITY = ["admin", "teacher", "student", "parent", "boursier"];
+export const ROLE_PRIORITY = ["superadmin", "admin", "teacher", "student", "parent", "boursier"];
 
 // 🔁 Used by guards + login redirect
 export function startPathForUser(user) {
@@ -103,11 +103,12 @@ export function startPathForUser(user) {
   const top = ROLE_PRIORITY.find((r) => roles.includes(r));
 
   switch (top) {
-    case "admin":   return ADMIN_DASHBOARD_ROUTE;
-    case "teacher": return TEACHER_DASHBOARD_ROUTE;
-    case "student": return STUDENT_DASHBOARD_ROUTE;
-    case "parent":  return PARENT_DASHBOARD_ROUTE;
+    case "superadmin":
+    case "admin":    return ADMIN_DASHBOARD_ROUTE;
+    case "teacher":  return TEACHER_DASHBOARD_ROUTE;
+    case "student":  return STUDENT_DASHBOARD_ROUTE;
+    case "parent":   return PARENT_DASHBOARD_ROUTE;
     case "boursier": return BOURSIER_DASHBOARD_ROUTE;
-    default:        return LOGIN_ROUTE;
+    default:         return LOGIN_ROUTE;
   }
 }

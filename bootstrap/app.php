@@ -28,14 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleCors::class,
         ]);
 
-        // 🔐 Sanctum SPA (stateful cookies)
+        // 🔐 Sanctum SPA (stateful cookies + CSRF validation)
         $middleware->api(prepend: [
             EnsureFrontendRequestsAreStateful::class,
-        ]);
-
-        // 🚨🔥 DISABLE CSRF COMPLETELY (REQUIRED FOR CROSS-SUBDOMAIN SPA)
-        $middleware->validateCsrfTokens(except: [
-            '*', // 👈 THIS IS THE KEY
         ]);
 
         // Spatie
@@ -46,14 +41,65 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withProviders([
+        App\Providers\AuthServiceProvider::class,
         App\Providers\RouteServiceProvider::class,
     ])
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
-                    'message' => 'Non authentifié.'
+                    'message' => 'Non authentifié.',
                 ], 401);
+            }
+        });
+
+        $exceptions->render(function (\Illuminate\Auth\Access\AuthorizationException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage() ?: 'Accès non autorisé.',
+                ], 403);
+            }
+        });
+
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage() ?: 'Accès non autorisé.',
+                ], 403);
+            }
+        });
+
+        $exceptions->render(function (\Illuminate\Session\TokenMismatchException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Session CSRF expirée. Veuillez réessayer.',
+                    'error'   => 'csrf_token_mismatch',
+                ], 419);
+            }
+        });
+
+        $exceptions->render(function (\Illuminate\Database\Eloquent\ModelNotFoundException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Ressource introuvable.',
+                ], 404);
+            }
+        });
+
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Ressource ou route introuvable.',
+                ], 404);
+            }
+        });
+
+        $exceptions->render(function (\Illuminate\Http\Exceptions\ThrottleRequestsException $e, $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Trop de requêtes. Veuillez patienter avant de réessayer.',
+                    'error'   => 'too_many_requests',
+                ], 429, $e->getHeaders());
             }
         });
 

@@ -28,10 +28,28 @@ class RouteServiceProvider extends ServiceProvider
 
     protected function configureRateLimiting(): void
     {
-        // LOGIN (anti brute-force): 5/min per IP+email
+        // LOGIN (anti brute-force): 5/min per IP+identifier AND 20/min per IP
         RateLimiter::for('auth-login', function (Request $request) {
-            $email = mb_strtolower((string) $request->input('email', ''));
-            return Limit::perMinute(5)->by($request->ip() . '|' . $email);
+            $identifier = mb_strtolower(trim((string) (
+                $request->input('login')
+                ?? $request->input('email')
+                ?? $request->input('phone')
+                ?? ''
+            )));
+
+            return [
+                Limit::perMinute(5)->by($request->ip() . '|' . $identifier),
+                Limit::perMinute(20)->by('login-ip:' . $request->ip()),
+            ];
+        });
+
+        // SENSITIVE AUTH ACTIONS (password change, etc.): 5/min per user/IP
+        RateLimiter::for('auth-sensitive', function (Request $request) {
+            $key = $request->user()?->id
+                ? 'sensitive-user:' . $request->user()->id
+                : 'sensitive-ip:' . $request->ip();
+
+            return Limit::perMinute(5)->by($key);
         });
 
         // PUBLIC READ: 60/min per IP

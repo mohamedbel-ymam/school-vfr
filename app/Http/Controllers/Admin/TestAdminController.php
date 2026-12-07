@@ -11,7 +11,7 @@ class TestAdminController extends Controller
     /** List all tests */
     public function index()
     {
-        $tests = Test::with('teacher')
+        $tests = Test::with('teacher:id,firstname,lastname,email')
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -21,16 +21,25 @@ class TestAdminController extends Controller
     /** Full test info */
     public function show(Test $test)
     {
+        $test->load(['teacher:id,firstname,lastname,email', 'questions']);
+        $test->questions->each->makeVisible('correct_answer');
+
         return response()->json([
-            'test' => $test->load('teacher', 'questions'),
-            'assignments' => $test->assignments()->with('student')->get(),
+            'test'        => $test,
+            'assignments' => $test->assignments()
+                ->with(['student:id,firstname,lastname,email,degree_id', 'student.degree:id,name,slug'])
+                ->get(),
         ]);
     }
 
     /** Attempts for a test */
     public function attempts(Test $test)
     {
-        $attempts = TestAttempt::with(['student', 'answers.question'])
+        $attempts = TestAttempt::with([
+            'student:id,firstname,lastname,email,degree_id',
+            'student.degree:id,name,slug',
+            'answers.question',
+        ])
             ->where('test_id', $test->id)
             ->orderBy('attempt_number')
             ->get()

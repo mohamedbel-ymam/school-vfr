@@ -1,287 +1,209 @@
-// src/components/parent/ParentDashboard.jsx
-import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext.jsx";
-import { axiosClient } from "../../api/axios";
-import TimetableApi from "../../services/api/admin/TimeTableApi";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import {
   Users,
-  Calendar,
+  ShieldCheck,
   AlertTriangle,
-  Award,
+  TrendingUp,
+  Star,
+  Calendar,
   Clock,
-  ChevronRight,
-  UserCheck,
-  BellRing,
-  BookOpen,
+  MessageSquareQuote,
+  ClipboardList,
+  CheckCircle2,
+  RefreshCw,
+  ArrowRight,
+  GraduationCap,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
 
-/* ------------------------------ helpers ------------------------------ */
-const unwrap         = (r) => r?.data?.data ?? r?.data ?? null;
-const unwrapChildren   = (r) => r?.data?.data ?? r?.data?.children ?? r?.data ?? [];
-const unwrapNotifs     = (r) => r?.data?.data ?? r?.data?.notifications ?? r?.data ?? [];
-const getStart         = (l) => l?.start_time ?? l?.starts_at ?? null;
-const getEnd           = (l) => l?.end_time   ?? l?.ends_at   ?? null;
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { useAuth } from "../../context/AuthContext.jsx";
+import DashboardApi from "../../services/api/DashboardApi";
+import { PARENT_SCHEDULE_ROUTE } from "../../router/pahts.js";
+import {
+  KpiCard,
+  SectionCard,
+  EmptyState,
+  DashboardSkeleton,
+  ChartTooltip,
+} from "../dashboard/DashboardPrimitives";
 
 const DAYS = [
-  { label: "Lun", full: "Lundi",     val: 1 },
-  { label: "Mar", full: "Mardi",     val: 2 },
-  { label: "Mer", full: "Mercredi",  val: 3 },
-  { label: "Jeu", full: "Jeudi",     val: 4 },
-  { label: "Ven", full: "Vendredi",  val: 5 },
-  { label: "Sam", full: "Samedi",    val: 6 },
-  { label: "Dim", full: "Dimanche",  val: 7 },
+  { val: 1, short: "Lun", full: "Lundi" },
+  { val: 2, short: "Mar", full: "Mardi" },
+  { val: 3, short: "Mer", full: "Mercredi" },
+  { val: 4, short: "Jeu", full: "Jeudi" },
+  { val: 5, short: "Ven", full: "Vendredi" },
+  { val: 6, short: "Sam", full: "Samedi" },
 ];
 
-function firstOk(requestFns) {
-  return (async () => {
-    for (const fn of requestFns) {
-      try { return await fn(); }
-      catch (e) {
-        const st = e?.response?.status;
-        if (![404,405,403].includes(st)) throw e;
-      }
-    }
-    return null;
-  })();
-}
+const ALERT_BADGE = {
+  absence: {
+    label: "Absence non justifiée",
+    cls: "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30",
+  },
+  absence_justifiee: {
+    label: "Absence justifiée",
+    cls: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",
+  },
+  retard: {
+    label: "Retard",
+    cls: "bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/30",
+  },
+};
 
-/* ============================= main ============================= */
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase() || "E";
+}
 
 export default function ParentDashboard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const urlChild = searchParams.get("child") || "";
 
-  // children
-  const [children, setChildren] = useState([]);
-  const [childId, setChildId]   = useState(searchParams.get("child") || "");
-  const [loadingKids, setLoadingKids] = useState(true);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [switching, setSwitching] = useState(false);
+  const [gradeTab, setGradeTab] = useState("trend");
 
-  // timetable
-  const [title, setTitle]       = useState("Emploi du temps de l’élève");
-  const [lessons, setLessons]   = useState([]);
-  const [loadingTT, setLoadingTT] = useState(false);
+  const jsDay = new Date().getDay();
+  const [activeDay, setActiveDay] = useState(jsDay >= 1 && jsDay <= 6 ? jsDay : 1);
 
-  // notifications
-  const [teacherNotifs, setTeacherNotifs] = useState([]);
-  const [adminNotifs, setAdminNotifs]     = useState([]);
-  const [loadingNotifs, setLoadingNotifs] = useState(true);
-
-  // absence summary
-  const [absences, setAbsences] = useState(null);
-  const [loadingAbs, setLoadingAbs] = useState(false);
-
-  // student badge
-  const [badge, setBadge] = useState(null);
-  const [loadingBadge, setLoadingBadge] = useState(false);
-
-  /* ---------------- load children ---------------- */
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await firstOk([
-          () => axiosClient.get("/parent/children", { params: { per_page: 200 } }),
-          () => axiosClient.get("/me/children",     { params: { per_page: 200 } }),
-          () => axiosClient.get("/children",        { params: { per_page: 200 } }),
-        ]);
-        const kids = res ? unwrapChildren(res) : [];
-        const list = Array.isArray(kids) ? kids : [];
-        setChildren(list);
-
-        const urlChild = searchParams.get("child");
-        if (urlChild && list.some(k => String(k.id) === String(urlChild))) {
-          setChildId(String(urlChild));
-        } else if (list.length && !childId) {
-          const first = String(list[0].id);
-          setChildId(first);
-          const sp = new URLSearchParams(searchParams);
-          sp.set("child", first);
-          setSearchParams(sp, { replace: true });
-        }
-      } finally {
-        setLoadingKids(false);
+  const loadSummary = useCallback(async (childId, isSwitch = false) => {
+    if (isSwitch) setSwitching(true);
+    else setLoading(true);
+    try {
+      const res = await DashboardApi.parentSummary(childId || undefined);
+      setData(res?.data?.data ?? null);
+    } catch (e) {
+      if (e?.response?.status === 403) {
+        toast.error("Accès refusé à cet élève.");
+      } else {
+        toast.error("Impossible de charger le suivi familial.");
       }
-    })();
-  }, []);
-
-  // keep URL in sync when childId changes
-  useEffect(() => {
-    if (!childId) return;
-    const current = searchParams.get("child");
-    if (current !== String(childId)) {
-      const sp = new URLSearchParams(searchParams);
-      sp.set("child", String(childId));
-      setSearchParams(sp, { replace: false });
+    } finally {
+      setLoading(false);
+      setSwitching(false);
     }
-  }, [childId, searchParams, setSearchParams]);
-
-  /* --------- load selected child's timetable --------- */
-  useEffect(() => {
-    if (!childId) return;
-    (async () => {
-      setLoadingTT(true);
-      try {
-        const res = await firstOk([
-          () => TimetableApi.parent?.({ child_id: childId }),
-          () => axiosClient.get("/parent/timetable", { params: { child_id: childId } }),
-          () => axiosClient.get(`/parent/children/${childId}/timetable`),
-        ]);
-        const payload = res ? unwrap(res) : null;
-
-        if (Array.isArray(payload)) {
-          setLessons(payload);
-          setTitle(payload[0]?.timetable?.title ?? "Emploi du temps");
-        } else {
-          setLessons(payload?.lessons ?? []);
-          setTitle(payload?.timetable?.title ?? "Emploi du temps");
-        }
-      } finally {
-        setLoadingTT(false);
-      }
-    })();
-  }, [childId]);
-
-  /* ---------------- load notifications ---------------- */
-  useEffect(() => {
-    (async () => {
-      setLoadingNotifs(true);
-      try {
-        const [tRes, aRes] = await Promise.all([
-          firstOk([
-            () => axiosClient.get("/parent/notifications", { params: { from: "teacher", per_page: 50 } }),
-            () => axiosClient.get("/notifications",        { params: { audience: "parent", from: "teacher", per_page: 50 } }),
-            () => axiosClient.get("/notifications/teacher", { params: { per_page: 50 } }),
-          ]),
-          firstOk([
-            () => axiosClient.get("/parent/notifications", { params: { from: "admin", per_page: 50 } }),
-            () => axiosClient.get("/notifications",        { params: { audience: "parent", from: "admin", per_page: 50 } }),
-            () => axiosClient.get("/notifications/admin",  { params: { per_page: 50 } }),
-          ]),
-        ]);
-        const tList = tRes ? unwrapNotifs(tRes) : [];
-        const aList = aRes ? unwrapNotifs(aRes) : [];
-        setTeacherNotifs(Array.isArray(tList) ? tList : []);
-        setAdminNotifs(Array.isArray(aList) ? aList : []);
-      } finally {
-        setLoadingNotifs(false);
-      }
-    })();
   }, []);
 
-  /* ---------------- absences summary ---------------- */
   useEffect(() => {
-    if (!childId) return;
-    (async () => {
-      setLoadingAbs(true);
-      try {
-        const res = await firstOk([
-          () => axiosClient.get(`/parent/children/${childId}/absences/summary`),
-          () => axiosClient.get("/absences", { params: { student_id: childId, scope: "this_year" } }),
-          () => axiosClient.get("/admin/attendance", { params: { q: String(childId), per_page: 1 } }),
-        ]);
-        const data = res ? unwrap(res) : null;
-        const count = typeof data?.count === "number"
-          ? data.count
-          : (Array.isArray(data) ? data.length : null);
-        setAbsences(count);
-      } catch {
-        setAbsences(null);
-      } finally {
-        setLoadingAbs(false);
-      }
-    })();
-  }, [childId]);
+    loadSummary(urlChild, Boolean(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlChild]);
 
-  /* ---------------- badge ---------------- */
-  useEffect(() => {
-    if (!childId) return;
-    (async () => {
-      setLoadingBadge(true);
-      try {
-        const res = await firstOk([
-          () => axiosClient.get(`/parent/children/${childId}/badge`),
-          () => axiosClient.get("/badges", { params: { student_id: childId, latest: 1 } }),
-        ]);
-        const data = res ? unwrap(res) : null;
-        setBadge(data ?? null);
-      } catch {
-        setBadge(null);
-      } finally {
-        setLoadingBadge(false);
-      }
-    })();
-  }, [childId]);
+  function handleSelectChild(id) {
+    const sp = new URLSearchParams(searchParams);
+    sp.set("child", String(id));
+    setSearchParams(sp, { replace: false });
+  }
 
-  const selectedChild = children.find((c) => String(c.id) === String(childId));
-  const childFullName =
-    selectedChild
-      ? `${selectedChild.firstname ?? ""} ${selectedChild.lastname ?? ""}`.trim() || selectedChild.name || `#${selectedChild.id}`
-      : "";
+  if (loading && !data) {
+    return <DashboardSkeleton kpiCount={4} />;
+  }
 
-  const parentName = user?.firstname && user?.lastname
-    ? `${user.firstname} ${user.lastname}`
-    : user?.name || "Parent";
+  const children = data?.children ?? [];
+  const selectedChild = data?.selected_child ?? null;
+  const attendance = data?.attendance ?? null;
+  const grades = data?.grades ?? { avg_on_20: null, count: 0, trend: [], by_subject: [] };
+  const feedback = data?.feedback ?? [];
+  const timetable = data?.timetable ?? [];
+  const homeworks = data?.homeworks ?? [];
+
+  const parentName =
+    user?.firstname && user?.lastname
+      ? `${user.firstname} ${user.lastname}`
+      : user?.name || "Parent";
+
+  const dayLessons = timetable.filter((t) => Number(t.day_of_week) === activeDay);
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Header */}
-      <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary mb-1">
-              <Users className="h-4 w-4" />
-              <span>Espace Famille • Suivi Pédagogique</span>
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* HERO + MULTI-CHILD SWITCHER */}
+      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-amber-950 via-slate-900 to-indigo-950 text-white p-6 sm:p-7 shadow-sm">
+        <div className="absolute -right-12 -top-12 h-52 w-52 rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
+
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-amber-200 border border-white/15">
+              <Users className="h-3.5 w-3.5" />
+              <span>Espace Famille • {children.length} enfant{children.length > 1 ? "s" : ""} suivi{children.length > 1 ? "s" : ""}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
-              Bonjour, {parentName} 👋
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Bonjour, {parentName}
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Consultez en temps réel l'emploi du temps, l'assiduité et les annonces scolaires de vos enfants.
+            <p className="text-sm text-white/80 max-w-2xl">
+              Suivez l'assiduité, la progression scolaire et les retours des enseignants pour chacun de vos enfants.
             </p>
           </div>
 
-          <div className="shrink-0 flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold">
-              Année Scolaire 2025–2026
-            </span>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="self-start lg:self-center rounded-xl bg-white/12 text-white hover:bg-white/20 border border-white/15"
+            onClick={() => loadSummary(selectedChild?.id, true)}
+            disabled={switching}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${switching ? "animate-spin" : ""}`} />
+            Actualiser
+          </Button>
         </div>
 
-        {/* Multi-child selector pills */}
+        {/* MULTI-CHILD SWITCHER */}
         {children.length > 0 && (
-          <div className="mt-6 pt-5 border-t border-border/60">
-            <div className="text-xs font-semibold text-muted-foreground mb-2.5">
-              Sélectionnez un élève pour afficher ses informations :
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {children.map((c) => {
-                const isSelected = String(c.id) === String(childId);
-                const name = (c.firstname && c.lastname)
-                  ? `${c.firstname} ${c.lastname}`
-                  : (c.name ?? `Élève #${c.id}`);
-                const degree = c.degree?.name || c.degree_name || "";
-
+          <div className="relative mt-5 pt-4 border-t border-white/10">
+            <p className="text-[11px] uppercase tracking-wider text-white/60 font-semibold mb-2.5">
+              Sélectionner un enfant
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              {children.map((child) => {
+                const isActive = Number(selectedChild?.id) === Number(child.id);
                 return (
                   <button
-                    key={c.id}
+                    key={child.id}
                     type="button"
-                    onClick={() => setChildId(String(c.id))}
-                    className={`flex items-center gap-2.5 px-4 py-2 rounded-2xl border text-xs font-semibold transition-all ${
-                      isSelected
-                        ? "border-primary bg-primary text-primary-foreground shadow-sm scale-100"
-                        : "border-border bg-muted/40 text-foreground hover:bg-muted"
+                    onClick={() => handleSelectChild(child.id)}
+                    className={`flex items-center gap-2.5 rounded-2xl px-3.5 py-2 text-left transition-all border ${
+                      isActive
+                        ? "bg-white text-slate-900 border-white shadow-md scale-[1.01]"
+                        : "bg-white/10 text-white border-white/15 hover:bg-white/15"
                     }`}
                   >
-                    <UserCheck className="h-4 w-4 shrink-0" />
-                    <span>{name}</span>
-                    {degree && (
-                      <span className={`text-[10px] font-normal px-1.5 py-0.5 rounded ${
-                        isSelected ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
-                      }`}>
-                        {degree}
-                      </span>
-                    )}
+                    <div
+                      className={`h-8 w-8 rounded-xl flex items-center justify-center text-xs font-bold ${
+                        isActive
+                          ? "bg-amber-500/15 text-amber-700"
+                          : "bg-white/15 text-white"
+                      }`}
+                    >
+                      {initials(child.full_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold leading-tight truncate max-w-[160px]">
+                        {child.full_name}
+                      </p>
+                      <p
+                        className={`text-[10px] truncate max-w-[160px] ${
+                          isActive ? "text-slate-600" : "text-white/70"
+                        }`}
+                      >
+                        {child.degree_name}
+                      </p>
+                    </div>
                   </button>
                 );
               })}
@@ -290,221 +212,323 @@ export default function ParentDashboard() {
         )}
       </div>
 
-      {/* Child KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Élève sélectionné</span>
-            <Users className="h-4 w-4 text-primary" />
-          </div>
-          <div className="text-base sm:text-lg font-bold text-foreground truncate">
-            {loadingKids ? "Chargement…" : (childFullName || "—")}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Dossier actif</div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Absences constatées</span>
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-foreground">
-            {loadingAbs ? "…" : (absences !== null ? absences : "0")}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {(absences === 0 || absences === null) ? "Assiduité exemplaire" : "À justifier auprès de l'école"}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Séances hebdomadaires</span>
-            <Calendar className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-foreground">
-            {loadingTT ? "…" : lessons.length}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Créneaux d'appui programmés</div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Statut Takwa</span>
-            <Award className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="text-base sm:text-lg font-bold text-foreground truncate">
-            {badge?.label || badge?.name || "Inscrit régulier"}
-          </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-            Assiduité suivie par scan
-          </div>
-        </div>
-      </div>
-
-      {/* Timetable Section */}
-      <div className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border/60">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">{title}</h2>
-            <p className="text-xs text-muted-foreground">
-              Planning des séances de soutien pour {childFullName || "l'élève"}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate("/parent/emploi du temps")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold transition-colors"
-          >
-            <span>Afficher la grille complète</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div>
-          {loadingKids || loadingTT ? (
-            <div className="p-6 text-center text-xs text-muted-foreground">
-              Chargement de l'emploi du temps…
-            </div>
-          ) : !children.length ? (
-            <div className="p-6 text-center text-xs text-muted-foreground">
-              Aucun élève rattaché à votre compte.
-            </div>
-          ) : (
-            <WeekGrid lessons={lessons} />
-          )}
-        </div>
-      </div>
-
-      {/* Notifications Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <NotificationsCard
-          title="Communications des Enseignants"
-          icon={BookOpen}
-          items={teacherNotifs}
-          loading={loadingNotifs}
-          emptyMsg="Aucun message récent de l'équipe pédagogique."
+      {/* NO CHILDREN EMPTY STATE */}
+      {!selectedChild ? (
+        <EmptyState
+          icon={GraduationCap}
+          title="Aucun enfant rattaché à votre compte"
+          description="Veuillez contacter l'administration de l'établissement pour associer le dossier de votre enfant."
         />
-        <NotificationsCard
-          title="Annonces Administratives"
-          icon={BellRing}
-          items={adminNotifs}
-          loading={loadingNotifs}
-          emptyMsg="Aucune communication administrative en cours."
-        />
-      </div>
-    </div>
-  );
-}
-
-/* =========================== subcomponents =========================== */
-
-function WeekGrid({ lessons }) {
-  const rowsByDay = useMemo(() => {
-    const m = new Map(DAYS.map((d) => [d.val, []]));
-    for (const l of lessons ?? []) {
-      const day = Number(l.day_of_week);
-      if (!m.has(day)) m.set(day, []);
-      m.get(day).push(l);
-    }
-    for (const [k, arr] of m) {
-      arr.sort((a, b) => {
-        const sa = getStart(a), sb = getStart(b);
-        if (sa && sb) return String(sa).localeCompare(String(sb));
-        return (Number(a.period ?? 0)) - (Number(b.period ?? 0));
-      });
-      m.set(k, arr);
-    }
-    return m;
-  }, [lessons]);
-
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
-      {DAYS.map(({ label, full, val }) => (
-        <div key={val} className="p-3 rounded-2xl border border-border/80 bg-background/50 space-y-2">
-          <div className="font-bold text-foreground text-center pb-1.5 border-b border-border/60">
-            {label}
-            <span className="hidden sm:inline text-muted-foreground font-normal text-[11px] ml-1">
-              ({full.slice(0, 3)})
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {rowsByDay.get(val)?.map((l, idx) => {
-              const subject = l.subject?.name ?? "Séance";
-              const teacher = l.teacher ? `${l.teacher.firstname ?? ""} ${l.teacher.lastname ?? ""}`.trim() : "";
-              const room    = l.room?.name ?? l.room ?? "";
-              const timeStr = (getStart(l) && getEnd(l))
-                ? `${getStart(l)}–${getEnd(l)}`
-                : (l.period ? `Créneau ${l.period}` : "");
-
-              return (
-                <div
-                  key={l.id ?? `${val}-${l.subject_id ?? "s"}-${getStart(l) ?? l.period ?? idx}`}
-                  className="rounded-xl border border-border p-2 bg-card space-y-1 shadow-2xs"
-                >
-                  <div className="font-bold text-foreground truncate">{subject}</div>
-                  {timeStr && (
-                    <div className="text-[10px] text-primary font-semibold flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      <span>{timeStr}</span>
-                    </div>
-                  )}
-                  {(teacher || room) && (
-                    <div className="text-[10px] text-muted-foreground truncate">
-                      {teacher ? `Pr. ${teacher}` : ""}{room ? ` • ${room}` : ""}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!rowsByDay.get(val)?.length && (
-              <div className="text-center py-4 text-[11px] text-muted-foreground/60">—</div>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function NotificationsCard({ title, icon: Icon, items, loading, emptyMsg }) {
-  return (
-    <div className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-2.5 pb-3 border-b border-border/60">
-        <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-          <Icon className="h-4 w-4" />
-        </div>
-        <h3 className="text-base font-bold text-foreground">{title}</h3>
-      </div>
-
-      {loading ? (
-        <div className="text-xs text-muted-foreground py-4 text-center">Chargement…</div>
-      ) : !items?.length ? (
-        <div className="text-xs text-muted-foreground py-6 text-center">{emptyMsg}</div>
       ) : (
-        <ul className="space-y-3">
-          {items.slice(0, 5).map((n, i) => (
-            <li
-              key={n.id ?? `${n.type ?? "notif"}-${n.created_at ?? n.date ?? i}`}
-              className="rounded-2xl border border-border p-3.5 bg-background/50 space-y-1"
+        <div className={`space-y-6 transition-opacity duration-200 ${switching ? "opacity-60" : "opacity-100"}`}>
+          {/* CHILD KPI CARDS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <KpiCard
+              label="Moyenne générale"
+              value={grades.avg_on_20 != null ? `${grades.avg_on_20}/20` : "—"}
+              subtext={`${grades.count ?? 0} notes enregistrées`}
+              icon={TrendingUp}
+              accent="indigo"
+            />
+            <KpiCard
+              label="Taux d'assiduité (30j)"
+              value={`${attendance?.rate ?? 100}%`}
+              subtext={`${attendance?.presences ?? 0} présences • ${attendance?.retards ?? 0} retards`}
+              icon={ShieldCheck}
+              accent={
+                attendance?.risk_level === "danger"
+                  ? "rose"
+                  : attendance?.risk_level === "attention"
+                  ? "amber"
+                  : "emerald"
+              }
+              badge={
+                attendance?.risk_level === "danger"
+                  ? "Alerte"
+                  : attendance?.risk_level === "attention"
+                  ? "Vigilance"
+                  : "OK"
+              }
+            />
+            <KpiCard
+              label="Absences (30j)"
+              value={attendance?.absences ?? 0}
+              subtext={`${attendance?.justified ?? 0} justifiée(s)`}
+              icon={AlertTriangle}
+              accent={(attendance?.absences ?? 0) > 0 ? "rose" : "emerald"}
+            />
+            <KpiCard
+              label="Note de comportement"
+              value={data?.avg_stars != null ? `${data.avg_stars} ★` : "—"}
+              subtext={`${feedback.length} retour(s) récent(s)`}
+              icon={Star}
+              accent="amber"
+            />
+          </div>
+
+          {/* GRADE PROGRESSION + ATTENDANCE ALERTS */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <SectionCard
+              className="xl:col-span-7"
+              title={`Progression des notes — ${selectedChild.full_name}`}
+              subtitle="Évolution chronologique (/20) et moyennes par matière"
+              icon={TrendingUp}
+              accent="indigo"
+              action={
+                <div className="inline-flex rounded-xl bg-muted p-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGradeTab("trend")}
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                      gradeTab === "trend"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Progression
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGradeTab("subject")}
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                      gradeTab === "subject"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Par matière
+                  </button>
+                </div>
+              }
             >
-              <div className="text-xs font-bold text-foreground">
-                {n.title ?? n.subject ?? n.type ?? "Communication"}
+              {grades.trend.length === 0 ? (
+                <EmptyState
+                  icon={TrendingUp}
+                  title="Aucune note publiée pour le moment"
+                  description="Les résultats d'évaluations apparaîtront automatiquement dès leur saisie."
+                  compact
+                />
+              ) : gradeTab === "trend" ? (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={grades.trend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="parentGradeGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/60" />
+                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 20]} tick={{ fontSize: 11 }} />
+                      <Tooltip content={<ChartTooltip suffix="/20" />} />
+                      <Area
+                        type="monotone"
+                        dataKey="score_on_20"
+                        name="Note (/20)"
+                        stroke="#6366f1"
+                        strokeWidth={2.5}
+                        fill="url(#parentGradeGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={grades.by_subject} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/60" />
+                      <XAxis dataKey="subject" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 20]} tick={{ fontSize: 11 }} />
+                      <Tooltip content={<ChartTooltip suffix="/20" />} />
+                      <Bar dataKey="avg_on_20" name="Moyenne" fill="#f59e0b" radius={[8, 8, 0, 0]} maxBarSize={42} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </SectionCard>
+
+            {/* ATTENDANCE ALERTS */}
+            <SectionCard
+              className="xl:col-span-5"
+              title="Alertes d'assiduité (30 jours)"
+              subtitle="Absences et retards signalés récemment"
+              icon={AlertTriangle}
+              accent={attendance?.alerts?.length ? "rose" : "emerald"}
+            >
+              {!attendance?.alerts?.length ? (
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="Aucune absence ni retard"
+                  description={`${selectedChild.full_name} affiche une assiduité irréprochable sur les 30 derniers jours.`}
+                  compact
+                />
+              ) : (
+                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                  {attendance.alerts.map((al) => {
+                    const meta = ALERT_BADGE[al.status] || ALERT_BADGE.absence;
+                    return (
+                      <div
+                        key={al.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-foreground truncate">
+                            {al.subject_name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {al.date} {al.time ? `• ${al.time}` : ""}
+                          </p>
+                        </div>
+                        <Badge variant="outline" className={`shrink-0 text-[10px] font-semibold ${meta.cls}`}>
+                          {meta.label}
+                        </Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
+          </div>
+
+          {/* TEACHER FEEDBACK + TIMETABLE & HOMEWORKS */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <SectionCard
+              className="lg:col-span-6"
+              title="Retours des enseignants & discipline"
+              subtitle="Appréciations comportementales et commentaires de notes"
+              icon={MessageSquareQuote}
+              accent="amber"
+            >
+              {feedback.length === 0 ? (
+                <EmptyState
+                  icon={MessageSquareQuote}
+                  title="Aucun commentaire récent"
+                  description="Les appréciations des professeurs et de la direction s'afficheront ici."
+                  compact
+                />
+              ) : (
+                <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                  {feedback.map((fb) => (
+                    <div
+                      key={fb.id}
+                      className="rounded-2xl border border-border/60 bg-muted/20 p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {fb.source}
+                          </Badge>
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {fb.author}
+                          </span>
+                        </div>
+                        {fb.stars != null ? (
+                          <span className="text-xs font-bold text-amber-500 shrink-0">
+                            {"★".repeat(fb.stars)}
+                            <span className="text-muted-foreground/40">
+                              {"★".repeat(Math.max(0, 5 - fb.stars))}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground shrink-0">
+                            {fb.date}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                        {fb.comment}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              className="lg:col-span-6"
+              title="Emploi du temps & devoirs"
+              subtitle={selectedChild.degree_name}
+              icon={Calendar}
+              accent="sky"
+              action={
+                <Button asChild variant="ghost" size="sm" className="text-xs">
+                  <Link to={PARENT_SCHEDULE_ROUTE}>
+                    Emploi complet <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                  </Link>
+                </Button>
+              }
+            >
+              <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1">
+                {DAYS.map((d) => (
+                  <button
+                    key={d.val}
+                    type="button"
+                    onClick={() => setActiveDay(d.val)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
+                      activeDay === d.val
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {d.short}
+                  </button>
+                ))}
               </div>
-              {(n.message || n.body) && (
-                <div className="text-xs text-muted-foreground leading-relaxed">
-                  {n.message ?? n.body}
+
+              {dayLessons.length === 0 ? (
+                <EmptyState
+                  icon={Clock}
+                  title={`Aucun cours le ${DAYS.find((d) => d.val === activeDay)?.full || "jour choisi"}`}
+                  compact
+                />
+              ) : (
+                <div className="space-y-2 mb-4">
+                  {dayLessons.slice(0, 4).map((l) => (
+                    <div
+                      key={l.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                          {l.subject_name}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {l.teacher_name || "Professeur"}
+                          {l.room_name ? ` • Salle ${l.room_name}` : ""}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 shrink-0">
+                        {l.start_time || "--:--"}{l.end_time ? ` - ${l.end_time}` : ""}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
-              {n.created_at && (
-                <div className="text-[10px] text-muted-foreground/70 font-mono">
-                  {new Date(n.created_at).toLocaleDateString()}
+
+              {homeworks.length > 0 && (
+                <div className="pt-3 border-t border-border/60 space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <ClipboardList className="h-3.5 w-3.5" /> Prochains devoirs
+                  </p>
+                  {homeworks.slice(0, 3).map((hw) => (
+                    <div
+                      key={hw.id}
+                      className="flex items-center justify-between gap-2 text-xs rounded-lg bg-muted/30 px-3 py-1.5"
+                    >
+                      <span className="font-medium text-foreground truncate">
+                        {hw.title}
+                      </span>
+                      <span className="text-muted-foreground shrink-0">
+                        {hw.due_at ? new Date(hw.due_at).toLocaleDateString("fr-FR") : "À faire"}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
-            </li>
-          ))}
-        </ul>
+            </SectionCard>
+          </div>
+        </div>
       )}
     </div>
   );

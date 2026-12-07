@@ -5,9 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
-use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
@@ -17,6 +18,13 @@ class User extends Authenticatable
      * Spatie guard
      */
     protected $guard_name = 'web';
+
+    /**
+     * Per-request cache of assigned degree IDs for teachers.
+     *
+     * @var array<int>|null
+     */
+    private ?array $cachedAssignedDegreeIds = null;
 
     /* -----------------------------------------------------------------
      | Mass assignment / Hidden / Casts
@@ -36,8 +44,7 @@ class User extends Authenticatable
         'degree_id',
         'subject_id',
         'student_parent_id',
-        'email_verified_at', 	
-        'avatar_status',
+        'group_id',
     ];
 
     protected $hidden = [
@@ -50,13 +57,13 @@ class User extends Authenticatable
     ];
 
     protected $casts = [
-        'email_verified_at' => 'datetime',
-        'password'          => 'hashed',
+        'email_verified_at'  => 'datetime',
+        'password'           => 'hashed',
         'avatar_reviewed_at' => 'datetime',
     ];
 
     /**
-     * Appended attributes (SAFE names only)
+     * Appended attributes (SAFE — never fire lazy N+1 queries)
      */
     protected $appends = [
         'degree_slug',
@@ -77,7 +84,7 @@ class User extends Authenticatable
 
     public function subject()
     {
-        return $this->belongsTo(Subject::class,'subject_id');
+        return $this->belongsTo(Subject::class, 'subject_id');
     }
 
     // Parent / children (same users table)
@@ -99,16 +106,20 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
-    public function getAvatarPublicUrlAttribute()
+    public function getAvatarPublicUrlAttribute(): ?string
     {
-        if (($this->avatar_status ?? 'none') !== 'approved') return null;
-        if (!$this->avatar_url) return null;
+        if (($this->avatar_status ?? 'none') !== 'approved') {
+            return null;
+        }
+        if (!$this->avatar_url) {
+            return null;
+        }
 
-        // already absolute
-        if (preg_match('/^https?:\/\//', $this->avatar_url)) return $this->avatar_url;
+        if (preg_match('/^https?:\/\//', $this->avatar_url)) {
+            return $this->avatar_url;
+        }
 
-        // avatar_url stored like: "avatars/approved/223/avatar.png"
-        return Storage::disk('public')->url($this->avatar_url); // => /storage/avatars/approved/223/avatar.png
+        return Storage::disk('public')->url($this->avatar_url);
     }
 
     // Boursier
@@ -118,17 +129,25 @@ class User extends Authenticatable
     }
 
     /* -----------------------------------------------------------------
-     | Accessors (SAFE)
+     | Accessors (SAFE — relationLoaded guarded to prevent N+1 queries)
      |-----------------------------------------------------------------*/
 
     public function getDegreeSlugAttribute(): ?string
     {
-        return $this->degree?->slug;
+        if (!$this->relationLoaded('degree')) {
+            return null;
+        }
+
+        return $this->getRelation('degree')?->slug;
     }
 
     public function getDegreeObjAttribute()
     {
-        return $this->degree;
+        if (!$this->relationLoaded('degree')) {
+            return null;
+        }
+
+        return $this->getRelation('degree');
     }
 
     public function getFullNameAttribute(): string
@@ -142,26 +161,183 @@ class User extends Authenticatable
     }
 
     /* -----------------------------------------------------------------
-     | Role helpers (Spatie-compatible)
+     | Role & Scope Helpers (Spatie-first with legacy column fallback)
      |-----------------------------------------------------------------*/
+
+    public function hasAnyRoleSafe(array $roles): bool
+    {
+        $normalized = array_map(fn ($r) => strtolower((string) $r), $roles);
+
+        if (method_exists($this, 'hasAnyRole')) {
+            try {
+                if ($this->hasAnyRole($normalized)) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                // Fall back to column check if Spatie tables are unavailable
+            }
+        }
+
+        $colRole = $this->role instanceof \BackedEnum
+            ? strtolower((string) $this->role->value)
+            : strtolower((string) ($this->role ?? ''));
+
+        return $colRole !== '' && in_array($colRole, $normalized, true);
+    }
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin');
+        return $this->hasAnyRoleSafe(['admin', 'superadmin']);
+    }
+
+    public function isAdminOrSuperAdmin(): bool
+    {
+        return $this->hasAnyRoleSafe(['admin', 'superadmin']);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasAnyRoleSafe(['superadmin']);
     }
 
     public function isTeacher(): bool
     {
-        return $this->hasRole('teacher');
+        return $this->hasAnyRoleSafe(['teacher']);
     }
 
     public function isStudent(): bool
     {
-        return $this->hasRole('student');
+        return $this->hasAnyRoleSafe(['student']);
     }
 
     public function isParent(): bool
     {
-        return $this->hasRole('parent');
+        return $this->hasAnyRoleSafe(['parent']);
+    }
+
+    /**
+     * Synchronize both Spatie roles and the legacy `users.role` column.
+     */
+    public function syncRoleEverywhere(string $role): void
+    {
+        $role = strtolower(trim($role));
+
+        $this->forceFill(['role' => $role])->save();
+
+        if (method_exists($this, 'syncRoles')) {
+            try {
+                $this->syncRoles([$role]);
+            } catch (\Throwable $e) {
+                // Ignore if Spatie role record doesn't exist in minimal test setups
+            }
+        }
+    }
+
+    /**
+     * Degrees (classes) explicitly assigned to this teacher via
+     * timetables, monthly_subject_plans, group_user, or attendance_sessions.
+     *
+     * @return array<int>
+     */
+    public function assignedDegreeIds(): array
+    {
+        if ($this->cachedAssignedDegreeIds !== null) {
+            return $this->cachedAssignedDegreeIds;
+        }
+
+        $ids = collect()
+            ->merge(
+                DB::table('timetables')
+                    ->where('teacher_id', $this->id)
+                    ->whereNotNull('degree_id')
+                    ->pluck('degree_id')
+            )
+            ->merge(
+                DB::table('monthly_subject_plans')
+                    ->where('teacher_id', $this->id)
+                    ->whereNotNull('degree_id')
+                    ->pluck('degree_id')
+            )
+            ->merge(
+                DB::table('group_user')
+                    ->join('groups', 'groups.id', '=', 'group_user.group_id')
+                    ->where('group_user.user_id', $this->id)
+                    ->whereNotNull('groups.degree_id')
+                    ->pluck('groups.degree_id')
+            )
+            ->merge(
+                DB::table('attendance_sessions')
+                    ->where('teacher_id', $this->id)
+                    ->whereNotNull('degree_id')
+                    ->pluck('degree_id')
+            )
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        return $this->cachedAssignedDegreeIds = $ids;
+    }
+
+    /**
+     * Determine whether this user can access/modify a given degree (class).
+     */
+    public function canAccessDegree(int $degreeId): bool
+    {
+        if ($this->isAdminOrSuperAdmin()) {
+            return true;
+        }
+
+        if ($this->isTeacher()) {
+            return in_array($degreeId, $this->assignedDegreeIds(), true);
+        }
+
+        if ($this->isStudent()) {
+            return (int) $this->degree_id === $degreeId;
+        }
+
+        if ($this->isParent()) {
+            return $this->children()->where('degree_id', $degreeId)->exists();
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether this teacher can grade/manage a given subject.
+     */
+    public function canTeachSubject(int $subjectId): bool
+    {
+        if ($this->isAdminOrSuperAdmin()) {
+            return true;
+        }
+
+        if (!$this->isTeacher()) {
+            return false;
+        }
+
+        if ($this->subject_id !== null && (int) $this->subject_id !== $subjectId) {
+            // Also allow if explicitly scheduled for that subject in timetables
+            $teachesViaTimetable = DB::table('timetables')
+                ->where('teacher_id', $this->id)
+                ->where('subject_id', $subjectId)
+                ->exists();
+
+            if (!$teachesViaTimetable) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether this parent is linked to the given child user.
+     */
+    public function isParentOf(User $child): bool
+    {
+        return $child->isStudent()
+            && (int) $child->student_parent_id === (int) $this->id;
     }
 }

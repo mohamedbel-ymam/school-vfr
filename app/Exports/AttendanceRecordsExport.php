@@ -40,13 +40,13 @@ class AttendanceRecordsExport implements FromCollection, WithHeadings
             ->get()
             ->map(function ($r) {
                 return [
-                    'Date'      => $r->session->session_date,
-                    'ID_Etudiants'=> $r->student_id,
-		    'Prénom'    => $r->student->firstname ?? '',
-                    'Nom'  => $r->student->lastname ?? '',
-                    'status'    => $r->status,
-                    'marker_par' => $r->marked_by,
-                    'Marker_à' => optional($r->marked_at)->toDateTimeString(),
+                    'Date'         => $r->session->session_date,
+                    'ID_Etudiants' => $r->student_id,
+                    'Prénom'       => \App\Support\SpreadsheetSanitizer::cell($r->student->firstname ?? ''),
+                    'Nom'          => \App\Support\SpreadsheetSanitizer::cell($r->student->lastname ?? ''),
+                    'status'       => $r->status,
+                    'marker_par'   => $r->marked_by,
+                    'Marker_à'     => optional($r->marked_at)->toDateTimeString(),
                 ];
             });
     }

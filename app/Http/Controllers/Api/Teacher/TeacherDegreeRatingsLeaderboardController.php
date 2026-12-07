@@ -12,6 +12,8 @@ class TeacherDegreeRatingsLeaderboardController extends Controller
 {
     public function __invoke(Request $request, Degree $degree)
     {
+        abort_unless($request->user()->canAccessDegree((int) $degree->id), 403, 'Classe non assignée.');
+
         $term   = $request->query('term');
         $period = $request->query('period'); // YYYY-MM
 

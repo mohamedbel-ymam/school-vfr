@@ -13,17 +13,22 @@ class AccountController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'current_password' => ['required','current_password'],
-            'password'         => ['required','confirmed', Password::defaults()],
+            'current_password' => ['required', 'current_password'],
+            'password'         => ['required', 'confirmed', Password::defaults()],
         ]);
 
         $user->update([
             'password' => Hash::make($validated['password']),
         ]);
 
-        // (Optional) log out other devices:
-        // $user->tokens()->where('id', '!=', $request->user()->currentAccessToken()->id ?? null)->delete();
+        // Revoke any existing API tokens so compromised tokens cannot persist
+        $user->tokens()->delete();
 
-        return response()->json(['message' => 'Mot de passe updated successfully.']);
+        // Regenerate session ID to prevent session fixation
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
+
+        return response()->json(['message' => 'Mot de passe mis à jour avec succès.']);
     }
 }

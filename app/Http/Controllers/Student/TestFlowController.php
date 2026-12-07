@@ -8,149 +8,211 @@ use App\Models\TestAssignment;
 use App\Models\TestAttempt;
 use App\Models\TestAttemptAnswer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TestFlowController extends Controller
 {
     /** List tests assigned to student */
-    public function myTests()
+    public function myTests(Request $request)
     {
-        $studentId = auth()->id();
+        $studentId = $request->user()->id;
 
         $tests = TestAssignment::where('student_id', $studentId)
             ->with('test')
             ->get()
             ->pluck('test')
-            ->filter()
+            ->filter(fn ($test) => $test && $test->is_active)
             ->values();
 
         return response()->json($tests);
     }
 
-    /** Start test → create attempt */
+    /** Start test -> create attempt */
     public function start(Request $request, Test $test)
     {
-        $studentId = auth()->id();
+        $studentId = $request->user()->id;
 
-        // Check assignment
-        $assignment = TestAssignment::where('test_id', $test->id)
-            ->where('student_id', $studentId)
-            ->first();
-
-        if (!$assignment) {
-            return response()->json(['error' => 'Not allowed'], 403);
+        if (!$test->is_active) {
+            return response()->json(['message' => 'Ce test n\'est pas encore actif.'], 403);
         }
 
-        // Attempts
-        $attemptCount = TestAttempt::where('test_id', $test->id)
-            ->where('student_id', $studentId)
-            ->where('is_valid', true)
-            ->count();
+        return DB::transaction(function () use ($test, $studentId) {
+            $assignment = TestAssignment::where('test_id', $test->id)
+                ->where('student_id', $studentId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($attemptCount >= 1 && !$assignment->can_retry) {
-            return response()->json(['error' => 'No remaining attempts'], 403);
-        }
+            if (!$assignment || $assignment->is_locked) {
+                return response()->json(['error' => 'Not allowed', 'message' => 'Accès non autorisé à ce test.'], 403);
+            }
 
-        // Create attempt
-        $attempt = TestAttempt::create([
-            'test_id' => $test->id,
-            'student_id' => $studentId,
-            'attempt_number' => $attemptCount + 1,
-            'started_at' => now(),
-        ]);
+            // If an unfinished active attempt already exists, resume it
+            $openAttempt = TestAttempt::where('test_id', $test->id)
+                ->where('student_id', $studentId)
+                ->whereNull('completed_at')
+                ->where('is_valid', true)
+                ->latest('id')
+                ->first();
 
-        return response()->json([
-            'attempt_id' => $attempt->id
-        ]);
+            if ($openAttempt && !$this->isAttemptExpired($openAttempt, $test)) {
+                return response()->json(['attempt_id' => $openAttempt->id]);
+            }
+
+            $attemptCount = TestAttempt::where('test_id', $test->id)
+                ->where('student_id', $studentId)
+                ->where('is_valid', true)
+                ->count();
+
+            if ($attemptCount >= 1 && !$assignment->can_retry) {
+                return response()->json(['error' => 'No remaining attempts', 'message' => 'Aucune tentative restante.'], 403);
+            }
+
+            // Atomically consume retry permission if this is a retry
+            if ($attemptCount >= 1 && $assignment->can_retry) {
+                $assignment->update(['can_retry' => false]);
+            }
+
+            $attempt = TestAttempt::create([
+                'test_id'        => $test->id,
+                'student_id'     => $studentId,
+                'attempt_number' => $attemptCount + 1,
+                'started_at'     => now(),
+                'is_valid'       => true,
+            ]);
+
+            return response()->json([
+                'attempt_id' => $attempt->id,
+            ]);
+        });
     }
 
-    /** Load attempt data (test + questions + timer) */
-    public function getAttempt(TestAttempt $attempt)
+    /** Load attempt data (test + questions WITHOUT correct_answer + real remaining timer) */
+    public function getAttempt(Request $request, TestAttempt $attempt)
     {
-        $studentId = auth()->id();
+        if ((int) $attempt->student_id !== (int) $request->user()->id) {
+            return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
+        }
 
-        if ($attempt->student_id !== $studentId) {
-            return response()->json(['error' => 'Not allowed'], 403);
+        if ($attempt->completed_at !== null) {
+            return response()->json(['error' => 'Already submitted', 'message' => 'Cette tentative est déjà terminée.'], 409);
         }
 
         $test = $attempt->test;
+        $remaining = $this->remainingSeconds($attempt, $test);
+
+        // TestQuestion hides `correct_answer` via $hidden, and we select explicit safe columns
+        $questions = $test->questions()
+            ->select(['id', 'test_id', 'statement', 'options', 'order', 'images', 'categories', 'difficulty'])
+            ->orderBy('order')
+            ->get();
 
         return response()->json([
-            'test' => $test,
-            'questions' => $test->questions()->orderBy('order')->get(),
-            'remaining_seconds' => ((int) ($test->global_time_minutes ?? 60)) * 60,
+            'test'              => $test,
+            'questions'         => \App\Http\Resources\StudentTestQuestionResource::collection($questions)->resolve(),
+            'remaining_seconds' => $remaining,
         ]);
     }
 
     /** Save answer for a question */
     public function saveAnswer(Request $request, TestAttempt $attempt)
     {
-        $studentId = auth()->id();
+        if ((int) $attempt->student_id !== (int) $request->user()->id) {
+            return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
+        }
 
-        if ($attempt->student_id !== $studentId) {
-            return response()->json(['error' => 'Not allowed'], 403);
+        if ($attempt->completed_at !== null) {
+            return response()->json(['error' => 'Attempt already submitted', 'message' => 'Tentative déjà soumise.'], 409);
+        }
+
+        $test = $attempt->test;
+        if ($this->isAttemptExpired($attempt, $test, graceSeconds: 15)) {
+            return response()->json(['error' => 'Time expired', 'message' => 'Le temps imparti est écoulé.'], 422);
         }
 
         $data = $request->validate([
-            'question_id' => 'required|integer',
-            'answer' => 'required'
+            'question_id' => ['required', 'integer'],
+            'answer'      => ['required'],
         ]);
+
+        // Ensure question belongs to this attempt's test
+        $question = $test->questions()->whereKey((int) $data['question_id'])->first();
+        if (!$question) {
+            return response()->json(['message' => 'Question invalide pour ce test.'], 422);
+        }
+
+        $studentAnswer = is_scalar($data['answer']) ? (string) $data['answer'] : json_encode($data['answer']);
+        $expected = $question->correct_answer;
+        $isCorrect = $expected !== null && (string) $expected === $studentAnswer;
 
         TestAttemptAnswer::updateOrCreate(
             [
-                'attempt_id' => $attempt->id,
-                'question_id' => $data['question_id']
+                'attempt_id'  => $attempt->id,
+                'question_id' => $question->id,
             ],
             [
-                'student_answer' => $data['answer']
+                'student_answer' => $studentAnswer,
+                'is_correct'     => $isCorrect,
             ]
         );
 
         return response()->json(['message' => 'Saved']);
     }
 
-    /** Submit attempt */
+    /** Submit attempt (idempotent, N+1 free grading) */
     public function submitAttempt(Request $request, TestAttempt $attempt)
     {
-        $studentId = auth()->id();
+        if ((int) $attempt->student_id !== (int) $request->user()->id) {
+            return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
+        }
 
-        if ($attempt->student_id !== $studentId) {
-            return response()->json(['error' => 'Not allowed'], 403);
+        if ($attempt->completed_at !== null) {
+            return response()->json([
+                'message' => 'Tentative déjà soumise.',
+                'score'   => $attempt->score,
+            ], 409);
         }
 
         $test = $attempt->test;
+
+        // Preload all questions once to avoid N+1 inside grading loop
+        $questions = $test->questions()->get()->keyBy('id');
         $answers = TestAttemptAnswer::where('attempt_id', $attempt->id)->get();
         $correct = 0;
 
         foreach ($answers as $a) {
-            $question = $test->questions()->find($a->question_id);
+            $question = $questions->get($a->question_id);
             if ($question) {
-                $expected = $question->correct_answer ?? ($question->correct_index ?? null);
-                if ($expected !== null && (string)$expected === (string)$a->student_answer) {
+                $expected = $question->correct_answer;
+                $isCorrect = $expected !== null && (string) $expected === (string) $a->student_answer;
+                if ($isCorrect) {
                     $correct++;
+                }
+                if ($a->is_correct !== $isCorrect) {
+                    $a->update(['is_correct' => $isCorrect]);
                 }
             }
         }
 
-        $totalQuestions = (int)$test->total_questions > 0
-            ? (int)$test->total_questions
-            : max(1, $test->questions()->count());
+        $totalQuestions = (int) $test->total_questions > 0
+            ? (int) $test->total_questions
+            : max(1, $questions->count());
 
-        $gradeValue = (float)($test->grade_value ?? 20);
+        $gradeValue = (float) ($test->grade_value ?? 20);
         $score = round(($correct / $totalQuestions) * $gradeValue, 2);
 
         $attempt->update([
-            'score' => $score,
+            'score'        => $score,
             'completed_at' => now(),
-            'is_valid' => true,
+            'is_valid'     => true,
         ]);
 
         return response()->json(['message' => 'Submitted', 'score' => $score]);
     }
 
     /** View result */
-    public function result(Test $test)
+    public function result(Request $request, Test $test)
     {
-        $studentId = auth()->id();
+        $studentId = $request->user()->id;
 
         $attempt = TestAttempt::where('test_id', $test->id)
             ->where('student_id', $studentId)
@@ -158,5 +220,30 @@ class TestFlowController extends Controller
             ->first();
 
         return response()->json($attempt);
+    }
+
+    private function remainingSeconds(TestAttempt $attempt, Test $test): int
+    {
+        $totalSeconds = max(60, ((int) ($test->global_time_minutes ?? 60)) * 60);
+        $startedAt = $attempt->started_at ?? $attempt->created_at;
+
+        if (!$startedAt) {
+            return $totalSeconds;
+        }
+
+        $elapsed = (int) $startedAt->diffInSeconds(now(), false);
+        return max(0, $totalSeconds - max(0, $elapsed));
+    }
+
+    private function isAttemptExpired(TestAttempt $attempt, Test $test, int $graceSeconds = 0): bool
+    {
+        $totalSeconds = max(60, ((int) ($test->global_time_minutes ?? 60)) * 60);
+        $startedAt = $attempt->started_at ?? $attempt->created_at;
+
+        if (!$startedAt) {
+            return false;
+        }
+
+        return $startedAt->copy()->addSeconds($totalSeconds + $graceSeconds)->isPast();
     }
 }

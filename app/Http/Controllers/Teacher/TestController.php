@@ -9,39 +9,57 @@ use Illuminate\Http\Request;
 
 class TestController extends Controller
 {
-public function show(Test $test)
-{
-    $test->load('questions');
+    public function show(Test $test)
+    {
+        $this->authorize('view', $test);
 
-    return response()->json([
-        'id' => $test->id,
-        'title' => $test->title,
-        'description' => $test->description,
-        'degree_id' => $test->degree_id,
-        'global_time_minutes' => $test->global_time_minutes,
-        'question_time_minutes' => $test->question_time_minutes,
-        'total_questions' => $test->total_questions,
-        'grade_value' => $test->grade_value,
-        'questions' => $test->questions,
-    ]);
-}
-	public function index()
-	{
-    	return \App\Models\Test::where('teacher_id', auth()->id())->get();
-	}
+        $test->load('questions');
+        // Owner teacher / admin is permitted to see correct_answer
+        $test->questions->each->makeVisible('correct_answer');
+
+        return response()->json([
+            'id'                    => $test->id,
+            'title'                 => $test->title,
+            'description'           => $test->description,
+            'degree_id'             => $test->degree_id,
+            'global_time_minutes'   => $test->global_time_minutes,
+            'question_time_minutes' => $test->question_time_minutes,
+            'total_questions'       => $test->total_questions,
+            'grade_value'           => $test->grade_value,
+            'is_active'             => $test->is_active,
+            'questions'             => $test->questions,
+        ]);
+    }
+
+    public function index(Request $request)
+    {
+        $this->authorize('viewAny', Test::class);
+
+        $user = $request->user();
+        $query = Test::query()->latest();
+
+        if (!$user->isAdminOrSuperAdmin()) {
+            $query->where('teacher_id', $user->id);
+        }
+
+        return response()->json($query->get());
+    }
+
     /** Create a new test */
     public function store(Request $request)
     {
+        $this->authorize('create', Test::class);
+
         $data = $request->validate([
-            'title' => 'required|string',
-            'description' => 'nullable|string',
-            'global_time_minutes' => 'required|numeric',
-            'question_time_minutes' => 'nullable|numeric',
-            'total_questions' => 'required|numeric',
-            'grade_value' => 'required|numeric',
+            'title'                 => ['required', 'string', 'max:255'],
+            'description'           => ['nullable', 'string', 'max:5000'],
+            'global_time_minutes'   => ['required', 'numeric', 'min:1', 'max:600'],
+            'question_time_minutes' => ['nullable', 'numeric', 'min:1', 'max:120'],
+            'total_questions'       => ['required', 'integer', 'min:1', 'max:200'],
+            'grade_value'           => ['required', 'numeric', 'min:1', 'max:100'],
         ]);
 
-        $data['teacher_id'] = auth()->id();
+        $data['teacher_id'] = $request->user()->id;
 
         $test = Test::create($data);
 
@@ -53,12 +71,13 @@ public function show(Test $test)
     {
         $this->authorize('update', $test);
 
-        $data = $request->only([
-            'title', 'description',
-            'global_time_minutes',
-            'question_time_minutes',
-            'total_questions',
-            'grade_value'
+        $data = $request->validate([
+            'title'                 => ['sometimes', 'required', 'string', 'max:255'],
+            'description'           => ['nullable', 'string', 'max:5000'],
+            'global_time_minutes'   => ['sometimes', 'numeric', 'min:1', 'max:600'],
+            'question_time_minutes' => ['nullable', 'numeric', 'min:1', 'max:120'],
+            'total_questions'       => ['sometimes', 'integer', 'min:1', 'max:200'],
+            'grade_value'           => ['sometimes', 'numeric', 'min:1', 'max:100'],
         ]);
 
         $test->update($data);
@@ -69,6 +88,8 @@ public function show(Test $test)
     /** Activate test — allow students to enter */
     public function activate(Test $test)
     {
+        $this->authorize('update', $test);
+
         $test->update(['is_active' => true]);
 
         return response()->json(['message' => 'Test activated']);
@@ -77,29 +98,25 @@ public function show(Test $test)
     /** Results */
     public function results(Test $test)
     {
-        $results = TestAttempt::with('student')
+        $this->authorize('view', $test);
+
+        $results = TestAttempt::with(['student:id,firstname,lastname,degree_id,avatar_status,avatar_url', 'student.degree:id,name,slug'])
             ->where('test_id', $test->id)
-            ->orderBy('attempt_number', 'desc')
+            ->orderByDesc('attempt_number')
             ->get();
 
         return response()->json($results);
     }
-public function destroy(Test $test)
-{
-    // sécurité : un enseignant ne supprime que ses propres tests
-    if (auth()->id() !== $test->teacher_id && !auth()->user()->hasRole('admin')) {
-        return response()->json(['message' => 'Non autorisé'], 403);
+
+    public function destroy(Test $test)
+    {
+        $this->authorize('delete', $test);
+
+        $test->questions()->delete();
+        $test->assignments()->delete();
+        $test->attempts()->delete();
+        $test->delete();
+
+        return response()->json(['message' => 'Test supprimé avec succès']);
     }
-
-    // suppression en cascade (assignments, questions, attempts)
-    $test->questions()->delete();
-    $test->assignments()->delete();
-    $test->attempts()->delete();
-
-    $test->delete();
-
-    return response()->json(['message' => 'Test supprimé avec succès']);
 }
-
-}
-

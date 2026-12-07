@@ -10,15 +10,19 @@ class TestQuestion extends Model
     use HasFactory;
 
     protected $fillable = [
-    	'test_id',
-    	'statement',
-    	'options',
-    	'correct_answer',
-    	'order',
-    	'images',
-    	'categories',
-    	'difficulty',
-	];
+        'test_id',
+        'statement',
+        'options',
+        'correct_answer',
+        'order',
+        'images',
+        'categories',
+        'difficulty',
+    ];
+
+    protected $hidden = [
+        'correct_answer',
+    ];
 
 	protected $casts = [
     	'options' => 'array',

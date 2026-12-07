@@ -10,7 +10,7 @@ class AdminUserController extends Controller
 {
     public function index(Request $r)
     {
-        $perPage = (int) $r->integer('per_page', 20);
+        $perPage = max(1, min((int) $r->integer('per_page', 20), 100));
 
         $q = User::query()
             ->whereHas('roles', fn($qq) => $qq->where('name', 'admin'))
@@ -23,7 +23,7 @@ class AdminUserController extends Controller
 
     public function candidates(Request $r)
     {
-        $perPage = (int) $r->integer('per_page', 20);
+        $perPage = max(1, min((int) $r->integer('per_page', 20), 100));
         $search  = trim((string) $r->get('search', ''));
 
         $q = User::query()

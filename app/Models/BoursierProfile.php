@@ -45,6 +45,21 @@ class BoursierProfile extends Model
 
     public function getProgressSummaryAttribute(): array
     {
+        if ($this->relationLoaded('disbursements')) {
+            $items  = $this->getRelation('disbursements');
+            $total  = $items->count();
+            $paid   = $items->whereNotNull('paid_at');
+            $unpaid = $items->whereNull('paid_at');
+
+            return [
+                'quarters_total'  => $total,
+                'quarters_paid'   => $paid->count(),
+                'quarters_unpaid' => $unpaid->count(),
+                'amount_paid'     => $paid->sum('amount'),
+                'amount_unpaid'   => $unpaid->sum('amount'),
+            ];
+        }
+
         $total = $this->disbursements()->count();
         $paid  = $this->disbursements()->whereNotNull('paid_at')->count();
 

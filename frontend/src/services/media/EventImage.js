@@ -43,13 +43,16 @@ function formatDateTime(s) {
   } catch { return ""; }
 }
 
+const MAX_CACHE_ENTRIES = 25;
+const memoryImageCache = new Map();
+
 function keyOf(ev) {
   const u = ev.updated_at || ev.updatedAt || ev.starts_at || "";
   return `event_img_${ev.id}_${u}`;
 }
 
 /**
- * Generate a PNG dataURL for an event
+ * Generate a PNG dataURL for an event (bounded in-memory cache; never bloats localStorage)
  * @param {Object} ev {id,title,starts_at,location,template,description}
  * @param {Object} opts {force?:boolean}
  * @returns {Promise<string>} dataURL
@@ -57,11 +60,9 @@ function keyOf(ev) {
 export async function renderEventImage(ev, opts = {}) {
   if (!ev?.id) return null;
 
-  // localStorage cache
   const cacheKey = keyOf(ev);
-  if (!opts.force && typeof window !== "undefined") {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) return cached;
+  if (!opts.force && memoryImageCache.has(cacheKey)) {
+    return memoryImageCache.get(cacheKey);
   }
 
   const cnv = document.createElement("canvas");
@@ -114,9 +115,11 @@ export async function renderEventImage(ev, opts = {}) {
   ctx.fillText(`TEMPLATE: ${tmpl}`, innerX, H - PAD - 40);
 
   const dataUrl = cnv.toDataURL("image/png");
-  if (typeof window !== "undefined") {
-    try { localStorage.setItem(cacheKey, dataUrl); } catch {}
+  if (memoryImageCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = memoryImageCache.keys().next().value;
+    memoryImageCache.delete(oldestKey);
   }
+  memoryImageCache.set(cacheKey, dataUrl);
   return dataUrl;
 }
 

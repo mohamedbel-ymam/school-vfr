@@ -78,11 +78,22 @@ class ErrorHandlingTest extends TestCase
 
     public function test_duplicate_grade_returns_422_instead_of_500(): void
     {
-        $teacher = User::factory()->create(['role' => 'teacher']);
-        $teacher->assignRole('teacher');
-        $student = User::factory()->create(['role' => 'student']);
-        $student->assignRole('student');
+        $degree  = Degree::create(['name' => 'Grade Test Degree', 'slug' => 'grade-test-deg']);
         $subject = Subject::create(['name' => 'Math']);
+
+        $teacher = User::factory()->create(['role' => 'teacher', 'subject_id' => $subject->id]);
+        $teacher->assignRole('teacher');
+        $student = User::factory()->create(['role' => 'student', 'degree_id' => $degree->id]);
+        $student->assignRole('student');
+
+        \App\Models\Timetable::create([
+            'degree_id'   => $degree->id,
+            'subject_id'  => $subject->id,
+            'teacher_id'  => $teacher->id,
+            'day_of_week' => 1,
+            'start_time'  => '08:00:00',
+            'end_time'    => '09:00:00',
+        ]);
 
         $payload = [
             'student_id' => $student->id,

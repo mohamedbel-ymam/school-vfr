@@ -4,6 +4,7 @@ import { axiosClient } from "../../../api/axios";
 import { Card, CardHeader, CardContent, CardTitle } from "../../ui/card";
 import { Button } from "../../ui/button";
 import { toast } from "sonner";
+import { sanitizeHtml, isSafeUrl } from "../../../utils/sanitizeHtml";
 
 export default function TestScreen() {
   const { id: attemptId } = useParams();
@@ -103,12 +104,12 @@ const submit = async () => {
       <Card>
         <CardHeader>
           <CardTitle
-            dangerouslySetInnerHTML={{ __html: q.statement }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(q.statement) }}
           />
         </CardHeader>
 
         <CardContent className="space-y-3">
-          {q.images?.map((img) => (
+          {q.images?.filter(isSafeUrl).map((img) => (
             <img key={img} src={img} alt="" className="rounded-md border" />
           ))}
 
@@ -121,8 +122,9 @@ const submit = async () => {
                   ? "bg-blue-100 border-blue-500"
                   : "border-gray-200"
               }`}
-              dangerouslySetInnerHTML={{ __html: opt }}
-            />
+            >
+              {opt}
+            </div>
           ))}
         </CardContent>
       </Card>

@@ -15,13 +15,15 @@ class TestAttempt extends Model
         'attempt_number',
         'score',
         'is_valid',
+        'started_at',
         'completed_at',
     ];
 
     protected $casts = [
-        'is_valid' => 'boolean',
+        'is_valid'     => 'boolean',
+        'started_at'   => 'datetime',
         'completed_at' => 'datetime',
-        'score' => 'float',
+        'score'        => 'float',
     ];
 
     public function test()

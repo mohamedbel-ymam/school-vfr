@@ -184,7 +184,7 @@ export default function AdminAttendanceDegreePage() {
       from,
       to,
     });
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   function exportWeekSummary() {
@@ -195,7 +195,7 @@ export default function AdminAttendanceDegreePage() {
       from,
       to,
     });
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function handlePrintPdf() {
