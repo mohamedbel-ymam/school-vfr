@@ -5,7 +5,7 @@ import { ScrollArea } from "../../components/ui/scroll-area.tsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { LOGIN_ROUTE } from "../../router/pahts.js";
-import { House, Settings, CalendarDays, CalendarClock, LogOut, UserCircle2, Users } from "lucide-react";
+import { House, Settings, CalendarDays, CalendarClock, LogOut, UserCircle2, Users, FlaskConical } from "lucide-react";
 import { axiosClient } from "../../api/axios";
 
 export function ParentAdministrationSidebar({ className, collapsed = false, onSelect }) {
@@ -16,6 +16,7 @@ export function ParentAdministrationSidebar({ className, collapsed = false, onSe
   const items = [
     { to: "/parent/tableau de bord", label: "Tableau de bord", icon: House },
     { to: "/parent/emploi du temps", label: "Emploi du temps", icon: CalendarClock },
+    { to: "/parent/elab",            label: "E-Lab Sciences",  icon: FlaskConical },
     { to: "/parent/événements",      label: "Événements",      icon: CalendarDays },
     { to: "/parent/paramètres",      label: "Paramètres",      icon: Settings },
   ];

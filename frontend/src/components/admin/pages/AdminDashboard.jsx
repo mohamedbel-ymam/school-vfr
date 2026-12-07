@@ -460,7 +460,7 @@ export default function AdminDashboard() {
           accent="violet"
           action={
             <Button asChild variant="ghost" size="sm" className="text-xs">
-              <Link to="/lab">
+              <Link to="/admin/elab">
                 <FlaskConical className="h-3.5 w-3.5 mr-1" /> E-Lab
               </Link>
             </Button>

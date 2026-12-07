@@ -195,7 +195,7 @@ export default function StudentDashboard() {
 
             <div className="pt-2 flex flex-wrap gap-2">
               <Button asChild size="sm" className="rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold shadow-sm">
-                <Link to="/lab">
+                <Link to="/élève/elab">
                   <FlaskConical className="h-4 w-4 mr-1.5" />
                   Ouvrir l'espace E-Lab
                 </Link>

@@ -203,7 +203,7 @@ export default function TeacherDashboard() {
               </Link>
             </Button>
             <Button asChild size="sm" variant="secondary" className="rounded-xl bg-white text-slate-900 hover:bg-slate-100">
-              <Link to="/lab">
+              <Link to="/enseignant/elab">
                 <FlaskConical className="h-3.5 w-3.5 mr-1.5 text-emerald-700" />
                 E-Lab Sciences
               </Link>

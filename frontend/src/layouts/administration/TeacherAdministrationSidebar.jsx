@@ -34,7 +34,7 @@ export function TeacherAdministrationSidebar({ className, collapsed = false }) {
     { label: "Tableau de bord", to: "/enseignant/tableau de bord", icon: House },
     { label: "Absences",       to: "/enseignant/attendance",       icon: BookCheck },
     { label: "Emploi du temps", to: "/enseignant/emploi du temps", icon: CalendarDays },
-    { label: "E-Lab Sciences",  to: "/lab",                        icon: FlaskConical },
+    { label: "E-Lab Sciences",  to: "/enseignant/elab",            icon: FlaskConical },
     { label: "Devoirs",         to: "/enseignant/devoirs",         icon: ClipboardList },
     { label: "Examens",         to: "/enseignant/tests",           icon: BookOpen },
     { label: "Notes",           to: "/enseignant/notes",           icon: BarChart2 },

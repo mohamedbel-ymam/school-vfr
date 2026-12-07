@@ -1,0 +1,1 @@
+import{j as t}from"./editor-vendor-WyIEgaaK.js";import{E as r}from"./EventsList-qcNOrFhb.js";import"./react-vendor-Cdi9ZrFh.js";import"./charts-vendor-W6Y2NsHZ.js";import"./index-C7cIeg46.js";import"./EventImage-CqdRs-vf.js";import"./sanitizeHtml-5cndT-4N.js";function u(){return t.jsx(r,{})}export{u as default};

@@ -91,6 +91,9 @@ const BoursierDashboard = lazy(() => import("@/components/boursier/BoursierDashb
 const LabCatalogPage = lazy(() => import("@/pages/lab/LabCatalogPage.jsx"));
 const LabExperimentPage = lazy(() => import("@/pages/lab/LabExperimentPage.jsx"));
 const LabAttemptPage = lazy(() => import("@/pages/lab/LabAttemptPage.jsx"));
+const ElabHubPage = lazy(() => import("@/components/elab/ElabHubPage.jsx"));
+const ElabBenchPage = lazy(() => import("@/components/elab/ElabBenchPage.jsx"));
+const TeacherElabReviewPage = lazy(() => import("@/components/elab/TeacherElabReviewPage.jsx"));
 
 import { DashboardSkeleton } from "@/components/dashboard/DashboardPrimitives.jsx";
 
@@ -161,6 +164,23 @@ export const router = createBrowserRouter([
               { path: "paramètres", element: withSuspense(AccountSettings) },
               { path: "notes", element: withSuspense(StudentNotesPage) },
               { path: "discipline", element: withSuspense(StudentDisciplinePage) },
+              { path: "elab", element: withSuspense(ElabHubPage) },
+              {
+                path: "elab/sandbox/:slug",
+                element: (
+                  <Suspense fallback={<PageFallback />}>
+                    <ElabBenchPage mode="sandbox" />
+                  </Suspense>
+                ),
+              },
+              {
+                path: "elab/assignments/:assignmentId",
+                element: (
+                  <Suspense fallback={<PageFallback />}>
+                    <ElabBenchPage mode="assignment" />
+                  </Suspense>
+                ),
+              },
               {
                 path: "tests",
                 children: [
@@ -205,6 +225,19 @@ export const router = createBrowserRouter([
               { path: "discipline", element: withSuspense(TeacherDisciplineDashboard) },
               { path: "attendance", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "attendance/:degreeId", element: withSuspense(TeacherAttendanceDegrees) },
+              { path: "elab", element: withSuspense(ElabHubPage) },
+              {
+                path: "elab/sandbox/:slug",
+                element: (
+                  <Suspense fallback={<PageFallback />}>
+                    <ElabBenchPage mode="sandbox" />
+                  </Suspense>
+                ),
+              },
+              {
+                path: "elab/assignments/:assignmentId/review",
+                element: withSuspense(TeacherElabReviewPage),
+              },
             ],
           },
         ],
@@ -251,6 +284,15 @@ export const router = createBrowserRouter([
               { path: "notes/attribution/:degreeId", element: withSuspense(AdminGradesAttributionDegree) },
               { path: "notes/resultats/:degreeId", element: withSuspense(AdminGradesResultsDegree) },
               { path: "discipline", element: withSuspense(AdminDisciplineDashboard) },
+              { path: "elab", element: withSuspense(ElabHubPage) },
+              {
+                path: "elab/sandbox/:slug",
+                element: (
+                  <Suspense fallback={<PageFallback />}>
+                    <ElabBenchPage mode="sandbox" />
+                  </Suspense>
+                ),
+              },
               { path: "paramètres", element: withSuspense(AdminSettingsHub) },
               { path: "paramètres/eleves", element: withSuspense(AdminSettingsStudents) },
               { path: "paramètres/enseignants", element: withSuspense(AdminSettingsTeachers) },
@@ -278,6 +320,7 @@ export const router = createBrowserRouter([
               { path: "tableau de bord", element: withSuspense(ParentDashboard) },
               { path: "événements", element: withSuspense(ParentEvents) },
               { path: "emploi du temps", element: withSuspense(ParentTimetable) },
+              { path: "elab", element: withSuspense(ElabHubPage) },
               { path: "paramètres", element: withSuspense(AccountSettings) },
             ],
           },

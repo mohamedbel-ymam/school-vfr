@@ -1,0 +1,745 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  FlaskConical,
+  Atom,
+  Calculator,
+  Sparkles,
+  Search,
+  ClipboardCheck,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Clock,
+  Award,
+  ToggleLeft,
+  ToggleRight,
+  Play,
+  Users,
+  X,
+} from "lucide-react";
+
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card, CardContent } from "../ui/card";
+import { Input } from "../ui/input";
+import { useAuth } from "../../context/AuthContext";
+import ElabApi from "../../services/api/ElabApi";
+import {
+  DashboardSkeleton,
+  EmptyState,
+  SectionCard,
+} from "../dashboard/DashboardPrimitives";
+
+const SUBJECT_META = {
+  physics: {
+    label: "Physique",
+    icon: Atom,
+    badge: "bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/30",
+    bar: "from-sky-500 to-indigo-500",
+  },
+  chemistry: {
+    label: "Chimie",
+    icon: FlaskConical,
+    badge: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    bar: "from-emerald-500 to-teal-500",
+  },
+  math: {
+    label: "Mathématiques",
+    icon: Calculator,
+    badge: "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30",
+    bar: "from-violet-500 to-fuchsia-500",
+  },
+};
+
+const DIFF_LABELS = {
+  beginner: "Débutant",
+  intermediate: "Intermédiaire",
+  advanced: "Avancé",
+};
+
+const STATUS_BADGE = {
+  not_started: { label: "À démarrer", cls: "bg-muted text-muted-foreground" },
+  in_progress: { label: "En cours", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
+  submitted: { label: "Soumis", cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30" },
+  graded: { label: "Noté", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" },
+};
+
+export default function ElabHubPage() {
+  const { user, anyRole } = useAuth();
+  const isAdmin = anyRole(["admin", "superadmin"]);
+  const isTeacher = anyRole(["teacher"]) && !isAdmin;
+  const isStudent = anyRole(["student"]);
+  const isParent = anyRole(["parent"]);
+
+  const [subject, setSubject] = useState("all");
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState(
+    isStudent ? "assigned" : isTeacher ? "catalog" : "catalog"
+  );
+
+  const [loading, setLoading] = useState(true);
+  const [experiments, setExperiments] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [teacherClasses, setTeacherClasses] = useState([]);
+
+  // Parent state
+  const [children, setChildren] = useState([]);
+  const [selectedChildId, setSelectedChildId] = useState("");
+  const [parentLabs, setParentLabs] = useState({ summary: null, items: [] });
+
+  // Teacher assign modal
+  const [assignTarget, setAssignTarget] = useState(null);
+  const [assignForm, setAssignForm] = useState({
+    class_id: "",
+    title: "",
+    due_date: "",
+    max_score: 20,
+    custom_parameters_json: "",
+  });
+  const [assignSaving, setAssignSaving] = useState(false);
+
+  const sandboxPrefix = isStudent
+    ? "/élève/elab/sandbox"
+    : isAdmin
+    ? "/admin/elab/sandbox"
+    : isTeacher
+    ? "/enseignant/elab/sandbox"
+    : "/elab/sandbox";
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {
+        ...(subject !== "all" ? { subject } : {}),
+        ...(search.trim() ? { search: search.trim() } : {}),
+        per_page: 50,
+      };
+
+      if (isParent) {
+        const kidsRes = await ElabApi.parentChildren();
+        const kids = Array.isArray(kidsRes?.data?.data) ? kidsRes.data.data : [];
+        setChildren(kids);
+        const targetId = selectedChildId || (kids[0]?.id ? String(kids[0].id) : "");
+        setSelectedChildId(targetId);
+        if (targetId) {
+          const labsRes = await ElabApi.parentChildLabs(targetId);
+          setParentLabs({
+            summary: labsRes?.data?.summary ?? null,
+            items: Array.isArray(labsRes?.data?.data) ? labsRes.data.data : [],
+          });
+        }
+      } else if (isAdmin) {
+        const expRes = await ElabApi.adminListExperiments(params);
+        setExperiments(Array.isArray(expRes?.data?.data) ? expRes.data.data : []);
+      } else if (isTeacher) {
+        const [expRes, assignRes, clsRes] = await Promise.all([
+          ElabApi.listExperiments(params),
+          ElabApi.teacherListAssignments({
+            ...(subject !== "all" ? { subject } : {}),
+            per_page: 50,
+          }),
+          ElabApi.teacherListClasses(),
+        ]);
+        setExperiments(Array.isArray(expRes?.data?.data) ? expRes.data.data : []);
+        setAssignments(Array.isArray(assignRes?.data?.data) ? assignRes.data.data : []);
+        setTeacherClasses(Array.isArray(clsRes?.data?.data) ? clsRes.data.data : []);
+      } else {
+        // Student
+        const [sbRes, assignRes] = await Promise.all([
+          ElabApi.studentSandboxList(params),
+          ElabApi.studentListAssignments({
+            ...(subject !== "all" ? { subject } : {}),
+            per_page: 50,
+          }),
+        ]);
+        setExperiments(Array.isArray(sbRes?.data?.data) ? sbRes.data.data : []);
+        setAssignments(Array.isArray(assignRes?.data?.data) ? assignRes.data.data : []);
+      }
+    } catch {
+      toast.error("Impossible de charger le hub E-Lab.");
+    } finally {
+      setLoading(false);
+    }
+  }, [isAdmin, isTeacher, isParent, subject, search, selectedChildId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  async function handleToggleExperiment(exp) {
+    try {
+      const res = await ElabApi.adminToggleExperiment(exp.id, !exp.is_active);
+      const updated = res?.data?.data;
+      setExperiments((prev) =>
+        prev.map((item) => (item.id === exp.id ? { ...item, is_active: updated?.is_active ?? !exp.is_active } : item))
+      );
+      toast.success(updated?.is_active ? "Expérience activée." : "Expérience désactivée.");
+    } catch {
+      toast.error("Échec de la mise à jour de l'expérience.");
+    }
+  }
+
+  function openAssignModal(exp) {
+    setAssignTarget(exp);
+    setAssignForm({
+      class_id: teacherClasses[0]?.id ? String(teacherClasses[0].id) : "",
+      title: `TP — ${exp.title}`,
+      due_date: "",
+      max_score: 20,
+      custom_parameters_json: JSON.stringify(exp.default_parameters || {}, null, 2),
+    });
+  }
+
+  async function handleCreateAssignment(e) {
+    e.preventDefault();
+    if (!assignTarget || !assignForm.class_id) {
+      toast.error("Veuillez sélectionner une classe assignée.");
+      return;
+    }
+
+    let customParams = null;
+    if (assignForm.custom_parameters_json.trim()) {
+      try {
+        customParams = JSON.parse(assignForm.custom_parameters_json);
+      } catch {
+        toast.error("Paramètres personnalisés : JSON invalide.");
+        return;
+      }
+    }
+
+    setAssignSaving(true);
+    try {
+      await ElabApi.teacherCreateAssignment({
+        experiment_id: assignTarget.id,
+        class_id: Number(assignForm.class_id),
+        title: assignForm.title.trim(),
+        max_score: Number(assignForm.max_score) || 20,
+        due_date: assignForm.due_date || null,
+        custom_parameters: customParams,
+      });
+      toast.success("TP E-Lab assigné à la classe !");
+      setAssignTarget(null);
+      setActiveTab("assigned");
+      loadData();
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Impossible d'assigner ce TP.";
+      toast.error(msg);
+    } finally {
+      setAssignSaving(false);
+    }
+  }
+
+  async function handleDeleteAssignment(id) {
+    try {
+      await ElabApi.teacherDeleteAssignment(id);
+      setAssignments((prev) => prev.filter((a) => a.id !== id));
+      toast.success("Assignation supprimée.");
+    } catch {
+      toast.error("Erreur lors de la suppression.");
+    }
+  }
+
+  if (loading && experiments.length === 0 && assignments.length === 0 && children.length === 0) {
+    return <DashboardSkeleton kpiCount={3} />;
+  }
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* HERO HEADER */}
+      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-950 text-white p-6 sm:p-7 shadow-sm">
+        <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-sky-500/20 blur-3xl pointer-events-none" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-sky-200 border border-white/15">
+              <FlaskConical className="h-3.5 w-3.5" />
+              <span>Laboratoire Virtuel Interactif • Physique, Chimie & Maths</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              E-Lab Sciences & Simulation
+            </h1>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              {isStudent &&
+                "Réalisez vos travaux pratiques assignés, enregistrez vos mesures expérimentales en temps réel ou explorez librement en mode Bac à sable."}
+              {isTeacher &&
+                "Assignez des simulations interactives à vos classes avec des paramètres personnalisés et corrigez les comptes-rendus expérimentaux."}
+              {isAdmin &&
+                "Pilotez le catalogue d'expériences interactives disponibles pour l'ensemble des classes et enseignants."}
+              {isParent &&
+                "Consultez en lecture seule l'avancement des travaux pratiques E-Lab, notes et commentaires des enseignants de vos enfants."}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* PARENT READ-ONLY VIEW */}
+      {isParent ? (
+        <div className="space-y-5">
+          {children.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {children.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedChildId(String(c.id))}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold border transition-all ${
+                    String(selectedChildId) === String(c.id)
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : "bg-card border-border hover:bg-muted"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  {c.firstname} {c.lastname}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <SectionCard
+            title="Travaux Pratiques E-Lab de votre enfant"
+            subtitle={
+              parentLabs.summary
+                ? `${parentLabs.summary.submitted}/${parentLabs.summary.total} soumis • ${parentLabs.summary.graded} notés${
+                    parentLabs.summary.avg_pct != null ? ` • Moyenne ${parentLabs.summary.avg_pct}%` : ""
+                  }`
+                : "Suivi en lecture seule"
+            }
+            icon={FlaskConical}
+            accent="indigo"
+          >
+            {parentLabs.items.length === 0 ? (
+              <EmptyState
+                icon={FlaskConical}
+                title="Aucun TP E-Lab assigné"
+                description="Les expériences assignées à la classe de votre enfant apparaîtront ici."
+              />
+            ) : (
+              <div className="space-y-3">
+                {parentLabs.items.map((item) => {
+                  const st = STATUS_BADGE[item.status] || STATUS_BADGE.not_started;
+                  const subj = SUBJECT_META[item.subject] || SUBJECT_META.physics;
+                  return (
+                    <div
+                      key={item.assignment_id}
+                      className="rounded-2xl border border-border/70 bg-muted/20 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className={`text-[10px] ${subj.badge}`}>
+                            {subj.label}
+                          </Badge>
+                          <Badge variant="outline" className={`text-[10px] ${st.cls}`}>
+                            {st.label}
+                          </Badge>
+                          {item.due_date && (
+                            <span className="text-[11px] text-muted-foreground">
+                              Échéance : {new Date(item.due_date).toLocaleDateString("fr-FR")}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.experiment_title} • Pr. {item.teacher_name || "Enseignant"}
+                        </p>
+                        {item.teacher_feedback && (
+                          <p className="text-xs text-foreground/85 italic bg-background/70 rounded-lg px-2.5 py-1.5 border border-border/50 mt-1">
+                            « {item.teacher_feedback} »
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        {item.score != null ? (
+                          <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 font-bold text-sm">
+                            <Award className="h-4 w-4" />
+                            {item.score} / {item.max_score}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Non noté</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </SectionCard>
+        </div>
+      ) : (
+        <>
+          {/* FILTERS & MODE TABS */}
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            {/* Subject Filter Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { key: "all", label: "Toutes matières", icon: Sparkles },
+                { key: "physics", label: "Physique", icon: Atom },
+                { key: "chemistry", label: "Chimie", icon: FlaskConical },
+                { key: "math", label: "Mathématiques", icon: Calculator },
+              ].map((s) => {
+                const Icon = s.icon;
+                const active = subject === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setSubject(s.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all border ${
+                      active
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(isStudent || isTeacher) && (
+                <div className="inline-flex rounded-xl bg-muted p-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("assigned")}
+                    className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                      activeTab === "assigned"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isStudent ? `Mes TP assignés (${assignments.length})` : `TP assignés (${assignments.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("catalog")}
+                    className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                      activeTab === "catalog"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isStudent ? "Bac à sable libre" : "Catalogue & Assigner"}
+                  </button>
+                </div>
+              )}
+
+              <div className="relative w-52">
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Rechercher un TP..."
+                  className="h-9 pl-8 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* ASSIGNED LABS TAB (STUDENT & TEACHER) */}
+          {activeTab === "assigned" && (isStudent || isTeacher) ? (
+            assignments.length === 0 ? (
+              <EmptyState
+                icon={ClipboardCheck}
+                title={isStudent ? "Aucun TP E-Lab assigné à votre classe" : "Vous n'avez pas encore assigné de TP"}
+                description={
+                  isStudent
+                    ? "Explorez librement les simulations de Physique, Chimie et Maths dans l'onglet Bac à sable libre."
+                    : "Basculez sur le Catalogue pour assigner une expérience à l'une de vos classes."
+                }
+                action={
+                  <Button size="sm" onClick={() => setActiveTab("catalog")}>
+                    {isStudent ? "Explorer le Bac à sable" : "Ouvrir le Catalogue"}
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {assignments.map((a) => {
+                  const subj = SUBJECT_META[a.experiment?.subject] || SUBJECT_META.physics;
+                  const SubjIcon = subj.icon;
+                  const subStatus = a.my_submission?.status || "not_started";
+                  const stBadge = STATUS_BADGE[subStatus] || STATUS_BADGE.not_started;
+
+                  return (
+                    <Card
+                      key={a.id}
+                      className="rounded-2xl border border-border/70 bg-card/95 overflow-hidden hover:border-primary/40 transition-all flex flex-col"
+                    >
+                      <div className={`h-1.5 w-full bg-gradient-to-r ${subj.bar}`} />
+                      <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <Badge variant="outline" className={`text-[10px] ${subj.badge}`}>
+                              <SubjIcon className="h-3 w-3 mr-1" />
+                              {subj.label}
+                            </Badge>
+                            {isStudent ? (
+                              <Badge variant="outline" className={`text-[10px] ${stBadge.cls}`}>
+                                {stBadge.label}
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {a.school_class?.name || "Classe"} • {a.submissions_count ?? 0} copie(s)
+                              </Badge>
+                            )}
+                          </div>
+
+                          <h3 className="text-base font-bold text-foreground leading-snug">
+                            {a.title}
+                          </h3>
+                          <p className="text-xs text-muted-foreground line-clamp-2">
+                            {a.experiment?.description}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pt-1">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {a.due_date ? new Date(a.due_date).toLocaleDateString("fr-FR") : "Sans échéance"}
+                            </span>
+                            <span>Barème : /{a.max_score}</span>
+                            {isStudent && a.my_submission?.score != null && (
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                Note : {a.my_submission.score}/{a.max_score}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                          {isStudent ? (
+                            <Button asChild size="sm" className="w-full rounded-xl">
+                              <Link to={`/élève/elab/assignments/${a.id}`}>
+                                <Play className="h-3.5 w-3.5 mr-1.5" />
+                                {subStatus === "graded"
+                                  ? "Voir ma correction"
+                                  : subStatus === "submitted"
+                                  ? "Consulter mon rendu"
+                                  : "Ouvrir la paillasse"}
+                              </Link>
+                            </Button>
+                          ) : (
+                            <>
+                              <Button asChild size="sm" className="flex-1 rounded-xl">
+                                <Link to={`/enseignant/elab/assignments/${a.id}/review`}>
+                                  <ClipboardCheck className="h-3.5 w-3.5 mr-1.5" />
+                                  Corriger ({a.submissions_count ?? 0})
+                                </Link>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl text-rose-600 hover:bg-rose-500/10"
+                                onClick={() => handleDeleteAssignment(a.id)}
+                                title="Supprimer l'assignation"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            /* CATALOG / SANDBOX / ADMIN MANAGEMENT GRID */
+            experiments.length === 0 ? (
+              <EmptyState
+                icon={FlaskConical}
+                title="Aucune expérience trouvée"
+                description="Modifiez vos filtres de matière ou de recherche."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {experiments.map((exp) => {
+                  const subj = SUBJECT_META[exp.subject] || SUBJECT_META.physics;
+                  const SubjIcon = subj.icon;
+                  return (
+                    <Card
+                      key={exp.id}
+                      className={`rounded-2xl border bg-card/95 overflow-hidden transition-all flex flex-col ${
+                        exp.is_active
+                          ? "border-border/70 hover:border-primary/40"
+                          : "border-dashed border-border opacity-70"
+                      }`}
+                    >
+                      <div className={`h-1.5 w-full bg-gradient-to-r ${subj.bar}`} />
+                      <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge variant="outline" className={`text-[10px] ${subj.badge}`}>
+                              <SubjIcon className="h-3 w-3 mr-1" />
+                              {subj.label}
+                            </Badge>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {DIFF_LABELS[exp.difficulty_level] || exp.difficulty_level}
+                            </Badge>
+                          </div>
+
+                          <h3 className="text-base font-bold text-foreground leading-snug">
+                            {exp.title}
+                          </h3>
+                          <p className="text-xs text-muted-foreground line-clamp-3">
+                            {exp.description}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                          <Button asChild size="sm" variant={isTeacher ? "outline" : "default"} className="flex-1 rounded-xl">
+                            <Link to={`${sandboxPrefix}/${exp.slug}`}>
+                              <Play className="h-3.5 w-3.5 mr-1.5" />
+                              {isStudent ? "Bac à sable" : "Tester"}
+                            </Link>
+                          </Button>
+
+                          {isTeacher && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="flex-1 rounded-xl"
+                              onClick={() => openAssignModal(exp)}
+                            >
+                              <Plus className="h-3.5 w-3.5 mr-1" />
+                              Assigner
+                            </Button>
+                          )}
+
+                          {isAdmin && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={exp.is_active ? "outline" : "default"}
+                              className="rounded-xl"
+                              onClick={() => handleToggleExperiment(exp)}
+                            >
+                              {exp.is_active ? (
+                                <>
+                                  <ToggleRight className="h-4 w-4 mr-1 text-emerald-500" /> Actif
+                                </>
+                              ) : (
+                                <>
+                                  <ToggleLeft className="h-4 w-4 mr-1" /> Désactivé
+                                </>
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )
+          )}
+        </>
+      )}
+
+      {/* TEACHER ASSIGN EXPERIMENT MODAL */}
+      {assignTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-foreground">Assigner un TP E-Lab</h2>
+                <p className="text-xs text-muted-foreground">{assignTarget.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignTarget(null)}
+                className="h-8 w-8 rounded-lg inline-flex items-center justify-center hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAssignment} className="p-5 space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Classe cible</label>
+                <select
+                  required
+                  value={assignForm.class_id}
+                  onChange={(e) => setAssignForm((f) => ({ ...f, class_id: e.target.value }))}
+                  className="w-full h-10 rounded-xl border border-border bg-background px-3 text-sm"
+                >
+                  <option value="">— Sélectionner une classe —</option>
+                  {teacherClasses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Titre du TP</label>
+                <Input
+                  required
+                  value={assignForm.title}
+                  onChange={(e) => setAssignForm((f) => ({ ...f, title: e.target.value }))}
+                  className="rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Date limite</label>
+                  <Input
+                    type="datetime-local"
+                    value={assignForm.due_date}
+                    onChange={(e) => setAssignForm((f) => ({ ...f, due_date: e.target.value }))}
+                    className="rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Barème maximal</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={assignForm.max_score}
+                    onChange={(e) => setAssignForm((f) => ({ ...f, max_score: e.target.value }))}
+                    className="rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Paramètres initiaux personnalisés (JSON optionnel)
+                </label>
+                <textarea
+                  rows={4}
+                  value={assignForm.custom_parameters_json}
+                  onChange={(e) =>
+                    setAssignForm((f) => ({ ...f, custom_parameters_json: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs font-mono"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setAssignTarget(null)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={assignSaving}>
+                  <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                  {assignSaving ? "Assignation…" : "Confirmer l'assignation"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

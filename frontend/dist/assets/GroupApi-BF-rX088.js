@@ -1,1 +1,0 @@
-import{h as t}from"./index-eUuPzlYE.js";const o={list:()=>t.get("/admin/groups"),create:s=>t.post("/admin/groups",s),update:(s,e)=>t.put(`/admin/groups/${s}`,e),delete:s=>t.delete(`/admin/groups/${s}`),assign:(s,e)=>t.post(`/admin/groups/${s}/assign`,{student_id:e})};export{o as G};

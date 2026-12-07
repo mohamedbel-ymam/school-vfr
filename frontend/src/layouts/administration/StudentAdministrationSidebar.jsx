@@ -34,7 +34,7 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
 
   const items = [
     { label: "Tableau de bord", to: "/élève/tableau de bord", icon: House },
-    { label: "E-Lab Sciences",  to: "/lab",                   icon: FlaskConical },
+    { label: "E-Lab Sciences",  to: "/élève/elab",            icon: FlaskConical },
     { label: "Devoirs",         to: "/élève/devoirs",         icon: ClipboardList },
     { label: "Emploi du temps", to: "/élève/emploi du temps", icon: CalendarDays },
     { label: "Notes & relevés", to: "/élève/notes",           icon: BarChart2 },
