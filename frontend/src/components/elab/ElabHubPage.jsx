@@ -67,7 +67,7 @@ const STATUS_BADGE = {
 };
 
 export default function ElabHubPage() {
-  const { user, anyRole } = useAuth();
+  const { anyRole } = useAuth();
   const isAdmin = anyRole(["admin", "superadmin"]);
   const isTeacher = anyRole(["teacher"]) && !isAdmin;
   const isStudent = anyRole(["student"]);

@@ -87,7 +87,7 @@ export function TeacherAdministrationSidebar({ className, collapsed = false }) {
                     className={cn(
                       "h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400",
                       "group-hover:text-indigo-500",
-                      "group-[aria-current=page]:text-indigo-500"
+                      "group-aria-[current=page]:text-indigo-500"
                     )}
                   />
                 )}

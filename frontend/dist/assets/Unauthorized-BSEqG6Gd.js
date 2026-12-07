@@ -1,1 +1,0 @@
-import{j as r}from"./editor-vendor-WyIEgaaK.js";import"./react-vendor-Cdi9ZrFh.js";import"./charts-vendor-W6Y2NsHZ.js";function n(){return r.jsx(r.Fragment,{children:r.jsx("h1",{children:"you dont have access"})})}export{n as default};

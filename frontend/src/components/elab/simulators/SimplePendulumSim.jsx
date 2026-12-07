@@ -10,7 +10,7 @@ export default function SimplePendulumSim({
   const [lengthM, setLengthM] = useState(() => Number(initialParams.length_m ?? 1.0));
   const [massKg, setMassKg] = useState(() => Number(initialParams.mass_kg ?? 0.5));
   const [initAngleDeg, setInitAngleDeg] = useState(() => Number(initialParams.initial_angle ?? 25));
-  const [gravity, setGravity] = useState(() => Number(initialParams.gravity_ms2 ?? 9.81));
+  const gravity = Number(initialParams.gravity_ms2 ?? 9.81);
   const [damping, setDamping] = useState(() => Number(initialParams.damping ?? 0.02));
 
   const canvasRef = useRef(null);

@@ -100,17 +100,15 @@ import { DashboardSkeleton } from "@/components/dashboard/DashboardPrimitives.js
 /* ===================== CONSTANT ===================== */
 export const LOGIN_ROUTE = "/connexion";
 
-function PageFallback() {
-  return (
-    <div className="p-4 sm:p-6">
-      <DashboardSkeleton kpiCount={4} />
-    </div>
-  );
-}
+const pageFallback = (
+  <div className="p-4 sm:p-6">
+    <DashboardSkeleton kpiCount={4} />
+  </div>
+);
 
 function withSuspense(Component) {
   return (
-    <Suspense fallback={<PageFallback />}>
+    <Suspense fallback={pageFallback}>
       <Component />
     </Suspense>
   );
@@ -168,7 +166,7 @@ export const router = createBrowserRouter([
               {
                 path: "elab/sandbox/:slug",
                 element: (
-                  <Suspense fallback={<PageFallback />}>
+                  <Suspense fallback={pageFallback}>
                     <ElabBenchPage mode="sandbox" />
                   </Suspense>
                 ),
@@ -176,7 +174,7 @@ export const router = createBrowserRouter([
               {
                 path: "elab/assignments/:assignmentId",
                 element: (
-                  <Suspense fallback={<PageFallback />}>
+                  <Suspense fallback={pageFallback}>
                     <ElabBenchPage mode="assignment" />
                   </Suspense>
                 ),
@@ -229,7 +227,7 @@ export const router = createBrowserRouter([
               {
                 path: "elab/sandbox/:slug",
                 element: (
-                  <Suspense fallback={<PageFallback />}>
+                  <Suspense fallback={pageFallback}>
                     <ElabBenchPage mode="sandbox" />
                   </Suspense>
                 ),
@@ -288,7 +286,7 @@ export const router = createBrowserRouter([
               {
                 path: "elab/sandbox/:slug",
                 element: (
-                  <Suspense fallback={<PageFallback />}>
+                  <Suspense fallback={pageFallback}>
                     <ElabBenchPage mode="sandbox" />
                   </Suspense>
                 ),

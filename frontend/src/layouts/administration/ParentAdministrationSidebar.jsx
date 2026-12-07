@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "../../components/ui/scroll-area.tsx";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { LOGIN_ROUTE } from "../../router/pahts.js";
 import { House, Settings, CalendarDays, CalendarClock, LogOut, UserCircle2, Users, FlaskConical } from "lucide-react";
 import { axiosClient } from "../../api/axios";
@@ -11,7 +11,6 @@ import { axiosClient } from "../../api/axios";
 export function ParentAdministrationSidebar({ className, collapsed = false, onSelect }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const items = [
     { to: "/parent/tableau de bord", label: "Tableau de bord", icon: House },
@@ -98,7 +97,7 @@ export function ParentAdministrationSidebar({ className, collapsed = false, onSe
                     className={cn(
                       "h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400",
                       "group-hover:text-indigo-500",
-                      "group-[aria-current=page]:text-indigo-500"
+                      "group-aria-[current=page]:text-indigo-500"
                     )}
                   />
                 )}

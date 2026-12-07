@@ -13,8 +13,9 @@ import {
   ADMIN_MANAGE_TEACHERS_ROUTE,
   ADMIN_DASHBOARD_ROUTE,
   ADMIN_MANAGE_EVENTS_ROUTE,
- ADMIN_MANAGE_GROUPS_ROUTE,
- ADMIN_MANAGE_BOURSIERS_ROUTE 
+  ADMIN_MANAGE_GROUPS_ROUTE,
+  ADMIN_MANAGE_BOURSIERS_ROUTE,
+  LOGIN_ROUTE,
 } from "../../router/pahts.js";
 
 // Icons
@@ -163,7 +164,7 @@ export function AdminAdministrationSidebar({ className, collapsed = false }) {
                           className={cn(
                             "h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400",
                             "group-hover:text-indigo-500",
-                            "group-[aria-current=page]:text-indigo-500"
+                            "group-aria-[current=page]:text-indigo-500"
                           )}
                         />
                       )}

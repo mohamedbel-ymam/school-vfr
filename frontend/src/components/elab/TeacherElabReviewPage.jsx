@@ -83,15 +83,19 @@ export default function TeacherElabReviewPage() {
   const activeSub =
     submissions.find((s) => s.id === selectedId) || filteredSubmissions[0] || null;
 
+  const activeSubId = activeSub?.id ?? null;
+  const activeSubScore = activeSub?.score;
+  const activeSubFeedback = activeSub?.teacher_feedback;
+
   useEffect(() => {
-    if (!activeSub) {
+    if (!activeSubId) {
       setScore("");
       setFeedback("");
       return;
     }
-    setScore(activeSub.score != null ? String(activeSub.score) : "");
-    setFeedback(activeSub.teacher_feedback || "");
-  }, [activeSub?.id]);
+    setScore(activeSubScore != null ? String(activeSubScore) : "");
+    setFeedback(activeSubFeedback || "");
+  }, [activeSubId, activeSubScore, activeSubFeedback]);
 
   async function handleGradeSubmit(e) {
     e.preventDefault();
