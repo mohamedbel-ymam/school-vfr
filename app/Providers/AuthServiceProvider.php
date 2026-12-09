@@ -6,6 +6,9 @@ use App\Models\AttendanceSession;
 use App\Models\Document;
 use App\Models\Grade;
 use App\Models\Homework;
+use App\Models\InfoExercise;
+use App\Models\InfoLesson;
+use App\Models\InfoSubmission;
 use App\Models\LabAssignment;
 use App\Models\LabExperiment;
 use App\Models\LabSubmission;
@@ -16,6 +19,9 @@ use App\Policies\AttendanceSessionPolicy;
 use App\Policies\DocumentPolicy;
 use App\Policies\GradePolicy;
 use App\Policies\HomeworkPolicy;
+use App\Policies\InfoExercisePolicy;
+use App\Policies\InfoLessonPolicy;
+use App\Policies\InfoSubmissionPolicy;
 use App\Policies\LabAssignmentPolicy;
 use App\Policies\LabExperimentPolicy;
 use App\Policies\LabSubmissionPolicy;
@@ -36,6 +42,9 @@ class AuthServiceProvider extends ServiceProvider
         LabExperiment::class     => LabExperimentPolicy::class,
         LabAssignment::class     => LabAssignmentPolicy::class,
         LabSubmission::class     => LabSubmissionPolicy::class,
+        InfoLesson::class        => InfoLessonPolicy::class,
+        InfoExercise::class      => InfoExercisePolicy::class,
+        InfoSubmission::class    => InfoSubmissionPolicy::class,
     ];
 
     public function boot(): void

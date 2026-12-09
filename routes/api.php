@@ -40,6 +40,9 @@ use App\Http\Controllers\Api\Dashboard\StudentDashboardSummaryController;
 use App\Http\Controllers\Api\Dashboard\TeacherDashboardSummaryController;
 use App\Http\Controllers\Api\AttendanceReadController;
 use App\Http\Controllers\Api\GradeController;
+use App\Http\Controllers\Api\Info\InfoAccessController;
+use App\Http\Controllers\Api\Info\InfoLessonController;
+use App\Http\Controllers\Api\Info\InfoSubmissionController;
 use App\Http\Controllers\Api\LabAttemptController;
 use App\Http\Controllers\Api\Lab\LabExperimentController;
 use App\Http\Controllers\Api\Lab\ParentLabController;
@@ -405,5 +408,31 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::get('children/{child}/grades',    ChildGradesController::class);
         Route::get('children/{child}/ratings',   ChildRatingsController::class);
         Route::get('elab/children/{child}/labs', [ParentLabController::class, 'childLabs']);
+    });
+
+    /* ------------- Espace Informatique (Strict Isolation) ------------- */
+    Route::get('informatique/access', InfoAccessController::class);
+
+    Route::prefix('informatique')->middleware('informatique')->group(function () {
+        // Shared read endpoints (Info Teacher, Enrolled Info Student, Admin Read-Only)
+        Route::get('lessons',        [InfoLessonController::class, 'index']);
+        Route::get('lessons/{lesson}', [InfoLessonController::class, 'show']);
+
+        // Student-only submission endpoint
+        Route::post('exercises/{exercise}/submit', [InfoSubmissionController::class, 'submit'])
+            ->middleware('informatique:student');
+
+        // Teacher management & grading endpoints (Admin gets GET read-only oversight via middleware)
+        Route::middleware('informatique:teacher')->group(function () {
+            Route::get('classes',                              [InfoLessonController::class, 'classes']);
+            Route::post('lessons',                             [InfoLessonController::class, 'store']);
+            Route::put('lessons/{lesson}',                     [InfoLessonController::class, 'update']);
+            Route::delete('lessons/{lesson}',                  [InfoLessonController::class, 'destroy']);
+            Route::post('lessons/{lesson}/exercises',          [InfoLessonController::class, 'storeExercise']);
+            Route::put('exercises/{exercise}',                 [InfoLessonController::class, 'updateExercise']);
+            Route::delete('exercises/{exercise}',              [InfoLessonController::class, 'destroyExercise']);
+            Route::get('exercises/{exercise}/submissions',     [InfoSubmissionController::class, 'indexForExercise']);
+            Route::post('submissions/{submission}/grade',      [InfoSubmissionController::class, 'grade']);
+        });
     });
 });

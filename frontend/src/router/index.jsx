@@ -94,6 +94,8 @@ const LabAttemptPage = lazy(() => import("@/pages/lab/LabAttemptPage.jsx"));
 const ElabHubPage = lazy(() => import("@/components/elab/ElabHubPage.jsx"));
 const ElabBenchPage = lazy(() => import("@/components/elab/ElabBenchPage.jsx"));
 const TeacherElabReviewPage = lazy(() => import("@/components/elab/TeacherElabReviewPage.jsx"));
+const InformatiqueStudentPage = lazy(() => import("@/components/informatique/InformatiqueStudentPage.jsx"));
+const InformatiqueTeacherPage = lazy(() => import("@/components/informatique/InformatiqueTeacherPage.jsx"));
 
 import { DashboardSkeleton } from "@/components/dashboard/DashboardPrimitives.jsx";
 
@@ -342,6 +344,25 @@ export const router = createBrowserRouter([
               { path: "paramètres", element: withSuspense(AccountSettings) },
             ],
           },
+        ],
+      },
+    ],
+  },
+
+  /* ---------- ESPACE INFORMATIQUE (ISOLATED SANDBOX & COURS) ---------- */
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <RequireRole roles={["student", "teacher", "admin"]} />,
+        children: [
+          { path: "/informatique/eleve", element: withSuspense(InformatiqueStudentPage) },
+        ],
+      },
+      {
+        element: <RequireRole roles={["teacher", "admin"]} />,
+        children: [
+          { path: "/informatique/enseignant", element: withSuspense(InformatiqueTeacherPage) },
         ],
       },
     ],

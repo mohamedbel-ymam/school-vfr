@@ -4,6 +4,7 @@ import { ScrollArea } from "../../components/ui/scroll-area.tsx";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import SidebarNotificationsLink from "../../components/notifications/SidebarNotificationsLink.jsx";
+import SidebarInformatiqueLink from "../../components/informatique/SidebarInformatiqueLink.jsx";
 import { LOGIN_ROUTE } from "../../router/pahts.js";
 
 // Icons
@@ -100,6 +101,11 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
             </li>
           ))}
         </ul>
+
+        {/* Espace Informatique (visible uniquement aux classes d'Informatique) */}
+        <div className="mt-2 px-1">
+          <SidebarInformatiqueLink collapsed={collapsed} />
+        </div>
 
         {/* Notifications */}
         <div className="mt-2 px-1">

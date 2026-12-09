@@ -33,11 +33,12 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureFrontendRequestsAreStateful::class,
         ]);
 
-        // Spatie
+        // Spatie & Espace Informatique
         $middleware->alias([
             'role'               => RoleMiddleware::class,
             'permission'         => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
+            'informatique'       => \App\Http\Middleware\InformatiqueAccessMiddleware::class,
         ]);
     })
     ->withProviders([

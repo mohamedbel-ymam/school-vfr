@@ -70,4 +70,4 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
 EXPOSE 80
-CMD ["sh", "-c", "set -e; php artisan optimize:clear; (php artisan storage:link || true); php artisan migrate --force; php artisan db:seed --class=LabExperimentSeeder --force; php artisan optimize; chown -R www-data:www-data storage bootstrap/cache; exec apache2-foreground"]
+CMD ["sh", "-c", "set -e; php artisan optimize:clear; (php artisan storage:link || true); php artisan migrate --force; php artisan db:seed --class=LabExperimentSeeder --force; php artisan db:seed --class=InfoLessonSeeder --force; php artisan optimize; chown -R www-data:www-data storage bootstrap/cache; exec apache2-foreground"]

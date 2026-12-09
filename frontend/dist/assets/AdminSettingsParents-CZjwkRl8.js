@@ -1,0 +1,1 @@
+import{j as e,w as s,x as t}from"./index-C4qlz33V.js";function a(){return e.jsx("div",{className:"p-4",children:e.jsx(s,{className:"rounded-2xl",children:e.jsx(t,{className:"p-6 text-sm text-muted-foreground",children:"Paramètres parents — bientôt disponible."})})})}export{a as default};

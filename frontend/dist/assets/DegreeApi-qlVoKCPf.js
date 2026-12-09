@@ -1,0 +1,1 @@
+import{k as s}from"./index-C4qlz33V.js";const t={list:(e={})=>s.get("/admin/degrees",{params:e}),publicList:(e={})=>s.get("/degrees",{params:e}),all:()=>s.get("/degrees",{params:{per_page:1e3}})};export{t as D};
