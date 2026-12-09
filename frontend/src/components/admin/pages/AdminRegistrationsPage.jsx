@@ -58,6 +58,7 @@ export default function AdminRegistrationsPage() {
   const [adminNotes, setAdminNotes] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [createdCreds, setCreatedCreds] = useState(null);
+  const [openingDocIdx, setOpeningDocIdx] = useState(null);
 
   // Period form state
   const [showPeriodForm, setShowPeriodForm] = useState(false);
@@ -229,6 +230,31 @@ export default function AdminRegistrationsPage() {
       toast.error(err?.response?.data?.message || "Échec de l'import CSV.");
     } finally {
       e.target.value = "";
+    }
+  }
+
+  async function handleOpenPrivateDocument(applicationId, idx, doc) {
+    setOpeningDocIdx(idx);
+    try {
+      const res = await RegistrationApi.fetchDocumentBlob(applicationId, idx);
+      const mime = res.headers?.["content-type"] || doc?.mime || "application/octet-stream";
+      const blob = new Blob([res.data], { type: mime });
+      const blobUrl = URL.createObjectURL(blob);
+      const win = window.open(blobUrl, "_blank", "noopener");
+      if (!win) {
+        // Fallback download if popup blocker blocked window.open
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = doc?.original_name || `document-${idx + 1}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible d'ouvrir la pièce justificative.");
+    } finally {
+      setOpeningDocIdx(null);
     }
   }
 
@@ -862,15 +888,16 @@ export default function AdminRegistrationsPage() {
                           </div>
                         </div>
                       </div>
-                      <Button asChild size="sm" variant="outline" className="rounded-lg text-xs shrink-0">
-                        <a
-                          href={RegistrationApi.documentUrl(selectedApp.id, idx)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5 mr-1" />
-                          Ouvrir
-                        </a>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="rounded-lg text-xs shrink-0"
+                        disabled={openingDocIdx === idx}
+                        onClick={() => handleOpenPrivateDocument(selectedApp.id, idx, doc)}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                        {openingDocIdx === idx ? "Ouverture…" : "Ouvrir"}
                       </Button>
                     </div>
                   ))}

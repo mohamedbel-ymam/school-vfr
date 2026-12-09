@@ -38,6 +38,10 @@ export const RegistrationApi = {
   showApplication: (id) => axiosClient.get(`/admin/registrations/applications/${id}`),
   documentUrl: (applicationId, index) =>
     `${API_BASE}/api/admin/registrations/applications/${applicationId}/documents/${index}`,
+  fetchDocumentBlob: (applicationId, index) =>
+    axiosClient.get(`/admin/registrations/applications/${applicationId}/documents/${index}`, {
+      responseType: "blob",
+    }),
   approveApplication: (id, payload = {}) =>
     axiosClient.post(`/admin/registrations/applications/${id}/approve`, payload),
   rejectApplication: (id, payload = {}) =>
