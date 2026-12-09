@@ -10,9 +10,19 @@ class RegistrationApplication extends Model
 {
     use HasFactory;
 
-    public const STATUS_PENDING  = 'pending';
-    public const STATUS_APPROVED = 'approved';
-    public const STATUS_REJECTED = 'rejected';
+    public const STATUS_PENDING        = 'pending';
+    public const STATUS_TEST_SCHEDULED = 'test_scheduled';
+    public const STATUS_TEST_PASSED    = 'test_passed';
+    public const STATUS_APPROVED       = 'approved';
+    public const STATUS_REJECTED       = 'rejected';
+
+    public const STATUSES = [
+        self::STATUS_PENDING,
+        self::STATUS_TEST_SCHEDULED,
+        self::STATUS_TEST_PASSED,
+        self::STATUS_APPROVED,
+        self::STATUS_REJECTED,
+    ];
 
     protected $fillable = [
         'period_id',
@@ -32,6 +42,10 @@ class RegistrationApplication extends Model
         'parent_phone',
         'documents',
         'status',
+        'test_date',
+        'test_location',
+        'test_score',
+        'test_passed',
         'admin_notes',
         'reviewed_by',
         'reviewed_at',
@@ -40,6 +54,9 @@ class RegistrationApplication extends Model
     protected $casts = [
         'date_of_birth' => 'date:Y-m-d',
         'documents'     => 'array',
+        'test_date'     => 'datetime',
+        'test_score'    => 'float',
+        'test_passed'   => 'boolean',
         'reviewed_at'   => 'datetime',
     ];
 
@@ -63,7 +80,7 @@ class RegistrationApplication extends Model
         $yearPrefix = preg_replace('/[^0-9]/', '', substr($academicYear, 0, 4)) ?: now()->format('Y');
 
         do {
-            $code = sprintf('INS-%s-%04d', $yearPrefix, random_int(1000, 9999));
+            $code = sprintf('PRE-%s-%04d', $yearPrefix, random_int(1000, 9999));
         } while (self::where('reference_number', $code)->exists());
 
         return $code;

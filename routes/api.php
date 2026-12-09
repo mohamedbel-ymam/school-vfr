@@ -303,6 +303,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::get('applications/{application}',                    [AdminRegistrationController::class, 'showApplication']);
                 Route::get('applications/{application}/documents/{index}',  [AdminRegistrationController::class, 'streamDocument'])
                     ->whereNumber('index');
+                Route::post('applications/{application}/schedule-test',     [AdminRegistrationController::class, 'scheduleTest']);
+                Route::post('applications/{application}/record-test',       [AdminRegistrationController::class, 'recordTestResult']);
                 Route::post('applications/{application}/approve',           [AdminRegistrationController::class, 'approve']);
                 Route::post('applications/{application}/reject',            [AdminRegistrationController::class, 'reject']);
             });

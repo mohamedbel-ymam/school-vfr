@@ -27,9 +27,11 @@ class AdminRegistrationController extends Controller
             ->withCount([
                 'whitelist',
                 'applications',
-                'applications as pending_count'  => fn ($q) => $q->where('status', 'pending'),
-                'applications as approved_count' => fn ($q) => $q->where('status', 'approved'),
-                'applications as rejected_count' => fn ($q) => $q->where('status', 'rejected'),
+                'applications as pending_count'        => fn ($q) => $q->where('status', 'pending'),
+                'applications as test_scheduled_count' => fn ($q) => $q->where('status', 'test_scheduled'),
+                'applications as test_passed_count'    => fn ($q) => $q->where('status', 'test_passed'),
+                'applications as approved_count'       => fn ($q) => $q->where('status', 'approved'),
+                'applications as rejected_count'       => fn ($q) => $q->where('status', 'rejected'),
             ])
             ->orderByDesc('id')
             ->get();
@@ -217,7 +219,7 @@ class AdminRegistrationController extends Controller
         if ($request->filled('period_id')) {
             $query->where('period_id', $request->integer('period_id'));
         }
-        if ($request->filled('status') && in_array($request->query('status'), ['pending', 'approved', 'rejected'], true)) {
+        if ($request->filled('status') && in_array($request->query('status'), RegistrationApplication::STATUSES, true)) {
             $query->where('status', $request->query('status'));
         }
         if ($request->filled('requested_class_id')) {
@@ -280,7 +282,80 @@ class AdminRegistrationController extends Controller
     }
 
     /**
-     * One-Click Approve ("Valider & Créer les comptes"):
+     * Step A (Admin): Schedule admission test for a pre-registered candidate.
+     */
+    public function scheduleTest(Request $request, RegistrationApplication $application)
+    {
+        if ($application->status === RegistrationApplication::STATUS_APPROVED) {
+            return response()->json([
+                'message' => 'Ce candidat est déjà définitivement admis.',
+            ], 409);
+        }
+
+        $data = $request->validate([
+            'test_date'     => ['required', 'date'],
+            'test_location' => ['required', 'string', 'min:2', 'max:150'],
+            'admin_notes'   => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $application->update([
+            'status'        => RegistrationApplication::STATUS_TEST_SCHEDULED,
+            'test_date'     => $data['test_date'],
+            'test_location' => trim(strip_tags($data['test_location'])),
+            'admin_notes'   => isset($data['admin_notes']) ? trim(strip_tags((string) $data['admin_notes'])) : $application->admin_notes,
+            'reviewed_by'   => $request->user()->id,
+            'reviewed_at'   => now(),
+        ]);
+
+        return response()->json([
+            'message' => "Convocation au test d'admission enregistrée.",
+            'data'    => $application->fresh()->load(['requestedClass:id,name', 'reviewer:id,firstname,lastname']),
+        ]);
+    }
+
+    /**
+     * Step B (Admin): Record admission test score & pass/fail result.
+     * Passing moves status -> 'test_passed' (ready for final confirmation & adding to student list).
+     * Failing moves status -> 'rejected'.
+     */
+    public function recordTestResult(Request $request, RegistrationApplication $application)
+    {
+        if ($application->status === RegistrationApplication::STATUS_APPROVED) {
+            return response()->json([
+                'message' => 'Ce candidat est déjà définitivement admis.',
+            ], 409);
+        }
+
+        $data = $request->validate([
+            'test_score'  => ['required', 'numeric', 'min:0', 'max:20'],
+            'test_passed' => ['required', 'boolean'],
+            'admin_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $passed = (bool) $data['test_passed'];
+
+        $application->update([
+            'test_score'  => (float) $data['test_score'],
+            'test_passed' => $passed,
+            'status'      => $passed
+                ? RegistrationApplication::STATUS_TEST_PASSED
+                : RegistrationApplication::STATUS_REJECTED,
+            'admin_notes' => isset($data['admin_notes']) ? trim(strip_tags((string) $data['admin_notes'])) : $application->admin_notes,
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => $passed
+                ? "Test d'admission validé ! Vous pouvez maintenant confirmer l'admission pour ajouter l'élève à la liste."
+                : "Résultat enregistré : candidat non retenu suite au test d'admission.",
+            'data'    => $application->fresh()->load(['requestedClass:id,name', 'reviewer:id,firstname,lastname']),
+        ]);
+    }
+
+    /**
+     * Step C (Admin): Final Admission Confirmation ("Confirmer l'admission & Ajouter à la liste"):
+     * Strictly requires the candidate to have passed the admission test (`test_passed` = true).
      * 1. Links existing Parent by parent_email (siblings!) OR creates a new Parent account.
      * 2. Creates the Student account linked to requested_class_id and student_parent_id.
      * 3. Marks matching whitelist entry as is_used = true.
@@ -290,8 +365,14 @@ class AdminRegistrationController extends Controller
     {
         if ($application->status === RegistrationApplication::STATUS_APPROVED) {
             return response()->json([
-                'message' => 'Ce dossier a déjà été validé.',
+                'message' => 'Ce candidat a déjà été définitivement admis et ajouté à la liste.',
             ], 409);
+        }
+
+        if ($application->status !== RegistrationApplication::STATUS_TEST_PASSED || !$application->test_passed) {
+            return response()->json([
+                'message' => "L'élève doit d'abord passer et réussir le test d'admission avant d'être confirmé et ajouté à la liste des élèves.",
+            ], 422);
         }
 
         $notes = $request->input('admin_notes');

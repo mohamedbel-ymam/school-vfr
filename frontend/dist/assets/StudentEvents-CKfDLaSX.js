@@ -1,1 +1,0 @@
-import{j as t}from"./index-CZ4cNvaV.js";import{E as r}from"./EventsList-CO0h8d0k.js";import"./EventImage-CqdRs-vf.js";import"./sanitizeHtml-5cndT-4N.js";function m(){return t.jsx(r,{})}export{m as default};

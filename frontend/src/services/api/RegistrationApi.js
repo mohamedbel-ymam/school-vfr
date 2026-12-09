@@ -42,6 +42,10 @@ export const RegistrationApi = {
     axiosClient.get(`/admin/registrations/applications/${applicationId}/documents/${index}`, {
       responseType: "blob",
     }),
+  scheduleTest: (id, payload) =>
+    axiosClient.post(`/admin/registrations/applications/${id}/schedule-test`, payload),
+  recordTestResult: (id, payload) =>
+    axiosClient.post(`/admin/registrations/applications/${id}/record-test`, payload),
   approveApplication: (id, payload = {}) =>
     axiosClient.post(`/admin/registrations/applications/${id}/approve`, payload),
   rejectApplication: (id, payload = {}) =>

@@ -82,17 +82,22 @@ class PublicRegistrationController extends Controller
         $code = strtoupper(trim($data['student_code']));
         $lastName = mb_strtolower(trim((string) ($data['last_name'] ?? '')));
 
-        // Reject if an active (pending/approved) application already exists for this code in this period
+        // Reject if an active (non-rejected) pre-registration already exists for this code in this period
         $existing = RegistrationApplication::query()
             ->where('period_id', $period->id)
             ->whereRaw('UPPER(student_code) = ?', [$code])
-            ->whereIn('status', [RegistrationApplication::STATUS_PENDING, RegistrationApplication::STATUS_APPROVED])
+            ->whereIn('status', [
+                RegistrationApplication::STATUS_PENDING,
+                RegistrationApplication::STATUS_TEST_SCHEDULED,
+                RegistrationApplication::STATUS_TEST_PASSED,
+                RegistrationApplication::STATUS_APPROVED,
+            ])
             ->first();
 
         if ($existing) {
             return response()->json([
                 'eligible' => false,
-                'message'  => "Une demande d'inscription est déjà enregistrée pour ce code élève (Référence : {$existing->reference_number}). Utilisez la page de suivi.",
+                'message'  => "Une demande de préinscription est déjà enregistrée pour ce code élève (Référence : {$existing->reference_number}). Utilisez la page de suivi.",
             ], 422);
         }
 
@@ -169,17 +174,22 @@ class PublicRegistrationController extends Controller
             }
         }
 
-        // 2. Prevent duplicate pending/approved application for same code in this period
+        // 2. Prevent duplicate active application for same code in this period
         $dup = RegistrationApplication::query()
             ->where('period_id', $period->id)
             ->whereRaw('UPPER(student_code) = ?', [$code])
-            ->whereIn('status', [RegistrationApplication::STATUS_PENDING, RegistrationApplication::STATUS_APPROVED])
+            ->whereIn('status', [
+                RegistrationApplication::STATUS_PENDING,
+                RegistrationApplication::STATUS_TEST_SCHEDULED,
+                RegistrationApplication::STATUS_TEST_PASSED,
+                RegistrationApplication::STATUS_APPROVED,
+            ])
             ->first();
 
         if ($dup) {
             return response()->json([
-                'message' => "Un dossier existe déjà pour ce code élève (Référence : {$dup->reference_number}).",
-                'errors'  => ['student_code' => ['Code élève déjà inscrit pour cette session.']],
+                'message' => "Un dossier de préinscription existe déjà pour ce code élève (Référence : {$dup->reference_number}).",
+                'errors'  => ['student_code' => ['Code élève déjà préinscrit pour cette session.']],
             ], 422);
         }
 
@@ -274,7 +284,7 @@ class PublicRegistrationController extends Controller
         ])->load('requestedClass:id,name');
 
         return response()->json([
-            'message' => 'Votre demande d\'inscription a bien été enregistrée ! Conservez précieusement votre numéro de suivi.',
+            'message' => 'Votre demande de préinscription a bien été enregistrée ! Conservez votre numéro de suivi pour connaître la date du test d\'admission.',
             'data'    => [
                 'reference_number' => $application->reference_number,
                 'student_code'     => $application->student_code,
@@ -309,14 +319,16 @@ class PublicRegistrationController extends Controller
 
         if (!$app) {
             return response()->json([
-                'message' => "Aucun dossier ne correspond à cette référence et ce code élève.",
+                'message' => "Aucun dossier de préinscription ne correspond à cette référence et ce code élève.",
             ], 404);
         }
 
         $statusLabels = [
-            'pending'  => 'En attente de validation',
-            'approved' => 'Validé — Compte créé',
-            'rejected' => 'Refusé',
+            'pending'        => "Préinscription enregistrée — En attente de convocation au test",
+            'test_scheduled' => "Convoqué au test d'admission",
+            'test_passed'    => "Test d'admission réussi — En attente de confirmation définitive",
+            'approved'       => "Admis — Ajouté à la liste des élèves",
+            'rejected'       => "Non retenu / Refusé",
         ];
 
         return response()->json([
@@ -328,6 +340,10 @@ class PublicRegistrationController extends Controller
                 'period_title'     => $app->period?->title,
                 'status'           => $app->status,
                 'status_label'     => $statusLabels[$app->status] ?? $app->status,
+                'test_date'        => $app->test_date?->toIso8601String(),
+                'test_location'    => $app->test_location,
+                'test_score'       => $app->test_score,
+                'test_passed'      => $app->test_passed,
                 'admin_notes'      => $app->admin_notes,
                 'submitted_at'     => $app->created_at?->toIso8601String(),
                 'reviewed_at'      => $app->reviewed_at?->toIso8601String(),
@@ -339,9 +355,9 @@ class PublicRegistrationController extends Controller
     {
         if ($next && $next->starts_at) {
             $openDate = $next->starts_at->format('d/m/Y à H:i');
-            return "Les inscriptions en ligne sont actuellement fermées. Prochaine ouverture ({$next->title}) prévue le {$openDate}.";
+            return "Les préinscriptions en ligne sont actuellement fermées. Prochaine ouverture ({$next->title}) prévue le {$openDate}.";
         }
-        return "Les inscriptions en ligne sont actuellement fermées. Aucune session d'inscription n'est ouverte pour le moment.";
+        return "Les préinscriptions en ligne sont actuellement fermées. Aucune session n'est ouverte pour le moment.";
     }
 
     private function closedResponse()

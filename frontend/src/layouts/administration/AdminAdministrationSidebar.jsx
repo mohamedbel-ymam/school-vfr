@@ -79,7 +79,7 @@ export function AdminAdministrationSidebar({ className, collapsed = false }) {
         { label: "Parents", to: ADMIN_MANAGE_PARENTS_ROUTE, icon: Users },
         { label: "Boursiers", to: ADMIN_MANAGE_BOURSIERS_ROUTE, icon: Users },
         { label: "List d'attente", to: ADMIN_MANAGE_WAITING_LIST, icon: UserPlus2 },
-        { label: "Inscriptions en ligne", to: "/admin/inscriptions", icon: UserPlus2 },
+        { label: "Préinscriptions", to: "/admin/preinscriptions", icon: UserPlus2 },
         { label: "Discipline", to: ADMIN_DISCIPLINE_ROUTE, icon: StarIcon },
 
 

@@ -160,7 +160,7 @@ class RegistrationSystemTest extends TestCase
         ])->assertStatus(201);
 
         $ref1 = $apply1->json('data.reference_number');
-        $this->assertStringStartsWith('INS-2026-', $ref1);
+        $this->assertStringStartsWith('PRE-2026-', $ref1);
 
         $app1 = RegistrationApplication::where('reference_number', $ref1)->firstOrFail();
         $this->assertCount(1, $app1->documents);
@@ -170,7 +170,21 @@ class RegistrationSystemTest extends TestCase
         $this->actingAs($this->student)->get("/api/admin/registrations/applications/{$app1->id}/documents/0")->assertStatus(403);
         $this->actingAs($this->admin)->get("/api/admin/registrations/applications/{$app1->id}/documents/0")->assertStatus(200);
 
-        // 8. Public status lookup works with exact ref + code, fails with wrong code
+        // 8. Cannot confirm admission BEFORE student passes the admission test -> 422
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/registrations/applications/{$app1->id}/approve")
+            ->assertStatus(422);
+
+        // 9. Admin schedules admission test -> public tracking shows convocation date & location
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/registrations/applications/{$app1->id}/schedule-test", [
+                'test_date'     => now()->addDays(5)->toIso8601String(),
+                'test_location' => 'Salle 104 — Campus Principal',
+                'admin_notes'   => 'Apportez votre pièce d\'identité.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'test_scheduled');
+
         $this->postJson('/api/public/registration/track', [
             'reference_number' => $ref1,
             'student_code'     => 'WRONG',
@@ -180,12 +194,23 @@ class RegistrationSystemTest extends TestCase
             'reference_number' => $ref1,
             'student_code'     => 'G100001',
         ])->assertStatus(200)
-          ->assertJsonPath('data.status', 'pending');
+          ->assertJsonPath('data.status', 'test_scheduled')
+          ->assertJsonPath('data.test_location', 'Salle 104 — Campus Principal');
 
-        // 9. Admin One-Click Approve for Child 1 -> creates Student + Parent + marks whitelist used
+        // 10. Admin records passing test score -> status becomes 'test_passed'
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/registrations/applications/{$app1->id}/record-test", [
+                'test_score'  => 16.5,
+                'test_passed' => true,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'test_passed')
+            ->assertJsonPath('data.test_score', 16.5);
+
+        // 11. Admin confirms final admission -> creates Student + Parent + marks whitelist used
         $approve1 = $this->actingAs($this->admin)
             ->postJson("/api/admin/registrations/applications/{$app1->id}/approve", [
-                'admin_notes' => 'Dossier complet, bienvenue !',
+                'admin_notes' => 'Test réussi et admission confirmée !',
             ])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'approved')
@@ -198,7 +223,7 @@ class RegistrationSystemTest extends TestCase
         $this->assertEquals($parentId, $student1->student_parent_id);
         $this->assertTrue(EligibleStudentWhitelist::where('student_code', 'G100001')->firstOrFail()->is_used);
 
-        // 10. Sibling applies with SAME parent_email -> approval LINKS existing Parent (no duplicate!)
+        // 12. Sibling pre-registers with SAME parent_email, passes test -> confirmation LINKS existing Parent (no duplicate!)
         $apply2 = $this->postJson('/api/public/registration/apply', [
             'student_code'       => 'G100002',
             'first_name'         => 'Omar',
@@ -214,6 +239,13 @@ class RegistrationSystemTest extends TestCase
         ])->assertStatus(201);
 
         $app2 = RegistrationApplication::where('reference_number', $apply2->json('data.reference_number'))->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/registrations/applications/{$app2->id}/record-test", [
+                'test_score'  => 15.0,
+                'test_passed' => true,
+            ])
+            ->assertStatus(200);
 
         $this->actingAs($this->admin)
             ->postJson("/api/admin/registrations/applications/{$app2->id}/approve")

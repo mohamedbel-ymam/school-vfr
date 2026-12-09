@@ -29,7 +29,9 @@ import { DashboardSkeleton, EmptyState } from "../../dashboard/DashboardPrimitiv
 
 const STATUS_BADGE = {
   pending: { label: "En attente", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
-  approved: { label: "Validé", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" },
+  test_scheduled: { label: "Convoqué au test", cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30" },
+  test_passed: { label: "Test réussi", cls: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30" },
+  approved: { label: "Admis (Liste)", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" },
   rejected: { label: "Refusé", cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30" },
 };
 
@@ -59,20 +61,24 @@ export default function AdminRegistrationsPage() {
   const [actionBusy, setActionBusy] = useState(false);
   const [createdCreds, setCreatedCreds] = useState(null);
   const [openingDocIdx, setOpeningDocIdx] = useState(null);
+  const [testDateInput, setTestDateInput] = useState("");
+  const [testLocationInput, setTestLocationInput] = useState("Salle d'examen — Établissement");
+  const [testScoreInput, setTestScoreInput] = useState("");
+  const [testPassedInput, setTestPassedInput] = useState(true);
 
   // Period form state
   const [showPeriodForm, setShowPeriodForm] = useState(false);
   const [editingPeriodId, setEditingPeriodId] = useState(null);
   const [periodForm, setPeriodForm] = useState({
     academic_year: "2026-2027",
-    title: "Inscriptions Année Scolaire 2026-2027",
+    title: "Préinscriptions Année Scolaire 2026-2027",
     starts_at: "",
     ends_at: "",
     is_active: true,
     require_pre_authorization: false,
     max_capacity_per_class: "",
     allowed_levels: [],
-    instructions_fr: "Veuillez préparer votre code Massar/Matricule ainsi que vos pièces justificatives au format PDF ou image.",
+    instructions_fr: "Déposez votre dossier de préinscription en ligne. Les candidats retenus seront convoqués à un test d'admission avant confirmation définitive.",
   });
 
   // Whitelist state
@@ -258,6 +264,54 @@ export default function AdminRegistrationsPage() {
     }
   }
 
+  async function handleScheduleTest(e) {
+    e.preventDefault();
+    if (!selectedApp || !testDateInput) {
+      toast.error("Veuillez indiquer la date et l'heure du test d'admission.");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const res = await RegistrationApi.scheduleTest(selectedApp.id, {
+        test_date: testDateInput,
+        test_location: testLocationInput || "Établissement",
+        admin_notes: adminNotes,
+      });
+      toast.success(res?.data?.message || "Convocation au test enregistrée !");
+      setSelectedApp(res?.data?.data || selectedApp);
+      loadApplications();
+      loadPeriods();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Erreur lors de la convocation.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleRecordTestResult(e) {
+    e.preventDefault();
+    if (!selectedApp || testScoreInput === "") {
+      toast.error("Veuillez saisir la note obtenue au test (sur 20).");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const res = await RegistrationApi.recordTestResult(selectedApp.id, {
+        test_score: Number(testScoreInput),
+        test_passed: Boolean(testPassedInput),
+        admin_notes: adminNotes,
+      });
+      toast.success(res?.data?.message || "Résultat du test enregistré !");
+      setSelectedApp(res?.data?.data || selectedApp);
+      loadApplications();
+      loadPeriods();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Erreur lors de l'enregistrement du test.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   async function handleApprove() {
     if (!selectedApp) return;
     setActionBusy(true);
@@ -304,11 +358,11 @@ export default function AdminRegistrationsPage() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-emerald-200 border border-white/15">
             <UserPlus className="h-3.5 w-3.5" />
-            <span>Inscriptions en ligne • Portail Administration</span>
+            <span>Préinscriptions &amp; Tests d&apos;admission • Administration</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">Gestion des Inscriptions & Admissions</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Gestion des Préinscriptions &amp; Admissions</h1>
           <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-            Pilotez les périodes d&apos;ouverture, importez les listes d&apos;élèves pré-autorisés, vérifiez les pièces privées et créez automatiquement les comptes Élève &amp; Parent en un clic.
+            Gérez les sessions de préinscription, convoquez les candidats aux tests d&apos;admission, enregistrez leurs résultats et confirmez leur ajout définitif à la liste des élèves.
           </p>
         </div>
 
@@ -318,7 +372,7 @@ export default function AdminRegistrationsPage() {
             size="sm"
             variant="secondary"
             className="rounded-xl"
-            onClick={() => window.open("/inscription", "_blank")}
+            onClick={() => window.open("/preinscription", "_blank")}
           >
             <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
             Voir le portail public
@@ -367,12 +421,14 @@ export default function AdminRegistrationsPage() {
       {tab === "applications" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex rounded-xl bg-muted p-1 text-xs">
+            <div className="inline-flex flex-wrap rounded-xl bg-muted p-1 text-xs">
               {[
                 { id: "pending", label: "En attente" },
-                { id: "approved", label: "Validées" },
-                { id: "rejected", label: "Refusées" },
-                { id: "all", label: "Toutes" },
+                { id: "test_scheduled", label: "Convoqués au test" },
+                { id: "test_passed", label: "Test réussi" },
+                { id: "approved", label: "Admis" },
+                { id: "rejected", label: "Refusés" },
+                { id: "all", label: "Tous" },
               ].map((st) => (
                 <button
                   key={st.id}
@@ -517,6 +573,10 @@ export default function AdminRegistrationsPage() {
                               onClick={() => {
                                 setSelectedApp(a);
                                 setAdminNotes(a.admin_notes || "");
+                                setTestDateInput(toLocalDatetimeInput(a.test_date));
+                                setTestLocationInput(a.test_location || "Salle d'examen — Établissement");
+                                setTestScoreInput(a.test_score != null ? String(a.test_score) : "");
+                                setTestPassedInput(a.test_passed ?? true);
                                 setCreatedCreds(null);
                               }}
                             >
@@ -905,41 +965,119 @@ export default function AdminRegistrationsPage() {
               )}
             </div>
 
-            {/* Admin Notes & One-Click Approval Actions */}
-            <div className="space-y-3 border-t border-border pt-4">
+            {/* Admin Notes & 3-Stage Admission Pipeline */}
+            <div className="space-y-4 border-t border-border pt-4">
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Remarque de l&apos;administration (visible sur le suivi)</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   className="w-full rounded-xl border border-input bg-background p-2.5 text-xs"
-                  placeholder="Ex: Dossier complet. Rendez-vous au secrétariat pour retirer vos identifiants."
+                  placeholder="Ex: Merci de vous présenter 15 minutes avant le test avec une pièce d'identité."
                 />
               </div>
 
               {selectedApp.status !== "approved" && (
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="rounded-xl text-rose-600 border-rose-500/30 hover:bg-rose-500/10"
-                    disabled={actionBusy}
-                    onClick={handleReject}
+                <>
+                  {/* Step 1: Schedule Admission Test */}
+                  <form
+                    onSubmit={handleScheduleTest}
+                    className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-3.5 space-y-2.5"
                   >
-                    <XCircle className="h-4 w-4 mr-1.5" />
-                    Refuser le dossier
-                  </Button>
-                  <Button
-                    type="button"
-                    className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white"
-                    disabled={actionBusy}
-                    onClick={handleApprove}
+                    <div className="text-xs font-bold text-sky-700 dark:text-sky-300">
+                      Étape 1 — Convocation au test d&apos;admission
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <Input
+                        type="datetime-local"
+                        required
+                        value={testDateInput}
+                        onChange={(e) => setTestDateInput(e.target.value)}
+                        className="text-xs"
+                      />
+                      <Input
+                        required
+                        value={testLocationInput}
+                        onChange={(e) => setTestLocationInput(e.target.value)}
+                        placeholder="Lieu / Salle du test"
+                        className="text-xs"
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" variant="outline" className="rounded-xl text-xs" disabled={actionBusy}>
+                        <CalendarClock className="h-3.5 w-3.5 mr-1.5" />
+                        Convoquer au test d&apos;admission
+                      </Button>
+                    </div>
+                  </form>
+
+                  {/* Step 2: Record Test Score & Pass/Fail */}
+                  <form
+                    onSubmit={handleRecordTestResult}
+                    className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 space-y-2.5"
                   >
-                    <CheckCircle2 className="h-4 w-4 mr-1.5" />
-                    Valider &amp; Créer les comptes
-                  </Button>
-                </div>
+                    <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                      Étape 2 — Résultat du test d&apos;admission
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                      <Input
+                        type="number"
+                        step="0.25"
+                        min={0}
+                        max={20}
+                        required
+                        value={testScoreInput}
+                        onChange={(e) => setTestScoreInput(e.target.value)}
+                        placeholder="Note du test (sur 20)"
+                        className="text-xs"
+                      />
+                      <select
+                        value={testPassedInput ? "pass" : "fail"}
+                        onChange={(e) => setTestPassedInput(e.target.value === "pass")}
+                        className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+                      >
+                        <option value="pass">Test réussi (Admissible)</option>
+                        <option value="fail">Test non réussi (Refusé)</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" variant="outline" className="rounded-xl text-xs" disabled={actionBusy}>
+                        <ClipboardCheck className="h-3.5 w-3.5 mr-1.5" />
+                        Enregistrer le résultat du test
+                      </Button>
+                    </div>
+                  </form>
+
+                  {/* Step 3: Final Confirmation -> Add to Student List */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="rounded-xl text-rose-600 border-rose-500/30 hover:bg-rose-500/10"
+                      disabled={actionBusy}
+                      onClick={handleReject}
+                    >
+                      <XCircle className="h-4 w-4 mr-1.5" />
+                      Refuser le dossier
+                    </Button>
+
+                    <Button
+                      type="button"
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white"
+                      disabled={actionBusy || selectedApp.status !== "test_passed"}
+                      title={
+                        selectedApp.status !== "test_passed"
+                          ? "Enregistrez d'abord la réussite au test d'admission (Étape 2)"
+                          : "Ajouter officiellement l'élève à la liste et créer les comptes"
+                      }
+                      onClick={handleApprove}
+                    >
+                      <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                      Confirmer l&apos;admission &amp; Ajouter à la liste
+                    </Button>
+                  </div>
+                </>
               )}
             </div>
           </div>

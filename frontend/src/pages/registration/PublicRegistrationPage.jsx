@@ -203,7 +203,7 @@ export default function PublicRegistrationPage() {
     return (
       <div className="max-w-3xl mx-auto py-16 px-4 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Vérification de la période d&apos;inscription…
+        Vérification de la période de préinscription…
       </div>
     );
   }
@@ -218,10 +218,10 @@ export default function PublicRegistrationPage() {
             <div className="mx-auto h-14 w-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
               <Lock className="h-7 w-7 text-amber-300" />
             </div>
-            <h1 className="text-2xl font-bold">Les inscriptions sont actuellement fermées</h1>
+            <h1 className="text-2xl font-bold">Les préinscriptions sont actuellement fermées</h1>
             <p className="text-sm text-slate-300 max-w-lg mx-auto">
               {statusData?.message ||
-                "Aucune session d'inscription en ligne n'est ouverte à cette date."}
+                "Aucune session de préinscription en ligne n'est ouverte à cette date."}
             </p>
           </div>
           <CardContent className="p-6 space-y-5 text-center">
@@ -243,9 +243,9 @@ export default function PublicRegistrationPage() {
 
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button asChild className="rounded-xl">
-                <Link to="/inscription/suivi">
+                <Link to="/preinscription/suivi">
                   <Search className="h-4 w-4 mr-1.5" />
-                  Suivre un dossier existant
+                  Suivre une préinscription existante
                 </Link>
               </Button>
               <Button asChild variant="outline" className="rounded-xl">
@@ -265,15 +265,15 @@ export default function PublicRegistrationPage() {
         <Card className="rounded-3xl border-emerald-500/40 overflow-hidden shadow-sm">
           <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-7 text-center space-y-2">
             <CheckCircle2 className="h-12 w-12 mx-auto" />
-            <h1 className="text-2xl font-bold">Dossier d&apos;inscription enregistré !</h1>
+            <h1 className="text-2xl font-bold">Dossier de préinscription enregistré !</h1>
             <p className="text-sm text-emerald-50">
-              Votre demande pour l&apos;année scolaire {receipt.academic_year} a été transmise à l&apos;administration.
+              Votre préinscription pour {receipt.academic_year} est enregistrée. Vous serez convoqué(e) à un test d&apos;admission avant confirmation définitive sur la liste des élèves.
             </p>
           </div>
           <CardContent className="p-6 space-y-5">
             <div className="rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/8 p-5 text-center space-y-2">
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Votre numéro de suivi officiel
+                Votre numéro de suivi de préinscription
               </div>
               <div className="text-3xl font-mono font-extrabold tracking-widest text-emerald-700 dark:text-emerald-300">
                 {receipt.reference_number}
@@ -295,7 +295,7 @@ export default function PublicRegistrationPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl border border-border/70 p-3">
-                <div className="text-muted-foreground">Élève</div>
+                <div className="text-muted-foreground">Candidat</div>
                 <div className="font-bold text-sm">{receipt.student_name}</div>
               </div>
               <div className="rounded-xl border border-border/70 p-3">
@@ -307,18 +307,18 @@ export default function PublicRegistrationPage() {
                 <div className="font-bold text-sm">{receipt.requested_class}</div>
               </div>
               <div className="rounded-xl border border-border/70 p-3">
-                <div className="text-muted-foreground">Statut actuel</div>
+                <div className="text-muted-foreground">Prochaine étape</div>
                 <Badge className="mt-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
-                  En attente de validation
+                  Convocation au test d&apos;admission
                 </Badge>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Button asChild className="rounded-xl">
-                <Link to="/inscription/suivi">
+                <Link to="/preinscription/suivi">
                   <Search className="h-4 w-4 mr-1.5" />
-                  Consulter le suivi de mon dossier
+                  Suivre ma convocation au test
                 </Link>
               </Button>
               <Button asChild variant="outline" className="rounded-xl">
@@ -341,7 +341,7 @@ export default function PublicRegistrationPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-200">
             <CalendarClock className="h-3.5 w-3.5" />
-            Inscriptions ouvertes • {period.academic_year}
+            Préinscriptions ouvertes • {period.academic_year}
           </span>
           {countdown && (
             <span className="rounded-xl bg-white/10 px-3 py-1 font-mono text-xs font-semibold text-amber-200 border border-white/15">
@@ -350,6 +350,9 @@ export default function PublicRegistrationPage() {
           )}
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold">{period.title}</h1>
+        <p className="text-xs text-sky-200 font-medium">
+          Parcours d&apos;admission : 1. Préinscription en ligne → 2. Test d&apos;admission → 3. Confirmation et ajout à la liste des élèves.
+        </p>
         {period.instructions_fr && (
           <p className="text-sm text-slate-300 whitespace-pre-line">{period.instructions_fr}</p>
         )}
@@ -358,11 +361,11 @@ export default function PublicRegistrationPage() {
           <span>•</span>
           <span>Au {new Date(period.ends_at).toLocaleDateString("fr-FR")}</span>
           <Link
-            to="/inscription/suivi"
+            to="/preinscription/suivi"
             className="ml-auto inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold underline underline-offset-2"
           >
             <Search className="h-3.5 w-3.5" />
-            Déjà inscrit ? Suivre mon dossier
+            Déjà préinscrit ? Suivre mon dossier &amp; test
           </Link>
         </div>
       </div>
@@ -671,7 +674,7 @@ export default function PublicRegistrationPage() {
                   onClick={handleFinalSubmit}
                 >
                   {submitting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
-                  {submitting ? "Envoi en cours…" : "Confirmer et déposer mon dossier"}
+                  {submitting ? "Envoi en cours…" : "Confirmer ma préinscription"}
                 </Button>
               </div>
             </div>
