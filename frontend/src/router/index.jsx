@@ -96,6 +96,9 @@ const ElabBenchPage = lazy(() => import("@/components/elab/ElabBenchPage.jsx"));
 const TeacherElabReviewPage = lazy(() => import("@/components/elab/TeacherElabReviewPage.jsx"));
 const InformatiqueStudentPage = lazy(() => import("@/components/informatique/InformatiqueStudentPage.jsx"));
 const InformatiqueTeacherPage = lazy(() => import("@/components/informatique/InformatiqueTeacherPage.jsx"));
+const PublicRegistrationPage = lazy(() => import("@/pages/registration/PublicRegistrationPage.jsx"));
+const PublicRegistrationTrackPage = lazy(() => import("@/pages/registration/PublicRegistrationTrackPage.jsx"));
+const AdminRegistrationsPage = lazy(() => import("@/components/admin/pages/AdminRegistrationsPage.jsx"));
 
 import { DashboardSkeleton } from "@/components/dashboard/DashboardPrimitives.jsx";
 
@@ -123,6 +126,8 @@ export const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { path: "/", element: withSuspense(Home) },
+      { path: "/inscription", element: withSuspense(PublicRegistrationPage) },
+      { path: "/inscription/suivi", element: withSuspense(PublicRegistrationTrackPage) },
       { path: "/lab", element: withSuspense(LabCatalogPage) },
       { path: "/lab/:slug", element: withSuspense(LabExperimentPage) },
       { path: "/lab/attempt/:attemptId", element: withSuspense(LabAttemptPage) },
@@ -268,6 +273,7 @@ export const router = createBrowserRouter([
               { path: "groupes", element: withSuspense(ManageGroups) },
               { path: "plans", element: withSuspense(ManageMonthlyPlans) },
               { path: "waiting-list", element: withSuspense(ManageWaitingList) },
+              { path: "inscriptions", element: withSuspense(AdminRegistrationsPage) },
               { path: "documents", element: withSuspense(AdminDocuments) },
               { path: "devoirs", element: withSuspense(AdminDevoirs) },
               { path: "presences", element: withSuspense(AdminAttendanceDegrees) },

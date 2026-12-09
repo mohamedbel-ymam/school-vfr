@@ -1,0 +1,1 @@
+import{k as a}from"./index-B_VIKIY9.js";const i={list:()=>a.get("/admin/degrees")},t={list:(e={})=>a.get("/admin/grades",{params:e}),create:e=>a.post("/admin/grades",e),update:(e,s)=>a.put(`/admin/grades/${e}`,s),remove:e=>a.delete(`/admin/grades/${e}`)};export{i as a,t as b};

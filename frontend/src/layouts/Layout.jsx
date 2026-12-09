@@ -48,8 +48,15 @@ export default function Layout() {
             Établissement Takwa — Soutien scolaire d'excellence, rigueur méthodologique et parrainage post-bac
           </span>
           <Link
+            to="/inscription"
+            className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:text-emerald-200 underline decoration-emerald-400/50 underline-offset-2 ml-1"
+          >
+            Inscriptions en ligne <ArrowRight className="h-3 w-3" />
+          </Link>
+          <span className="text-slate-600">•</span>
+          <Link
             to="/waiting-list"
-            className="inline-flex items-center gap-1 font-semibold text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 ml-1"
+            className="inline-flex items-center gap-1 font-semibold text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2"
           >
             Liste d'attente <ArrowRight className="h-3 w-3" />
           </Link>

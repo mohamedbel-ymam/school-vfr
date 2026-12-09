@@ -52,6 +52,8 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\Parent\ChildGradesController;
 use App\Http\Controllers\Api\Parent\ChildRatingsController;
 use App\Http\Controllers\Api\PublicLabExperimentController;
+use App\Http\Controllers\Api\Registration\AdminRegistrationController;
+use App\Http\Controllers\Api\Registration\PublicRegistrationController;
 use App\Http\Controllers\Api\Student\MyAvatarController;
 use App\Http\Controllers\Api\Student\MyGradesController;
 use App\Http\Controllers\Api\Student\MyRatingsController;
@@ -103,6 +105,18 @@ Route::prefix('evenements')
 
 Route::get('/waiting-list', [WaitingListController::class, 'publicList'])
     ->middleware(['api', 'throttle:public-read']);
+
+// Public Online Registration Portal (Time-windowed, Whitelist-aware, Rate-limited)
+Route::prefix('public/registration')->middleware('api')->group(function () {
+    Route::get('/status', [PublicRegistrationController::class, 'status'])
+        ->middleware('throttle:public-read');
+    Route::post('/verify-eligibility', [PublicRegistrationController::class, 'verifyEligibility'])
+        ->middleware('throttle:15,5,reg-verify');
+    Route::post('/apply', [PublicRegistrationController::class, 'apply'])
+        ->middleware('throttle:5,10,reg-apply');
+    Route::post('/track', [PublicRegistrationController::class, 'track'])
+        ->middleware('throttle:15,5,reg-track');
+});
 
 Route::prefix('lab')
     ->middleware(['api', 'throttle:public-read'])
@@ -271,6 +285,26 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::put('experiments/{experiment}',            [LabExperimentController::class, 'update']);
                 Route::patch('experiments/{experiment}/toggle',   [LabExperimentController::class, 'toggle']);
                 Route::delete('experiments/{experiment}',         [LabExperimentController::class, 'destroy']);
+            });
+
+            // Admin Online Registration & Enrollment Manager
+            Route::prefix('registrations')->group(function () {
+                Route::get('periods',                                       [AdminRegistrationController::class, 'listPeriods']);
+                Route::post('periods',                                      [AdminRegistrationController::class, 'storePeriod']);
+                Route::put('periods/{period}',                              [AdminRegistrationController::class, 'updatePeriod']);
+                Route::patch('periods/{period}/toggle',                     [AdminRegistrationController::class, 'togglePeriod']);
+                Route::delete('periods/{period}',                           [AdminRegistrationController::class, 'destroyPeriod']);
+
+                Route::get('periods/{period}/whitelist',                    [AdminRegistrationController::class, 'listWhitelist']);
+                Route::post('periods/{period}/whitelist',                   [AdminRegistrationController::class, 'addWhitelist']);
+                Route::delete('whitelist/{entry}',                          [AdminRegistrationController::class, 'deleteWhitelistEntry']);
+
+                Route::get('applications',                                  [AdminRegistrationController::class, 'listApplications']);
+                Route::get('applications/{application}',                    [AdminRegistrationController::class, 'showApplication']);
+                Route::get('applications/{application}/documents/{index}',  [AdminRegistrationController::class, 'streamDocument'])
+                    ->whereNumber('index');
+                Route::post('applications/{application}/approve',           [AdminRegistrationController::class, 'approve']);
+                Route::post('applications/{application}/reject',            [AdminRegistrationController::class, 'reject']);
             });
         });
 
