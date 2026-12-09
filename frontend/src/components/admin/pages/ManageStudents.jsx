@@ -164,10 +164,11 @@ export default function ManageStudents() {
               {loading ? (
                 <div className="text-sm text-muted-foreground">Chargement…</div>
               ) : (
-                <AdminStudentsList data={students} onEdit={handleEditStudent} />
-              )}
-              {!loading && students.length === 0 && (
-                <div className="text-sm text-muted-foreground mt-2">Aucun élève trouvé.</div>
+                <AdminStudentsList
+                  data={students}
+                  onEdit={handleEditStudent}
+                  onDeleted={(id) => setStudents((prev) => prev.filter((s) => s.id !== id))}
+                />
               )}
             </CardContent>
           </Card>

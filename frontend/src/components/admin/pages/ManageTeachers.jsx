@@ -22,7 +22,7 @@ export default function ManageTeachers() {
   const loadTeachers = async (search = "") => {
     setLoading(true);
     try {
-      const resp = await UserApi.teachers({ q });
+      const resp = await UserApi.teachers({ q: search });
       setTeachers(resp.list);
     } catch (e) {
       console.error("Erreur de chargement des enseignants:", e);
@@ -99,10 +99,11 @@ export default function ManageTeachers() {
               {loading ? (
                 <div className="text-sm text-muted-foreground">Chargement…</div>
               ) : (
-                <AdminTeacherList data={teachers} onEdit={handleEditTeacher} />
-              )}
-              {!loading && teachers.length === 0 && (
-                <div className="text-sm text-muted-foreground mt-2">Aucun enseignant trouvé.</div>
+                <AdminTeacherList
+                  data={teachers}
+                  onEdit={handleEditTeacher}
+                  onDeleted={(id) => setTeachers((prev) => prev.filter((t) => t.id !== id))}
+                />
               )}
             </CardContent>
           </Card>

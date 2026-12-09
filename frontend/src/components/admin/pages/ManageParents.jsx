@@ -25,7 +25,7 @@ export default function ManageParents() {
   const loadParents = async (search = "") => {
     setLoading(true);
     try {
-     const resp = await UserApi.parents({ q });
+      const resp = await UserApi.parents({ q: search });
       setParents(resp.list);
     } catch (e) {
       console.error("Erreur de chargement des parents:", e);
@@ -101,10 +101,11 @@ export default function ManageParents() {
               {loading ? (
                 <div className="text-sm text-muted-foreground">Chargement…</div>
               ) : (
-                <AdminParentList data={parents} onEdit={handleEditParent} />
-              )}
-              {!loading && parents.length === 0 && (
-                <div className="text-sm text-muted-foreground mt-2">Aucun parent trouvé.</div>
+                <AdminParentList
+                  data={parents}
+                  onEdit={handleEditParent}
+                  onDeleted={(id) => setParents((prev) => prev.filter((p) => p.id !== id))}
+                />
               )}
             </CardContent>
           </Card>

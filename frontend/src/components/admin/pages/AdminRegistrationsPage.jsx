@@ -51,6 +51,8 @@ export default function AdminRegistrationsPage() {
   const [apps, setApps] = useState([]);
   const [statusFilter, setStatusFilter] = useState("pending");
   const [periodFilter, setPeriodFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [genderFilter, setGenderFilter] = useState("");
   const [search, setSearch] = useState("");
   const [selectedApp, setSelectedApp] = useState(null);
   const [adminNotes, setAdminNotes] = useState("");
@@ -101,15 +103,16 @@ export default function AdminRegistrationsPage() {
       const params = {
         ...(statusFilter !== "all" ? { status: statusFilter } : {}),
         ...(periodFilter ? { period_id: periodFilter } : {}),
+        ...(classFilter ? { requested_class_id: classFilter } : {}),
         ...(search.trim() ? { search: search.trim() } : {}),
-        per_page: 50,
+        per_page: 100,
       };
       const res = await RegistrationApi.listApplications(params);
       setApps(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch {
       toast.error("Impossible de charger les dossiers d'inscription.");
     }
-  }, [statusFilter, periodFilter, search]);
+  }, [statusFilter, periodFilter, classFilter, search]);
 
   const loadWhitelist = useCallback(async (pid) => {
     if (!pid) return;
@@ -371,6 +374,29 @@ export default function AdminRegistrationsPage() {
               ))}
             </select>
 
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
+            >
+              <option value="">Toutes les classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={genderFilter}
+              onChange={(e) => setGenderFilter(e.target.value)}
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
+            >
+              <option value="">Tous genres</option>
+              <option value="m">Masculin</option>
+              <option value="f">Féminin</option>
+            </select>
+
             <div className="relative flex-1 min-w-[220px] max-w-sm">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
@@ -380,9 +406,31 @@ export default function AdminRegistrationsPage() {
                 className="pl-8 h-9 text-xs rounded-xl"
               />
             </div>
+
+            {(periodFilter || classFilter || genderFilter || search || statusFilter !== "all") && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="rounded-xl text-xs"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setPeriodFilter("");
+                  setClassFilter("");
+                  setGenderFilter("");
+                  setSearch("");
+                }}
+              >
+                Réinitialiser
+              </Button>
+            )}
           </div>
 
-          {apps.length === 0 ? (
+          {(() => {
+            const visibleApps = genderFilter
+              ? apps.filter((a) => a.gender === genderFilter)
+              : apps;
+            return visibleApps.length === 0 ? (
             <EmptyState
               icon={ClipboardCheck}
               title="Aucun dossier trouvé"
@@ -404,19 +452,31 @@ export default function AdminRegistrationsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {apps.map((a) => {
+                    {visibleApps.map((a) => {
                       const st = STATUS_BADGE[a.status] || STATUS_BADGE.pending;
+                      const initials = `${(a.first_name || "")[0] || ""}${(a.last_name || "")[0] || ""}`.toUpperCase() || "EL";
                       return (
                         <tr key={a.id} className="hover:bg-muted/25">
                           <td className="p-3 font-mono font-bold">{a.reference_number}</td>
                           <td className="p-3">
-                            <div className="font-semibold text-foreground">{a.first_name} {a.last_name}</div>
-                            <div className="text-[11px] font-mono text-muted-foreground">{a.student_code} • {a.email}</div>
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-8 w-8 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {initials}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{a.first_name} {a.last_name}</div>
+                                <div className="text-[11px] font-mono text-muted-foreground">{a.student_code} • {a.email}</div>
+                              </div>
+                            </div>
                           </td>
-                          <td className="p-3 font-medium">{a.requested_class?.name || "—"}</td>
                           <td className="p-3">
-                            <div>{a.parent_first_name} {a.parent_last_name}</div>
-                            <div className="text-[11px] text-muted-foreground">{a.parent_email}</div>
+                            <Badge variant="secondary" className="text-[11px] font-semibold">
+                              {a.requested_class?.name || "—"}
+                            </Badge>
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium">{a.parent_first_name} {a.parent_last_name}</div>
+                            <div className="text-[11px] text-muted-foreground">{a.parent_email} • {a.parent_phone}</div>
                           </td>
                           <td className="p-3">{(a.documents || []).length} fichier(s)</td>
                           <td className="p-3">
@@ -444,7 +504,8 @@ export default function AdminRegistrationsPage() {
                 </table>
               </div>
             </Card>
-          )}
+          );
+          })()}
         </div>
       )}
 

@@ -35,15 +35,19 @@ class UserController extends Controller
 
         $query = User::query()
             ->with([
-                'subject:id,name',
+                'subject:id,name,code',
                 'degree:id,name,slug',
-                'parentUser:id,firstname,lastname',
+                'parentUser:id,firstname,lastname,email,phone',
+                'children:id,firstname,lastname,student_parent_id,degree_id',
+                'children.degree:id,name',
                 'groups:id,name,slug,degree_id',
             ])
+            ->withCount('children')
             ->select([
                 'id', 'firstname', 'lastname', 'email', 'phone',
+                'gender', 'date_of_birth', 'blood_type', 'address',
                 'role',
-                'degree_id', 'subject_id', 'student_parent_id',
+                'degree_id', 'subject_id', 'student_parent_id', 'group_id',
                 'avatar_status', 'avatar_url',
                 'created_at', 'updated_at',
             ]);
@@ -66,7 +70,9 @@ class UserController extends Controller
             }
         }
 
-        if ($r->filled('degree')) {
+        if ($r->filled('degree_id')) {
+            $query->where('degree_id', $r->integer('degree_id'));
+        } elseif ($r->filled('degree')) {
             $degreeId = $resolver->resolveToId($r->query('degree'));
             if ($degreeId) {
                 $query->where('degree_id', $degreeId);
@@ -78,6 +84,14 @@ class UserController extends Controller
             }
         }
 
+        if ($r->filled('subject_id')) {
+            $query->where('subject_id', $r->integer('subject_id'));
+        }
+
+        if ($r->filled('gender') && in_array($r->query('gender'), ['m', 'f'], true)) {
+            $query->where('gender', $r->query('gender'));
+        }
+
         if ($r->filled('q')) {
             $q = trim((string) $r->query('q', ''));
             if ($q !== '') {
@@ -85,7 +99,8 @@ class UserController extends Controller
                 $query->where(function ($sub) use ($like) {
                     $sub->where('firstname', 'like', $like)
                         ->orWhere('lastname', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('phone', 'like', $like);
                 });
             }
         }
