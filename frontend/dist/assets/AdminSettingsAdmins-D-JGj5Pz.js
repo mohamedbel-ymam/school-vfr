@@ -1,1 +1,0 @@
-import{j as t}from"./index-y_1AHYUM.js";import i from"./Account-Dhoau2Vm.js";import"./zod-NqsLjOlB.js";import"./input-sFU0_76d.js";import"./label-BZipe692.js";import"./form-Dc4HLmHI.js";import"./use-toast-hdoZAf83.js";function a(){return t.jsx("div",{className:"p-4",children:t.jsx(i,{})})}export{a as default};

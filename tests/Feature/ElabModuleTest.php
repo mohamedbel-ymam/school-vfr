@@ -29,12 +29,23 @@ class ElabModuleTest extends TestCase
     public function test_seeder_populates_physics_chemistry_and_math_experiments_idempotently(): void
     {
         $this->seed(LabExperimentSeeder::class);
-        $this->seed(LabExperimentSeeder::class); // idempotency check
 
-        $this->assertEquals(9, LabExperiment::count());
-        $this->assertEquals(3, LabExperiment::forSubject('physics')->count());
-        $this->assertEquals(3, LabExperiment::forSubject('chemistry')->count());
-        $this->assertEquals(3, LabExperiment::forSubject('math')->count());
+        $this->assertEquals(45, LabExperiment::count());
+        $this->assertEquals(10, LabExperiment::forSubject('math')->count());
+        $this->assertEquals(10, LabExperiment::forSubject('physics')->count());
+        $this->assertEquals(10, LabExperiment::forSubject('chemistry')->count());
+        $this->assertEquals(15, LabExperiment::forSubject('svt')->count());
+
+        // Customize an existing experiment and re-run seeder -> existing record MUST be skipped (not overwritten)
+        $existing = LabExperiment::where('slug', 'physics-ohms-law-circuit')->firstOrFail();
+        $existing->update(['title' => 'Titre personnalisé conservé', 'is_active' => false]);
+
+        $this->seed(LabExperimentSeeder::class);
+
+        $this->assertEquals(45, LabExperiment::count());
+        $existing->refresh();
+        $this->assertEquals('Titre personnalisé conservé', $existing->title);
+        $this->assertFalse($existing->is_active);
     }
 
     public function test_admin_can_manage_and_toggle_experiments_while_non_admins_are_blocked(): void

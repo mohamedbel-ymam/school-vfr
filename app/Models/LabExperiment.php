@@ -11,7 +11,7 @@ class LabExperiment extends Model
 {
     use HasFactory;
 
-    public const SUBJECTS = ['physics', 'chemistry', 'math'];
+    public const SUBJECTS = ['physics', 'chemistry', 'math', 'svt'];
     public const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'];
 
     protected $fillable = [

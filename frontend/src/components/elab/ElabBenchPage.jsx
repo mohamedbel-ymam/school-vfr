@@ -241,8 +241,13 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
               <Badge variant="secondary" className="text-[10px] uppercase">
                 {mode === "assignment" ? `TP Assigné • /${assignment?.max_score ?? 20}` : "Bac à sable libre"}
               </Badge>
-              <Badge variant="outline" className="text-[10px] capitalize">
-                {experiment.subject}
+              <Badge variant="outline" className="text-[10px]">
+                {{
+                  math: "Mathématiques",
+                  physics: "Physique",
+                  chemistry: "Chimie",
+                  svt: "Biologie & Géologie",
+                }[experiment.subject] || experiment.subject}
               </Badge>
               {submission?.status && (
                 <Badge className="text-[10px] capitalize">

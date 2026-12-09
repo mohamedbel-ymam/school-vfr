@@ -18,6 +18,7 @@ import {
   Play,
   Users,
   X,
+  Dna,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -33,6 +34,12 @@ import {
 } from "../dashboard/DashboardPrimitives";
 
 const SUBJECT_META = {
+  math: {
+    label: "Mathématiques",
+    icon: Calculator,
+    badge: "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30",
+    bar: "from-violet-500 to-fuchsia-500",
+  },
   physics: {
     label: "Physique",
     icon: Atom,
@@ -45,11 +52,11 @@ const SUBJECT_META = {
     badge: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
     bar: "from-emerald-500 to-teal-500",
   },
-  math: {
-    label: "Mathématiques",
-    icon: Calculator,
-    badge: "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30",
-    bar: "from-violet-500 to-fuchsia-500",
+  svt: {
+    label: "Biologie & Géologie",
+    icon: Dna,
+    badge: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    bar: "from-amber-500 to-lime-500",
   },
 };
 
@@ -114,7 +121,7 @@ export default function ElabHubPage() {
       const params = {
         ...(subject !== "all" ? { subject } : {}),
         ...(search.trim() ? { search: search.trim() } : {}),
-        per_page: 50,
+        per_page: 100,
       };
 
       if (isParent) {
@@ -254,7 +261,7 @@ export default function ElabHubPage() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-sky-200 border border-white/15">
               <FlaskConical className="h-3.5 w-3.5" />
-              <span>Laboratoire Virtuel Interactif • Physique, Chimie & Maths</span>
+              <span>Laboratoire Virtuel Interactif • Maths, Physique, Chimie & SVT</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               E-Lab Sciences & Simulation
@@ -374,9 +381,10 @@ export default function ElabHubPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { key: "all", label: "Toutes matières", icon: Sparkles },
+                { key: "math", label: "Mathématiques", icon: Calculator },
                 { key: "physics", label: "Physique", icon: Atom },
                 { key: "chemistry", label: "Chimie", icon: FlaskConical },
-                { key: "math", label: "Mathématiques", icon: Calculator },
+                { key: "svt", label: "Biologie & Géologie", icon: Dna },
               ].map((s) => {
                 const Icon = s.icon;
                 const active = subject === s.key;

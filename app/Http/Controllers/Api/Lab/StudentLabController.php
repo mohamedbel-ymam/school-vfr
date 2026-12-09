@@ -40,7 +40,16 @@ class StudentLabController extends Controller
             }
         }
 
-        $perPage = max(1, min((int) $request->integer('per_page', 24), 100));
+        if ($search = trim((string) $request->query('search', ''))) {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $query->where(function ($sub) use ($like) {
+                $sub->where('title', 'like', $like)
+                    ->orWhere('description', 'like', $like)
+                    ->orWhere('simulation_type', 'like', $like);
+            });
+        }
+
+        $perPage = max(1, min((int) $request->integer('per_page', 50), 100));
 
         return LabExperimentResource::collection($query->paginate($perPage));
     }
