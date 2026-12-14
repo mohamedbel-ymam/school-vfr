@@ -62,30 +62,21 @@ class GroupController extends Controller
         return response()->json(['success' => true]);
     }
 
-    // 🔥 custom endpoint for assigning students
-public function assign(Request $request, Group $group)
-{
-    $data = $request->validate([
-        'student_id' => 'required|exists:users,id',
-    ]);
+    // 🔥 custom endpoint for assigning students (transactional, same-degree, max 12)
+    public function assign(Request $request, Group $group, \App\Services\InfoSession\InfoGroupAssignmentService $assignmentService)
+    {
+        $data = $request->validate([
+            'student_id' => 'required|exists:users,id',
+        ]);
 
-    $student = User::findOrFail($data['student_id']);
+        $student = User::findOrFail($data['student_id']);
+        $assignmentService->moveStudentToGroup($student, $group);
 
-    // 🔥 Remove student from ALL groups of the SAME degree
-    $student->groups()
-        ->where('degree_id', $group->degree_id)
-        ->detach();
-
-    // 🔥 Assign to the selected group
-    $group->students()->attach($student->id, [
-        'role' => 'student',
-    ]);
-
-    return response()->json([
-        'success' => true,
-        'message' => 'Student assigned to group successfully.',
-    ]);
-}
+        return response()->json([
+            'success' => true,
+            'message' => 'Student assigned to group successfully.',
+        ]);
+    }
 
 }
 

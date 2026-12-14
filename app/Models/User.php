@@ -60,6 +60,8 @@ class User extends Authenticatable
         'email_verified_at'  => 'datetime',
         'password'           => 'hashed',
         'avatar_reviewed_at' => 'datetime',
+        'is_approved'        => 'boolean',
+        'approved_at'        => 'datetime',
     ];
 
     /**

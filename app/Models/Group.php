@@ -16,6 +16,12 @@ class Group extends Model
         'name',
         'slug',
         'description',
+        'max_capacity',
+    ];
+
+    protected $casts = [
+        'degree_id'    => 'integer',
+        'max_capacity' => 'integer',
     ];
 
     /* ------------------------- Relations ------------------------- */
@@ -43,5 +49,15 @@ class Group extends Model
             'group_id',
             'user_id'
         )->wherePivot('role', 'teacher');
+    }
+
+    public function smsSchedules()
+    {
+        return $this->hasMany(InfoSmsSchedule::class, 'group_id');
+    }
+
+    public function smsLogs()
+    {
+        return $this->hasMany(SmsLog::class, 'group_id');
     }
 }

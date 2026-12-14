@@ -25,7 +25,7 @@ class AuthController extends Controller
             ? 'email'
             : 'phone';
 
-        if (! Auth::attempt([
+        if (! Auth::guard('web')->attempt([
             $field     => $login,
             'password' => $request->input('password'),
         ])) {
@@ -34,11 +34,28 @@ class AuthController extends Controller
             ], 401);
         }
 
+        $authenticated = Auth::guard('web')->user();
+        if ($authenticated && ($authenticated->is_approved === false || $authenticated->approval_status === 'pending' || $authenticated->approval_status === 'rejected')) {
+            $status = $authenticated->approval_status;
+            Auth::guard('web')->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            return response()->json([
+                'message' => $status === 'rejected'
+                    ? "Votre demande d'inscription a été refusée par l'administration."
+                    : "Votre compte est en attente de validation par l'administration.",
+                'error'   => 'account_not_approved',
+            ], 403);
+        }
+
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
 
-        $user = Auth::user()->load([
+        $user = Auth::guard('web')->user()->load([
             'degree:id,slug,name',
             'subject:id,name,code',
         ]);

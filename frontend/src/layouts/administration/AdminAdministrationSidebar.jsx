@@ -80,6 +80,7 @@ export function AdminAdministrationSidebar({ className, collapsed = false }) {
         { label: "Boursiers", to: ADMIN_MANAGE_BOURSIERS_ROUTE, icon: Users },
         { label: "List d'attente", to: ADMIN_MANAGE_WAITING_LIST, icon: UserPlus2 },
         { label: "Préinscriptions", to: "/admin/preinscriptions", icon: UserPlus2 },
+        { label: "Séances Info & SMS", to: "/admin/seances-informatique", icon: Terminal },
         { label: "Discipline", to: ADMIN_DISCIPLINE_ROUTE, icon: StarIcon },
 
 

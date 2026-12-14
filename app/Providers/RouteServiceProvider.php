@@ -70,5 +70,14 @@ class RouteServiceProvider extends ServiceProvider
 
             return Limit::perMinute(120)->by($key);
         });
+
+        // INFO SESSIONS 60s ROLLING CODE (anti brute-force)
+        RateLimiter::for('info-code-verify', function (Request $request) {
+            return Limit::perMinute(10)->by('info-verify:' . $request->ip());
+        });
+
+        RateLimiter::for('info-code-submit', function (Request $request) {
+            return Limit::perMinute(6)->by('info-submit:' . $request->ip());
+        });
     }
 }

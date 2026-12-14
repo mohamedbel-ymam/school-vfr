@@ -35,4 +35,21 @@ return [
         ],
     ],
 
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'), // log | webhook | null
+        'sender' => env('SMS_SENDER', 'TAKWA'),
+        'webhook' => [
+            'url'     => env('SMS_WEBHOOK_URL'),
+            'token'   => env('SMS_WEBHOOK_TOKEN'),
+            'timeout' => (int) env('SMS_WEBHOOK_TIMEOUT', 10),
+        ],
+    ],
+
+    'info_sessions' => [
+        'code_ttl_seconds'   => (int) env('INFO_CODE_TTL_SECONDS', 60),
+        'code_grace_seconds' => (int) env('INFO_CODE_GRACE_SECONDS', 5),
+        'group_max_capacity' => (int) env('INFO_GROUP_MAX_CAPACITY', 12),
+        'cron_token'         => env('INFO_SMS_CRON_TOKEN'),
+    ],
+
 ];

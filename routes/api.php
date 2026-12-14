@@ -43,6 +43,8 @@ use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\Info\InfoAccessController;
 use App\Http\Controllers\Api\Info\InfoLessonController;
 use App\Http\Controllers\Api\Info\InfoSubmissionController;
+use App\Http\Controllers\Api\InfoSession\AdminInfoSessionController;
+use App\Http\Controllers\Api\InfoSession\PublicInfoSessionController;
 use App\Http\Controllers\Api\LabAttemptController;
 use App\Http\Controllers\Api\Lab\LabExperimentController;
 use App\Http\Controllers\Api\Lab\ParentLabController;
@@ -116,6 +118,18 @@ Route::prefix('public/registration')->middleware('api')->group(function () {
         ->middleware('throttle:5,10,reg-apply');
     Route::post('/track', [PublicRegistrationController::class, 'track'])
         ->middleware('throttle:15,5,reg-track');
+});
+
+// Public "Séance d'informatique" Enrollment Portal (60s Rolling Code + Private Whitelist, zero whitelist exposure)
+Route::prefix('public/info-sessions')->middleware('api')->group(function () {
+    Route::get('/meta', [PublicInfoSessionController::class, 'meta'])
+        ->middleware('throttle:public-read');
+    Route::post('/verify-code', [PublicInfoSessionController::class, 'verifyCode'])
+        ->middleware('throttle:info-code-verify');
+    Route::post('/register', [PublicInfoSessionController::class, 'register'])
+        ->middleware('throttle:info-code-submit');
+    Route::post('/cron/dispatch-sms', [PublicInfoSessionController::class, 'cronDispatch'])
+        ->middleware('throttle:public-write');
 });
 
 Route::prefix('lab')
@@ -307,6 +321,38 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::post('applications/{application}/record-test',       [AdminRegistrationController::class, 'recordTestResult']);
                 Route::post('applications/{application}/approve',           [AdminRegistrationController::class, 'approve']);
                 Route::post('applications/{application}/reject',            [AdminRegistrationController::class, 'reject']);
+            });
+
+            // Admin Séances d'Informatique: 60s Rolling Code, Private Whitelist, Validation, Groups of 12 & SMS
+            Route::prefix('info-sessions')->group(function () {
+                // Rolling 60s code
+                Route::get('code',                  [AdminInfoSessionController::class, 'currentCode']);
+                Route::post('code/rotate',          [AdminInfoSessionController::class, 'rotateCode']);
+                Route::post('code/{code}/revoke',   [AdminInfoSessionController::class, 'revokeCode']);
+
+                // Private whitelist (allowed_students)
+                Route::get('whitelist',                     [AdminInfoSessionController::class, 'listWhitelist']);
+                Route::post('whitelist',                    [AdminInfoSessionController::class, 'storeWhitelist']);
+                Route::delete('whitelist/{allowedStudent}', [AdminInfoSessionController::class, 'destroyWhitelist']);
+
+                // Pending enrollments & admin approval
+                Route::get('enrollments',                         [AdminInfoSessionController::class, 'listEnrollments']);
+                Route::post('enrollments/{enrollment}/approve',   [AdminInfoSessionController::class, 'approveEnrollment']);
+                Route::post('enrollments/{enrollment}/reject',    [AdminInfoSessionController::class, 'rejectEnrollment']);
+
+                // Groups of max 12 per degree & transfer
+                Route::get('groups',              [AdminInfoSessionController::class, 'listGroups']);
+                Route::post('groups',             [AdminInfoSessionController::class, 'createGroup']);
+                Route::post('groups/move-student', [AdminInfoSessionController::class, 'moveStudent']);
+
+                // SMS Notifications (Manual + Automatic Schedule + Logs)
+                Route::post('sms/send',                          [AdminInfoSessionController::class, 'sendManualSms']);
+                Route::get('sms/schedules',                      [AdminInfoSessionController::class, 'listSmsSchedules']);
+                Route::post('sms/schedules',                     [AdminInfoSessionController::class, 'storeSmsSchedule']);
+                Route::patch('sms/schedules/{schedule}/toggle',  [AdminInfoSessionController::class, 'toggleSmsSchedule']);
+                Route::delete('sms/schedules/{schedule}',        [AdminInfoSessionController::class, 'destroySmsSchedule']);
+                Route::post('sms/dispatch-due',                  [AdminInfoSessionController::class, 'dispatchDueSms']);
+                Route::get('sms/logs',                           [AdminInfoSessionController::class, 'listSmsLogs']);
             });
         });
 

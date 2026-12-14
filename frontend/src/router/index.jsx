@@ -99,6 +99,8 @@ const InformatiqueTeacherPage = lazy(() => import("@/components/informatique/Inf
 const PublicRegistrationPage = lazy(() => import("@/pages/registration/PublicRegistrationPage.jsx"));
 const PublicRegistrationTrackPage = lazy(() => import("@/pages/registration/PublicRegistrationTrackPage.jsx"));
 const AdminRegistrationsPage = lazy(() => import("@/components/admin/pages/AdminRegistrationsPage.jsx"));
+const PublicInfoSessionPage = lazy(() => import("@/pages/info-session/PublicInfoSessionPage.jsx"));
+const AdminInfoSessionsPage = lazy(() => import("@/components/admin/pages/AdminInfoSessionsPage.jsx"));
 
 import { DashboardSkeleton } from "@/components/dashboard/DashboardPrimitives.jsx";
 
@@ -130,6 +132,7 @@ export const router = createBrowserRouter([
       { path: "/preinscription/suivi", element: withSuspense(PublicRegistrationTrackPage) },
       { path: "/inscription", element: <Navigate to="/preinscription" replace /> },
       { path: "/inscription/suivi", element: <Navigate to="/preinscription/suivi" replace /> },
+      { path: "/seance-informatique", element: withSuspense(PublicInfoSessionPage) },
       { path: "/lab", element: withSuspense(LabCatalogPage) },
       { path: "/lab/:slug", element: withSuspense(LabExperimentPage) },
       { path: "/lab/attempt/:attemptId", element: withSuspense(LabAttemptPage) },
@@ -277,6 +280,7 @@ export const router = createBrowserRouter([
               { path: "waiting-list", element: withSuspense(ManageWaitingList) },
               { path: "preinscriptions", element: withSuspense(AdminRegistrationsPage) },
               { path: "inscriptions", element: <Navigate to="/admin/preinscriptions" replace /> },
+              { path: "seances-informatique", element: withSuspense(AdminInfoSessionsPage) },
               { path: "documents", element: withSuspense(AdminDocuments) },
               { path: "devoirs", element: withSuspense(AdminDevoirs) },
               { path: "presences", element: withSuspense(AdminAttendanceDegrees) },

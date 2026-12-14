@@ -60,6 +60,13 @@ export default function Layout() {
           >
             Liste d'attente <ArrowRight className="h-3 w-3" />
           </Link>
+          <span className="text-slate-600">•</span>
+          <Link
+            to="/seance-informatique"
+            className="inline-flex items-center gap-1 font-semibold text-indigo-300 hover:text-indigo-200 underline decoration-indigo-400/50 underline-offset-2"
+          >
+            Séance d'informatique <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
       </div>
 
