@@ -20,6 +20,9 @@ class InfoSmsSchedule extends Model
         'session_time',
         'send_at',
         'message_template',
+        'channels',
+        'include_parents',
+        'sms_fallback_only',
         'auto_enabled',
         'status',
         'sent_at',
@@ -28,12 +31,15 @@ class InfoSmsSchedule extends Model
     ];
 
     protected $casts = [
-        'group_id'     => 'integer',
-        'session_date' => 'date:Y-m-d',
-        'send_at'      => 'datetime',
-        'auto_enabled' => 'boolean',
-        'sent_at'      => 'datetime',
-        'created_by'   => 'integer',
+        'group_id'          => 'integer',
+        'session_date'      => 'date:Y-m-d',
+        'send_at'           => 'datetime',
+        'channels'          => 'array',
+        'include_parents'   => 'boolean',
+        'sms_fallback_only' => 'boolean',
+        'auto_enabled'      => 'boolean',
+        'sent_at'           => 'datetime',
+        'created_by'        => 'integer',
     ];
 
     public function group(): BelongsTo

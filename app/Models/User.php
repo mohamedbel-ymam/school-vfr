@@ -130,6 +130,12 @@ class User extends Authenticatable
         return $this->hasOne(BoursierProfile::class, 'user_id');
     }
 
+    // Web Push Subscriptions (PWA)
+    public function pushSubscriptions()
+    {
+        return $this->hasMany(PushSubscription::class, 'user_id');
+    }
+
     /* -----------------------------------------------------------------
      | Accessors (SAFE — relationLoaded guarded to prevent N+1 queries)
      |-----------------------------------------------------------------*/

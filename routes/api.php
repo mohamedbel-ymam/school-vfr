@@ -51,6 +51,7 @@ use App\Http\Controllers\Api\Lab\ParentLabController;
 use App\Http\Controllers\Api\Lab\StudentLabController;
 use App\Http\Controllers\Api\Lab\TeacherLabAssignmentController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\Parent\ChildGradesController;
 use App\Http\Controllers\Api\Parent\ChildRatingsController;
 use App\Http\Controllers\Api\PublicLabExperimentController;
@@ -162,10 +163,16 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     Route::put('/me/password', [AccountController::class, 'updatePassword'])
         ->middleware('throttle:auth-sensitive');
 
-    // Per-user notifications
+    // Per-user notifications & Web Push (PWA) subscriptions
     Route::get('notifications',            [NotificationController::class, 'index']);
     Route::post('notifications/{id}/read', [NotificationController::class, 'markRead']);
     Route::post('notifications/read-all',  [NotificationController::class, 'markAllRead']);
+
+    Route::prefix('push')->group(function () {
+        Route::get('vapid-public-key', [PushSubscriptionController::class, 'vapidPublicKey']);
+        Route::post('subscribe',       [PushSubscriptionController::class, 'subscribe']);
+        Route::delete('unsubscribe',   [PushSubscriptionController::class, 'unsubscribe']);
+    });
 
     // Shared authenticated E-Lab catalog (active experiments for teachers/students/parents; all for admin)
     Route::prefix('elab')->group(function () {
@@ -345,14 +352,18 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::post('groups',             [AdminInfoSessionController::class, 'createGroup']);
                 Route::post('groups/move-student', [AdminInfoSessionController::class, 'moveStudent']);
 
-                // SMS Notifications (Manual + Automatic Schedule + Logs)
+                // Multi-Channel Notifications (In-App + Web Push, E-mail, SMS) & Schedules & Unified Logs
                 Route::post('sms/send',                          [AdminInfoSessionController::class, 'sendManualSms']);
+                Route::post('notifications/send',                [AdminInfoSessionController::class, 'sendManualSms']);
                 Route::get('sms/schedules',                      [AdminInfoSessionController::class, 'listSmsSchedules']);
+                Route::get('notifications/schedules',            [AdminInfoSessionController::class, 'listSmsSchedules']);
                 Route::post('sms/schedules',                     [AdminInfoSessionController::class, 'storeSmsSchedule']);
+                Route::post('notifications/schedules',           [AdminInfoSessionController::class, 'storeSmsSchedule']);
                 Route::patch('sms/schedules/{schedule}/toggle',  [AdminInfoSessionController::class, 'toggleSmsSchedule']);
                 Route::delete('sms/schedules/{schedule}',        [AdminInfoSessionController::class, 'destroySmsSchedule']);
                 Route::post('sms/dispatch-due',                  [AdminInfoSessionController::class, 'dispatchDueSms']);
                 Route::get('sms/logs',                           [AdminInfoSessionController::class, 'listSmsLogs']);
+                Route::get('notifications/logs',                 [AdminInfoSessionController::class, 'listSmsLogs']);
             });
         });
 
@@ -448,6 +459,7 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::get('ratings',         MyRatingsController::class);
         Route::get('avatar',          [MyAvatarController::class, 'show']);
         Route::post('avatar',         [MyAvatarController::class, 'store']);
+        Route::get('info-session-reminder', [PushSubscriptionController::class, 'studentReminder']);
 
         // Student tests
         Route::get('/tests',                      [TestFlowController::class, 'myTests']);

@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SmsLog extends Model
 {
+    public const CHANNEL_IN_APP   = 'in_app';
+    public const CHANNEL_WEB_PUSH = 'web_push';
+    public const CHANNEL_EMAIL    = 'email';
+    public const CHANNEL_SMS      = 'sms';
+
     public const STATUS_SENT    = 'sent';
     public const STATUS_LOGGED  = 'logged';
     public const STATUS_FAILED  = 'failed';
@@ -15,15 +20,20 @@ class SmsLog extends Model
     protected $fillable = [
         'group_id',
         'schedule_id',
+        'channel',
         'recipient_user_id',
+        'recipient_type',
         'recipient_name',
         'phone',
+        'recipient_email',
         'session_time',
+        'session_date',
         'message',
         'driver',
         'status',
         'provider_message_id',
         'error_message',
+        'metadata',
         'mode',
         'triggered_by',
         'sent_at',
@@ -34,6 +44,7 @@ class SmsLog extends Model
         'schedule_id'       => 'integer',
         'recipient_user_id' => 'integer',
         'triggered_by'      => 'integer',
+        'metadata'          => 'array',
         'sent_at'           => 'datetime',
     ];
 

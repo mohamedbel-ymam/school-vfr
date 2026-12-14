@@ -12,11 +12,14 @@ use App\Models\Group;
 use App\Models\InfoAccessCode;
 use App\Models\InfoSessionEnrollment;
 use App\Models\InfoSmsSchedule;
+use App\Models\PushSubscription;
 use App\Models\SmsLog;
 use App\Models\User;
 use App\Services\InfoSession\InfoEnrollmentService;
 use App\Services\InfoSession\InfoGroupAssignmentService;
 use App\Services\InfoSession\RollingCodeService;
+use App\Services\Notifications\SessionNotificationDispatcher;
+use App\Services\Push\WebPushService;
 use App\Services\Sms\InfoSessionSmsDispatcher;
 use App\Support\NameNormalizer;
 use Illuminate\Http\Request;
@@ -30,7 +33,8 @@ class AdminInfoSessionController extends Controller
         private readonly RollingCodeService $rollingCodes,
         private readonly InfoEnrollmentService $enrollmentService,
         private readonly InfoGroupAssignmentService $groupAssignment,
-        private readonly InfoSessionSmsDispatcher $smsDispatcher,
+        private readonly SessionNotificationDispatcher $notificationDispatcher,
+        private readonly WebPushService $webPush,
     ) {
     }
 
@@ -339,7 +343,7 @@ class AdminInfoSessionController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'slug']);
 
-        $groups = Group::query()
+        $rawGroups = Group::query()
             ->with([
                 'degree:id,name,slug',
                 'students' => fn ($q) => $q->where('users.is_approved', true)
@@ -350,29 +354,49 @@ class AdminInfoSessionController extends Controller
             ->when($degreeFilter, fn ($q) => $q->where('degree_id', $degreeFilter))
             ->orderBy('degree_id')
             ->orderBy('id')
-            ->get()
-            ->map(function (Group $group) {
-                $max = min(InfoGroupAssignmentService::DEFAULT_MAX_CAPACITY, (int) ($group->max_capacity ?: 12));
-                $students = $group->students->values();
-                return [
-                    'id'              => $group->id,
-                    'degree_id'       => $group->degree_id,
-                    'degree'          => $group->degree,
-                    'name'            => $group->name,
-                    'slug'            => $group->slug,
-                    'description'     => $group->description,
-                    'max_capacity'    => $max,
-                    'students_count'  => $students->count(),
-                    'remaining_slots' => max(0, $max - $students->count()),
-                    'is_full'         => $students->count() >= $max,
-                    'students'        => $students,
-                ];
+            ->get();
+
+        // Single query to determine which students have at least one active Web Push subscription
+        $allStudentIds = $rawGroups->flatMap(fn (Group $g) => $g->students->pluck('id'))->unique()->values()->all();
+        $pushActiveUserIds = empty($allStudentIds)
+            ? []
+            : PushSubscription::query()
+                ->whereIn('user_id', $allStudentIds)
+                ->distinct()
+                ->pluck('user_id')
+                ->flip()
+                ->all();
+
+        $groups = $rawGroups->map(function (Group $group) use ($pushActiveUserIds) {
+            $max = min(InfoGroupAssignmentService::DEFAULT_MAX_CAPACITY, (int) ($group->max_capacity ?: 12));
+            $students = $group->students->values()->map(function ($st) use ($pushActiveUserIds) {
+                $arr = $st->toArray();
+                $arr['has_push'] = isset($pushActiveUserIds[$st->id]);
+                return $arr;
             });
+            $pushCount = $students->where('has_push', true)->count();
+
+            return [
+                'id'                => $group->id,
+                'degree_id'         => $group->degree_id,
+                'degree'            => $group->degree,
+                'name'              => $group->name,
+                'slug'              => $group->slug,
+                'description'       => $group->description,
+                'max_capacity'      => $max,
+                'students_count'    => $students->count(),
+                'push_active_count' => $pushCount,
+                'remaining_slots'   => max(0, $max - $students->count()),
+                'is_full'           => $students->count() >= $max,
+                'students'          => $students,
+            ];
+        });
 
         return response()->json([
-            'data'    => $groups,
-            'degrees' => $degrees,
-            'max_per_group' => InfoGroupAssignmentService::DEFAULT_MAX_CAPACITY,
+            'data'               => $groups,
+            'degrees'            => $degrees,
+            'max_per_group'      => InfoGroupAssignmentService::DEFAULT_MAX_CAPACITY,
+            'webpush_configured' => $this->webPush->isConfigured(),
         ]);
     }
 
@@ -435,7 +459,7 @@ class AdminInfoSessionController extends Controller
     }
 
     /* =====================================================================
-     * 5. SMS NOTIFICATIONS (MANUAL + AUTOMATIC SCHEDULE + AUDIT LOGS)
+     * 5. MULTI-CHANNEL NOTIFICATIONS (IN-APP + WEB PUSH, E-MAIL, SMS)
      * ===================================================================== */
 
     public function sendManualSms(SendGroupSmsRequest $request)
@@ -443,33 +467,52 @@ class AdminInfoSessionController extends Controller
         $data = $request->validated();
         $group = Group::with('degree:id,name,slug')->findOrFail((int) $data['group_id']);
 
-        $summary = $this->smsDispatcher->sendToGroup(
+        $channels = !empty($data['channels'])
+            ? $data['channels']
+            : [SessionNotificationDispatcher::CHANNEL_SMS];
+
+        $includeParents = array_key_exists('include_parents', $data)
+            ? (bool) $data['include_parents']
+            : true;
+
+        $smsFallbackOnly = array_key_exists('sms_fallback_only', $data)
+            ? (bool) $data['sms_fallback_only']
+            : false;
+
+        $summary = $this->notificationDispatcher->dispatchToGroup(
             group: $group,
             messageTemplate: (string) $data['message'],
             sessionTime: (string) $data['session_time'],
             sessionDate: !empty($data['session_date']) ? date('d/m/Y', strtotime((string) $data['session_date'])) : null,
+            channels: $channels,
+            includeParents: $includeParents,
+            smsFallbackOnly: $smsFallbackOnly,
             triggeredBy: $request->user()->id,
             mode: 'manual',
         );
 
+        $parts = [];
+        if (in_array(SessionNotificationDispatcher::CHANNEL_IN_APP_PUSH, $channels, true)) {
+            $inApp = $summary['by_channel']['in_app']['sent'];
+            $push = $summary['by_channel']['web_push']['sent'];
+            $parts[] = "In-App: {$inApp}, Push: {$push}";
+        }
+        if (in_array(SessionNotificationDispatcher::CHANNEL_EMAIL, $channels, true)) {
+            $em = $summary['by_channel']['email']['sent'] + $summary['by_channel']['email']['logged'];
+            $parts[] = "E-mail: {$em}";
+        }
+        if (in_array(SessionNotificationDispatcher::CHANNEL_SMS, $channels, true)) {
+            $sm = $summary['by_channel']['sms']['sent'] + $summary['by_channel']['sms']['logged'];
+            $parts[] = "SMS ({$summary['sms_driver']}): {$sm}";
+        }
+
         return response()->json([
             'message' => sprintf(
-                "Traitement SMS terminé (%s) : %d destinataire(s), %d envoyé(s), %d journalisé(s), %d ignoré(s), %d échec(s).",
-                $summary['driver'],
-                $summary['total'],
-                $summary['sent'],
-                $summary['logged'],
-                $summary['skipped'],
-                $summary['failed'],
+                "Notifications traitées pour %d étudiant(s) — %s.",
+                $summary['students_count'],
+                implode(' | ', $parts)
             ),
-            'summary' => [
-                'total'   => $summary['total'],
-                'sent'    => $summary['sent'],
-                'logged'  => $summary['logged'],
-                'skipped' => $summary['skipped'],
-                'failed'  => $summary['failed'],
-                'driver'  => $summary['driver'],
-            ],
+            'summary' => $summary,
         ]);
     }
 
@@ -483,8 +526,10 @@ class AdminInfoSessionController extends Controller
             ->get();
 
         return response()->json([
-            'data'   => $schedules,
-            'driver' => config('services.sms.driver', 'log'),
+            'data'               => $schedules,
+            'driver'             => config('services.sms.driver', 'log'),
+            'webpush_configured' => $this->webPush->isConfigured(),
+            'mail_mailer'        => config('mail.default', 'log'),
         ]);
     }
 
@@ -497,23 +542,30 @@ class AdminInfoSessionController extends Controller
         ]);
         if (!InfoSessionSmsDispatcher::messageContainsTime($preview)) {
             throw ValidationException::withMessages([
-                'message_template' => ["Le modèle de SMS doit préciser l'heure de la séance (ou inclure le marqueur {heure})."],
+                'message_template' => ["Le modèle de notification doit préciser l'heure de la séance (ou inclure le marqueur {heure})."],
             ]);
         }
 
+        $channels = !empty($data['channels'])
+            ? array_values(array_unique($data['channels']))
+            : [SessionNotificationDispatcher::CHANNEL_IN_APP_PUSH, SessionNotificationDispatcher::CHANNEL_EMAIL];
+
         $schedule = InfoSmsSchedule::create([
-            'group_id'         => (int) $data['group_id'],
-            'session_date'     => $data['session_date'],
-            'session_time'     => (string) $data['session_time'],
-            'send_at'          => $data['send_at'],
-            'message_template' => (string) $data['message_template'],
-            'auto_enabled'     => array_key_exists('auto_enabled', $data) ? (bool) $data['auto_enabled'] : true,
-            'status'           => InfoSmsSchedule::STATUS_PENDING,
-            'created_by'       => $request->user()->id,
+            'group_id'          => (int) $data['group_id'],
+            'session_date'      => $data['session_date'],
+            'session_time'      => (string) $data['session_time'],
+            'send_at'           => $data['send_at'],
+            'message_template'  => (string) $data['message_template'],
+            'channels'          => $channels,
+            'include_parents'   => array_key_exists('include_parents', $data) ? (bool) $data['include_parents'] : true,
+            'sms_fallback_only' => array_key_exists('sms_fallback_only', $data) ? (bool) $data['sms_fallback_only'] : false,
+            'auto_enabled'      => array_key_exists('auto_enabled', $data) ? (bool) $data['auto_enabled'] : true,
+            'status'            => InfoSmsSchedule::STATUS_PENDING,
+            'created_by'        => $request->user()->id,
         ]);
 
         return response()->json([
-            'message' => 'Envoi SMS automatique programmé avec succès.',
+            'message' => 'Envoi multi-canal automatique programmé avec succès.',
             'data'    => $schedule->load(['group:id,name,degree_id', 'group.degree:id,name']),
         ], 201);
     }
@@ -541,7 +593,7 @@ class AdminInfoSessionController extends Controller
     public function destroySmsSchedule(InfoSmsSchedule $schedule)
     {
         $schedule->delete();
-        return response()->json(['message' => 'Programmation SMS supprimée.']);
+        return response()->json(['message' => 'Programmation supprimée.']);
     }
 
     public function dispatchDueSms()
@@ -549,7 +601,7 @@ class AdminInfoSessionController extends Controller
         Artisan::call('info-sms:dispatch-due');
 
         return response()->json([
-            'message' => trim(Artisan::output()) ?: 'Vérification des SMS programmés effectuée.',
+            'message' => trim(Artisan::output()) ?: 'Vérification des envois programmés effectuée.',
         ]);
     }
 
@@ -558,14 +610,18 @@ class AdminInfoSessionController extends Controller
         $logs = SmsLog::query()
             ->with(['group:id,name,degree_id', 'group.degree:id,name'])
             ->when($request->filled('group_id'), fn ($q) => $q->where('group_id', $request->integer('group_id')))
+            ->when($request->filled('channel') && $request->string('channel')->toString() !== 'all', fn ($q) => $q->where('channel', $request->string('channel')->toString()))
+            ->when($request->filled('recipient_type') && $request->string('recipient_type')->toString() !== 'all', fn ($q) => $q->where('recipient_type', $request->string('recipient_type')->toString()))
             ->when($request->filled('status') && $request->string('status')->toString() !== 'all', fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->orderByDesc('created_at')
-            ->limit(150)
+            ->limit(200)
             ->get();
 
         return response()->json([
-            'data'   => $logs,
-            'driver' => config('services.sms.driver', 'log'),
+            'data'               => $logs,
+            'driver'             => config('services.sms.driver', 'log'),
+            'webpush_configured' => $this->webPush->isConfigured(),
+            'mail_mailer'        => config('mail.default', 'log'),
         ]);
     }
 }

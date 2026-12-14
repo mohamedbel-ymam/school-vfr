@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import PushNotificationBanner from "@/components/notifications/PushNotificationBanner.jsx";
 
 const TAKWA_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@takwa\.com$/i;
 const PHONE_REGEX = /^[0-9+\s\-().]{8,20}$/;
@@ -239,9 +240,11 @@ export default function PublicInfoSessionPage() {
             </div>
             <div className="flex justify-between">
               <span>Notifications des séances :</span>
-              <strong className="text-foreground">Par SMS sur votre numéro de téléphone</strong>
+              <strong className="text-foreground">Notification App / Push, E-mail et/ou SMS</strong>
             </div>
           </div>
+
+          <PushNotificationBanner authenticated={false} />
 
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link to="/">

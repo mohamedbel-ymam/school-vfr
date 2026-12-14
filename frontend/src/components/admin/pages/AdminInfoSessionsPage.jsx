@@ -27,6 +27,9 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  BellRing,
+  Mail,
+  Smartphone,
 } from "lucide-react";
 import { AdminInfoSessionApi } from "@/services/api/InfoSessionApi.js";
 import { Button } from "@/components/ui/button";
@@ -304,13 +307,20 @@ export default function AdminInfoSessionsPage() {
   const [newGroupForm, setNewGroupForm] = useState({ degree_id: "", name: "" });
   const [movingStudentId, setMovingStudentId] = useState(null);
 
-  // Tab 4: SMS
+  // Tab 4: Multi-Channel Notifications (In-App + Push, E-mail, SMS)
   const [smsDriver, setSmsDriver] = useState("log");
+  const [webPushConfigured, setWebPushConfigured] = useState(false);
+  const [mailMailer, setMailMailer] = useState("smtp");
+  const [logChannelFilter, setLogChannelFilter] = useState("all");
+  const [logGroupFilter, setLogGroupFilter] = useState("");
   const [smsManual, setSmsManual] = useState({
     group_id: "",
     session_date: "",
     session_time: "14h30",
     message: "Bonjour {prenom}, rappel : votre séance d'informatique ({groupe}) aura lieu à {heure}. Merci d'être ponctuel(le). — Établissement Takwa",
+    channels: ["in_app_push", "email"],
+    include_parents: true,
+    sms_fallback_only: false,
   });
   const [sendingManualSms, setSendingManualSms] = useState(false);
   const [smsScheduleForm, setSmsScheduleForm] = useState({
@@ -319,6 +329,9 @@ export default function AdminInfoSessionsPage() {
     session_time: "14h30",
     send_at: "",
     message_template: "Bonjour {prenom}, rappel : votre séance d'informatique ({groupe}) est prévue le {date} à {heure}. — Établissement Takwa",
+    channels: ["in_app_push", "email"],
+    include_parents: true,
+    sms_fallback_only: false,
     auto_enabled: true,
   });
   const [savingSchedule, setSavingSchedule] = useState(false);
@@ -381,17 +394,22 @@ export default function AdminInfoSessionsPage() {
     try {
       const [schedRes, logsRes] = await Promise.all([
         AdminInfoSessionApi.listSmsSchedules(),
-        AdminInfoSessionApi.listSmsLogs(),
+        AdminInfoSessionApi.listNotificationLogs({
+          channel: logChannelFilter !== "all" ? logChannelFilter : undefined,
+          group_id: logGroupFilter || undefined,
+        }),
       ]);
       setSchedules(schedRes?.data?.data || []);
       setSmsLogs(logsRes?.data?.data || []);
       setSmsDriver(schedRes?.data?.driver || logsRes?.data?.driver || "log");
+      setWebPushConfigured(Boolean(logsRes?.data?.webpush_configured ?? schedRes?.data?.webpush_configured));
+      setMailMailer(logsRes?.data?.mail_mailer || schedRes?.data?.mail_mailer || "smtp");
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Erreur chargement du module SMS.");
+      toast.error(err?.response?.data?.message || "Erreur chargement des notifications.");
     } finally {
       setLoadingSms(false);
     }
-  }, []);
+  }, [logChannelFilter, logGroupFilter]);
 
   useEffect(() => {
     loadWhitelist();
@@ -544,17 +562,36 @@ export default function AdminInfoSessionsPage() {
     }
   };
 
-  // Manual SMS preview & time check
+  const toggleChannel = (setter, channelKey) => {
+    setter((prev) => {
+      const has = prev.channels.includes(channelKey);
+      const next = has
+        ? prev.channels.filter((c) => c !== channelKey)
+        : [...prev.channels, channelKey];
+      return { ...prev, channels: next };
+    });
+  };
+
+  const selectedManualGroup = useMemo(
+    () => groups.find((g) => String(g.id) === String(smsManual.group_id)) || null,
+    [groups, smsManual.group_id]
+  );
+
+  const selectedScheduleGroup = useMemo(
+    () => groups.find((g) => String(g.id) === String(smsScheduleForm.group_id)) || null,
+    [groups, smsScheduleForm.group_id]
+  );
+
+  // Manual Notification preview & time check
   const manualSmsPreview = useMemo(() => {
-    const selectedGroup = groups.find((g) => String(g.id) === String(smsManual.group_id));
     return smsManual.message
       .replaceAll("{prenom}", "Youssef")
       .replaceAll("{nom}", "Youssef Alami")
-      .replaceAll("{groupe}", selectedGroup?.name || "Groupe 1")
-      .replaceAll("{niveau}", selectedGroup?.degree?.name || "Niveau")
+      .replaceAll("{groupe}", selectedManualGroup?.name || "Groupe 1")
+      .replaceAll("{niveau}", selectedManualGroup?.degree?.name || "Niveau")
       .replaceAll("{heure}", smsManual.session_time || "")
       .replaceAll("{date}", smsManual.session_date || "");
-  }, [smsManual, groups]);
+  }, [smsManual, selectedManualGroup]);
 
   const manualMessageHasTime = useMemo(
     () => TIME_IN_TEXT_REGEX.test(manualSmsPreview),
@@ -567,23 +604,30 @@ export default function AdminInfoSessionsPage() {
       toast.error("Sélectionnez le groupe destinataire.");
       return;
     }
+    if (!smsManual.channels.length) {
+      toast.error("Sélectionnez au moins un canal d'envoi (App/Push, E-mail ou SMS).");
+      return;
+    }
     if (!manualMessageHasTime) {
-      toast.error("L'heure de la séance doit impérativement figurer dans le SMS (ex. 14h30 ou {heure}).");
+      toast.error("L'heure de la séance doit impérativement figurer dans le message (ex. 14h30 ou {heure}).");
       return;
     }
 
     setSendingManualSms(true);
     try {
-      const res = await AdminInfoSessionApi.sendManualSms({
+      const res = await AdminInfoSessionApi.sendNotifications({
         group_id: Number(smsManual.group_id),
         session_time: smsManual.session_time.trim(),
         session_date: smsManual.session_date || null,
         message: smsManual.message,
+        channels: smsManual.channels,
+        include_parents: smsManual.include_parents,
+        sms_fallback_only: smsManual.sms_fallback_only,
       });
-      toast.success(res?.data?.message || "SMS traités.");
+      toast.success(res?.data?.message || "Notifications traitées.");
       await loadSmsData();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Erreur lors de l'envoi SMS.");
+      toast.error(err?.response?.data?.message || "Erreur lors de l'envoi des notifications.");
     } finally {
       setSendingManualSms(false);
     }
@@ -607,6 +651,10 @@ export default function AdminInfoSessionsPage() {
       toast.error("Remplissez le groupe, la date de séance et la date d'envoi.");
       return;
     }
+    if (!smsScheduleForm.channels.length) {
+      toast.error("Sélectionnez au moins un canal pour la programmation automatique.");
+      return;
+    }
     setSavingSchedule(true);
     try {
       const res = await AdminInfoSessionApi.createSmsSchedule({
@@ -615,12 +663,15 @@ export default function AdminInfoSessionsPage() {
         session_time: smsScheduleForm.session_time.trim(),
         send_at: smsScheduleForm.send_at,
         message_template: smsScheduleForm.message_template,
+        channels: smsScheduleForm.channels,
+        include_parents: smsScheduleForm.include_parents,
+        sms_fallback_only: smsScheduleForm.sms_fallback_only,
         auto_enabled: smsScheduleForm.auto_enabled,
       });
-      toast.success(res?.data?.message || "Programmation SMS enregistrée.");
+      toast.success(res?.data?.message || "Programmation enregistrée.");
       await loadSmsData();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Erreur lors de la programmation SMS.");
+      toast.error(err?.response?.data?.message || "Erreur lors de la programmation.");
     } finally {
       setSavingSchedule(false);
     }
@@ -746,8 +797,8 @@ export default function AdminInfoSessionsPage() {
             Groupes de 12 ({groups.length})
           </TabsTrigger>
           <TabsTrigger value="sms" className="rounded-xl py-2.5 gap-2">
-            <MessageSquare className="h-4 w-4" />
-            Notifications SMS
+            <BellRing className="h-4 w-4" />
+            Notifications Multi-Canal
           </TabsTrigger>
         </TabsList>
 
@@ -1131,8 +1182,16 @@ export default function AdminInfoSessionsPage() {
                               {grp.students.map((st) => (
                                 <li key={st.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                                   <div className="min-w-0">
-                                    <div className="font-semibold text-foreground truncate">
-                                      {st.firstname} {st.lastname}
+                                    <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
+                                      <span>{st.firstname} {st.lastname}</span>
+                                      {st.has_push && (
+                                        <span
+                                          title="Notifications Push actives sur au moins un appareil"
+                                          className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 text-[10px] font-medium"
+                                        >
+                                          <BellRing className="h-2.5 w-2.5" /> Push
+                                        </span>
+                                      )}
                                     </div>
                                     <div className="text-muted-foreground truncate">
                                       {st.email} {st.phone ? `• ${st.phone}` : ""}
@@ -1176,20 +1235,21 @@ export default function AdminInfoSessionsPage() {
           )}
         </TabsContent>
 
-        {/* ================= TAB 4: SMS NOTIFICATIONS ================= */}
+        {/* ================= TAB 4: MULTI-CHANNEL NOTIFICATIONS ================= */}
         <TabsContent value="sms" className="space-y-6">
           <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              <span>
-                Canal <strong>SMS</strong> actif — Driver configuré :{" "}
-                <Badge variant="secondary" className="font-mono uppercase">{smsDriver}</Badge>
-                {smsDriver === "log" && (
-                  <span className="ml-2 text-muted-foreground">
-                    (Mode journalisation en base <code>sms_logs</code> — prêt à brancher Twilio/Vonage/Webhook via <code>.env</code>)
-                  </span>
-                )}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <BellRing className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <span className="font-semibold">Canaux configurés :</span>
+              <Badge variant="secondary" className="gap-1">
+                Push VAPID : {webPushConfigured ? "Actif" : "Clés à générer (php artisan webpush:vapid)"}
+              </Badge>
+              <Badge variant="secondary" className="font-mono">
+                Mail : {mailMailer}
+              </Badge>
+              <Badge variant="secondary" className="font-mono">
+                SMS : {smsDriver}
+              </Badge>
             </div>
             <Button size="sm" variant="outline" onClick={handleDispatchDueNow} className="rounded-xl gap-1.5">
               <Play className="h-3.5 w-3.5" /> Exécuter les envois programmés dus
@@ -1197,13 +1257,13 @@ export default function AdminInfoSessionsPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* MANUAL SMS FORM */}
+            {/* MANUAL MULTI-CHANNEL DISPATCH */}
             <form onSubmit={handleSendManualSms} className="rounded-2xl border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-sm flex items-center gap-2">
-                  <Send className="h-4 w-4 text-indigo-500" /> Envoi SMS Manuel (par défaut)
+                  <Send className="h-4 w-4 text-indigo-500" /> Envoyer un rappel maintenant
                 </h3>
-                <Badge variant="outline">Contrôle immédiat</Badge>
+                <Badge variant="outline">Multi-canal au choix</Badge>
               </div>
 
               <div className="space-y-1.5">
@@ -1217,7 +1277,7 @@ export default function AdminInfoSessionsPage() {
                   <option value="">Sélectionnez un groupe</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.students_count} étudiant(s))
+                      {g.name} ({g.students_count} étudiant(s) • Push: {g.push_active_count ?? 0}/{g.students_count})
                     </option>
                   ))}
                 </select>
@@ -1245,15 +1305,100 @@ export default function AdminInfoSessionsPage() {
                 </div>
               </div>
 
+              {/* Channel Selector Checkboxes */}
+              <div className="rounded-2xl border border-border bg-muted/30 p-3.5 space-y-2.5">
+                <div className="text-xs font-bold text-foreground">Canaux d'envoi à utiliser *</div>
+
+                <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={smsManual.channels.includes("in_app_push")}
+                    onChange={() => toggleChannel(setSmsManual, "in_app_push")}
+                  />
+                  <div className="flex-1">
+                    <div className="font-semibold text-foreground flex flex-wrap items-center gap-1.5">
+                      <BellRing className="h-3.5 w-3.5 text-indigo-500" />
+                      Notification App & Push téléphone
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                        Gratuit
+                      </Badge>
+                      {selectedManualGroup && (
+                        <Badge variant="outline" className="text-[10px]">
+                          {selectedManualGroup.push_active_count ?? 0}/{selectedManualGroup.students_count} Push actifs
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Enregistre dans la cloche/bannière étudiant + Push PWA même navigateur fermé.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="space-y-1.5">
+                  <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={smsManual.channels.includes("email")}
+                      onChange={() => toggleChannel(setSmsManual, "email")}
+                    />
+                    <div className="flex-1">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5">
+                        <Mail className="h-3.5 w-3.5 text-sky-500" />
+                        E-mail (Étudiant @takwa.com)
+                      </div>
+                    </div>
+                  </label>
+                  {smsManual.channels.includes("email") && (
+                    <label className="ml-6 flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={smsManual.include_parents}
+                        onChange={(e) => setSmsManual((p) => ({ ...p, include_parents: e.target.checked }))}
+                      />
+                      Envoyer aussi une copie e-mail aux parents
+                    </label>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={smsManual.channels.includes("sms")}
+                      onChange={() => toggleChannel(setSmsManual, "sms")}
+                    />
+                    <div className="flex-1">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5">
+                        <Smartphone className="h-3.5 w-3.5 text-amber-500" />
+                        SMS (Passerelle {smsDriver})
+                      </div>
+                    </div>
+                  </label>
+                  {smsManual.channels.includes("sms") && (
+                    <label className="ml-6 flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={smsManual.sms_fallback_only}
+                        onChange={(e) => setSmsManual((p) => ({ ...p, sms_fallback_only: e.target.checked }))}
+                      />
+                      Uniquement pour ceux qui n'ont pas activé le Push (économie de crédit SMS)
+                    </label>
+                  )}
+                </div>
+              </div>
+
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">Message SMS *</Label>
+                  <Label className="text-xs">Message personnalisé *</Label>
                   <span className="text-[11px] text-muted-foreground">
                     Variables : <code>{"{prenom}"}</code>, <code>{"{groupe}"}</code>, <code>{"{heure}"}</code>, <code>{"{date}"}</code>
                   </span>
                 </div>
                 <Textarea
-                  rows={4}
+                  rows={3}
                   value={smsManual.message}
                   onChange={(e) => setSmsManual((p) => ({ ...p, message: e.target.value }))}
                   className="rounded-xl text-sm"
@@ -1265,32 +1410,32 @@ export default function AdminInfoSessionsPage() {
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>
-                    Attention : l'heure de la séance n'apparaît pas dans l'aperçu du SMS. Incluez{" "}
+                    Attention : l'heure de la séance n'apparaît pas dans l'aperçu. Incluez{" "}
                     <code>{"{heure}"}</code> ou saisissez une heure explicite (ex. 14h30).
                   </span>
                 </div>
               )}
 
               <div className="rounded-xl bg-muted/50 border border-border p-3 space-y-1">
-                <div className="text-[11px] font-semibold text-muted-foreground">Aperçu SMS (exemple) :</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">Aperçu du message :</div>
                 <div className="text-xs text-foreground">{manualSmsPreview}</div>
               </div>
 
               <Button
                 type="submit"
-                disabled={sendingManualSms || !manualMessageHasTime || !smsManual.group_id}
+                disabled={sendingManualSms || !manualMessageHasTime || !smsManual.group_id || !smsManual.channels.length}
                 className="rounded-xl w-full gap-2"
               >
                 {sendingManualSms ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                Envoyer le SMS au groupe sélectionné
+                Envoyer maintenant ({smsManual.channels.length} canal/canaux)
               </Button>
             </form>
 
-            {/* AUTOMATIC SMS SCHEDULE FORM */}
+            {/* AUTOMATIC MULTI-CHANNEL SCHEDULE FORM */}
             <form onSubmit={handleCreateSchedule} className="rounded-2xl border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-sm flex items-center gap-2">
-                  <CalendarClock className="h-4 w-4 text-indigo-500" /> Programmation Automatique (Optionnel)
+                  <CalendarClock className="h-4 w-4 text-indigo-500" /> Programmer un envoi automatique
                 </h3>
                 <Badge variant="outline">Scheduler / Queue</Badge>
               </div>
@@ -1306,7 +1451,7 @@ export default function AdminInfoSessionsPage() {
                   <option value="">Sélectionnez un groupe</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.students_count} étudiant(s))
+                      {g.name} ({g.students_count} étudiant(s) • Push: {g.push_active_count ?? 0}/{g.students_count})
                     </option>
                   ))}
                 </select>
@@ -1337,7 +1482,7 @@ export default function AdminInfoSessionsPage() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">Date & heure d'envoi du SMS *</Label>
+                  <Label className="text-xs">Date & heure d'envoi programmé *</Label>
                   <button
                     type="button"
                     onClick={handleSetDayBeforeAt18}
@@ -1353,6 +1498,62 @@ export default function AdminInfoSessionsPage() {
                   className="rounded-xl h-10"
                   required
                 />
+              </div>
+
+              {/* Scheduled Channel Checkboxes */}
+              <div className="rounded-2xl border border-border bg-muted/30 p-3.5 space-y-2 text-xs">
+                <div className="font-bold text-foreground">Canaux pour cet envoi programmé *</div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smsScheduleForm.channels.includes("in_app_push")}
+                      onChange={() => toggleChannel(setSmsScheduleForm, "in_app_push")}
+                    />
+                    App & Push
+                    {selectedScheduleGroup && (
+                      <span className="text-[10px] text-muted-foreground">
+                        ({selectedScheduleGroup.push_active_count ?? 0}/{selectedScheduleGroup.students_count})
+                      </span>
+                    )}
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smsScheduleForm.channels.includes("email")}
+                      onChange={() => toggleChannel(setSmsScheduleForm, "email")}
+                    />
+                    E-mail
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smsScheduleForm.channels.includes("sms")}
+                      onChange={() => toggleChannel(setSmsScheduleForm, "sms")}
+                    />
+                    SMS
+                  </label>
+                </div>
+                {smsScheduleForm.channels.includes("email") && (
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smsScheduleForm.include_parents}
+                      onChange={(e) => setSmsScheduleForm((p) => ({ ...p, include_parents: e.target.checked }))}
+                    />
+                    Inclure les parents par e-mail
+                  </label>
+                )}
+                {smsScheduleForm.channels.includes("sms") && (
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smsScheduleForm.sms_fallback_only}
+                      onChange={(e) => setSmsScheduleForm((p) => ({ ...p, sms_fallback_only: e.target.checked }))}
+                    />
+                    SMS uniquement si l'étudiant n'a pas de Push actif
+                  </label>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -1375,14 +1576,19 @@ export default function AdminInfoSessionsPage() {
                 Activer l'envoi automatique dès que l'heure programmée est atteinte
               </label>
 
-              <Button type="submit" disabled={savingSchedule} variant="secondary" className="rounded-xl w-full gap-2">
+              <Button
+                type="submit"
+                disabled={savingSchedule || !smsScheduleForm.channels.length}
+                variant="secondary"
+                className="rounded-xl w-full gap-2"
+              >
                 {savingSchedule ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
-                Programmer cet envoi SMS
+                Programmer cet envoi automatique
               </Button>
             </form>
           </div>
 
-          {/* Scheduled SMS List */}
+          {/* Scheduled List */}
           <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
             <h3 className="font-bold text-sm">Envois automatiques programmés</h3>
             {schedules.length === 0 ? (
@@ -1395,6 +1601,11 @@ export default function AdminInfoSessionsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <strong>{s.group?.name || `Groupe #${s.group_id}`}</strong>
                         <Badge variant="outline">Séance : {s.session_date} à {s.session_time}</Badge>
+                        {(Array.isArray(s.channels) && s.channels.length ? s.channels : ["sms"]).map((ch) => (
+                          <Badge key={ch} variant="secondary" className="text-[10px]">
+                            {ch === "in_app_push" ? "App + Push" : ch === "email" ? "E-mail" : "SMS"}
+                          </Badge>
+                        ))}
                         <Badge
                           className={
                             s.status === "sent"
@@ -1431,67 +1642,121 @@ export default function AdminInfoSessionsPage() {
             )}
           </div>
 
-          {/* SMS Audit Logs */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm">Journal des SMS (`sms_logs`)</h3>
-              <Button size="sm" variant="ghost" onClick={loadSmsData} className="gap-1.5">
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingSms ? "animate-spin" : ""}`} /> Actualiser
-              </Button>
+          {/* Unified Multi-Channel Audit Logs */}
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-sm">Historique unifié des notifications</h3>
+                <p className="text-xs text-muted-foreground">
+                  Suivi par destinataire (élève & parent) et par canal (Push, In-App, E-mail, SMS).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { k: "all", l: "Tous" },
+                  { k: "web_push", l: "Push" },
+                  { k: "in_app", l: "In-App" },
+                  { k: "email", l: "E-mail" },
+                  { k: "sms", l: "SMS" },
+                ].map((f) => (
+                  <Button
+                    key={f.k}
+                    size="sm"
+                    variant={logChannelFilter === f.k ? "default" : "outline"}
+                    onClick={() => setLogChannelFilter(f.k)}
+                    className="rounded-xl h-8 text-xs"
+                  >
+                    {f.l}
+                  </Button>
+                ))}
+                <select
+                  value={logGroupFilter}
+                  onChange={(e) => setLogGroupFilter(e.target.value)}
+                  className="h-8 rounded-xl border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="">Tous les groupes</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+                <Button size="sm" variant="ghost" onClick={loadSmsData} className="h-8 gap-1.5">
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingSms ? "animate-spin" : ""}`} />
+                </Button>
+              </div>
             </div>
+
             {smsLogs.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Aucun SMS enregistré pour le moment.</p>
+              <p className="text-xs text-muted-foreground">Aucune notification enregistrée pour ce filtre.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground">
                       <th className="py-2 px-2">Date</th>
+                      <th className="py-2 px-2">Canal</th>
                       <th className="py-2 px-2">Destinataire</th>
-                      <th className="py-2 px-2">Téléphone</th>
+                      <th className="py-2 px-2">Contact</th>
                       <th className="py-2 px-2">Groupe / Heure</th>
-                      <th className="py-2 px-2">Mode / Driver</th>
                       <th className="py-2 px-2">Statut</th>
-                      <th className="py-2 px-2">Message</th>
+                      <th className="py-2 px-2">Message / Détail</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {smsLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-muted/30">
-                        <td className="py-2 px-2 whitespace-nowrap text-muted-foreground">
-                          {new Date(log.created_at).toLocaleString("fr-FR")}
-                        </td>
-                        <td className="py-2 px-2 font-medium">{log.recipient_name}</td>
-                        <td className="py-2 px-2 font-mono">{log.phone || "—"}</td>
-                        <td className="py-2 px-2">
-                          {log.group?.name || "—"} {log.session_time ? `(${log.session_time})` : ""}
-                        </td>
-                        <td className="py-2 px-2">
-                          <Badge variant="outline" className="text-[10px]">
-                            {log.mode} / {log.driver}
-                          </Badge>
-                        </td>
-                        <td className="py-2 px-2">
-                          {log.status === "sent" || log.status === "logged" ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px]">
-                              {log.status}
-                            </Badge>
-                          ) : log.status === "skipped" ? (
-                            <Badge variant="secondary" className="text-[10px]">skipped</Badge>
-                          ) : (
-                            <Badge variant="destructive" className="text-[10px] gap-1">
-                              <XCircle className="h-3 w-3" /> failed
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="py-2 px-2 max-w-xs truncate" title={log.error_message || log.message}>
-                          {log.message}
-                          {log.error_message && (
-                            <div className="text-destructive text-[10px]">{log.error_message}</div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {smsLogs.map((log) => {
+                      const ch = log.channel || "sms";
+                      const channelLabel =
+                        ch === "web_push" ? "Push" : ch === "in_app" ? "In-App" : ch === "email" ? "E-mail" : "SMS";
+                      const channelBadgeClass =
+                        ch === "web_push"
+                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                          : ch === "in_app"
+                          ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                          : ch === "email"
+                          ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+
+                      return (
+                        <tr key={log.id} className="hover:bg-muted/30">
+                          <td className="py-2 px-2 whitespace-nowrap text-muted-foreground">
+                            {new Date(log.created_at).toLocaleString("fr-FR")}
+                          </td>
+                          <td className="py-2 px-2">
+                            <Badge className={`${channelBadgeClass} text-[10px]`}>{channelLabel}</Badge>
+                          </td>
+                          <td className="py-2 px-2 font-medium">
+                            {log.recipient_name}{" "}
+                            <span className="text-[10px] text-muted-foreground">
+                              ({log.recipient_type === "parent" ? "Parent" : "Élève"})
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px]">
+                            {ch === "email" ? (log.recipient_email || "—") : (log.phone || log.recipient_email || "—")}
+                          </td>
+                          <td className="py-2 px-2">
+                            {log.group?.name || "—"} {log.session_time ? `(${log.session_time})` : ""}
+                          </td>
+                          <td className="py-2 px-2">
+                            {log.status === "sent" || log.status === "logged" ? (
+                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px]">
+                                {log.status}
+                              </Badge>
+                            ) : log.status === "skipped" ? (
+                              <Badge variant="secondary" className="text-[10px]">skipped</Badge>
+                            ) : (
+                              <Badge variant="destructive" className="text-[10px] gap-1">
+                                <XCircle className="h-3 w-3" /> failed
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 max-w-xs truncate" title={log.error_message || log.message}>
+                            {log.message}
+                            {log.error_message && (
+                              <div className="text-destructive text-[10px]">{log.error_message}</div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -52,4 +52,12 @@ return [
         'cron_token'         => env('INFO_SMS_CRON_TOKEN'),
     ],
 
+    'webpush' => [
+        'public_key'  => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject'     => env('VAPID_SUBJECT', 'mailto:no-reply@takwa.com'),
+        'timeout'     => (int) env('WEBPUSH_TIMEOUT', 8),
+        'ttl'         => (int) env('WEBPUSH_TTL', 86400),
+    ],
+
 ];

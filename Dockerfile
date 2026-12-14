@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     && rm -rf /var/lib/apt/lists/*
 
-RUN a2enmod rewrite
+RUN a2enmod rewrite headers
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
@@ -58,7 +58,14 @@ RUN echo 'DirectoryIndex index.html index.php' > ./public/.htaccess \
     && echo '' >> ./public/.htaccess \
     # 4. Pour tout le reste (routes de React Router), on renvoie vers index.html
     && echo '    RewriteRule ^ /index.html [L]' >> ./public/.htaccess \
-    && echo '</IfModule>' >> ./public/.htaccess
+    && echo '</IfModule>' >> ./public/.htaccess \
+    && echo 'AddType application/manifest+json .webmanifest' >> ./public/.htaccess \
+    && echo '<Files "sw.js">' >> ./public/.htaccess \
+    && echo '    <IfModule mod_headers.c>' >> ./public/.htaccess \
+    && echo '        Header set Cache-Control "no-cache, no-store, must-revalidate"' >> ./public/.htaccess \
+    && echo '        Header set Service-Worker-Allowed "/"' >> ./public/.htaccess \
+    && echo '    </IfModule>' >> ./public/.htaccess \
+    && echo '</Files>' >> ./public/.htaccess
 
 RUN composer dump-autoload --optimize --no-dev
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
@@ -70,4 +77,4 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
 EXPOSE 80
-CMD ["sh", "-c", "set -e; php artisan optimize:clear; (php artisan storage:link || true); php artisan migrate --force; php artisan db:seed --class=LabExperimentSeeder --force; php artisan db:seed --class=InfoLessonSeeder --force; php artisan optimize; chown -R www-data:www-data storage bootstrap/cache; exec apache2-foreground"]
+CMD ["sh", "-c", "set -e; php artisan optimize:clear; (php artisan storage:link || true); echo '>>> Running Laravel database migrations...'; n=0; until php artisan migrate --force --no-interaction; do n=$((n+1)); [ $n -ge 3 ] && exit 1; echo '>>> Migration retry in 3s...'; sleep 3; done; php artisan db:seed --class=LabExperimentSeeder --force --no-interaction; php artisan db:seed --class=InfoLessonSeeder --force --no-interaction; php artisan optimize; chown -R www-data:www-data storage bootstrap/cache; exec apache2-foreground"]

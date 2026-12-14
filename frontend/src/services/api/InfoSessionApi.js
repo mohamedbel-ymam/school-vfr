@@ -74,15 +74,18 @@ export const AdminInfoSessionApi = {
     });
   },
 
-  // SMS Notifications
+  // Multi-Channel Notifications (In-App + Web Push, E-mail, SMS)
+  sendNotifications(payload) {
+    return axiosClient.post("/admin/info-sessions/notifications/send", payload);
+  },
   sendManualSms(payload) {
     return axiosClient.post("/admin/info-sessions/sms/send", payload);
   },
   listSmsSchedules(params = {}) {
-    return axiosClient.get("/admin/info-sessions/sms/schedules", { params });
+    return axiosClient.get("/admin/info-sessions/notifications/schedules", { params });
   },
   createSmsSchedule(payload) {
-    return axiosClient.post("/admin/info-sessions/sms/schedules", payload);
+    return axiosClient.post("/admin/info-sessions/notifications/schedules", payload);
   },
   toggleSmsSchedule(id, autoEnabled) {
     return axiosClient.patch(`/admin/info-sessions/sms/schedules/${id}/toggle`, {
@@ -95,8 +98,11 @@ export const AdminInfoSessionApi = {
   dispatchDueSms() {
     return axiosClient.post("/admin/info-sessions/sms/dispatch-due");
   },
+  listNotificationLogs(params = {}) {
+    return axiosClient.get("/admin/info-sessions/notifications/logs", { params });
+  },
   listSmsLogs(params = {}) {
-    return axiosClient.get("/admin/info-sessions/sms/logs", { params });
+    return axiosClient.get("/admin/info-sessions/notifications/logs", { params });
   },
 };
 

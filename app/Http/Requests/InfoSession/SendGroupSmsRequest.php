@@ -14,10 +14,14 @@ class SendGroupSmsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'group_id'     => ['required', 'integer', 'exists:groups,id'],
-            'session_time' => ['required', 'string', 'regex:/^([01]?\d|2[0-3])\s*([hH:])\s*([0-5]\d)?$/'],
-            'session_date' => ['nullable', 'date'],
-            'message'      => ['required', 'string', 'min:10', 'max:600'],
+            'group_id'          => ['required', 'integer', 'exists:groups,id'],
+            'session_time'      => ['required', 'string', 'regex:/^([01]?\d|2[0-3])\s*([hH:])\s*([0-5]\d)?$/'],
+            'session_date'      => ['nullable', 'date'],
+            'message'           => ['required', 'string', 'min:10', 'max:600'],
+            'channels'          => ['sometimes', 'array', 'min:1'],
+            'channels.*'        => ['string', 'in:in_app_push,email,sms'],
+            'include_parents'   => ['sometimes', 'boolean'],
+            'sms_fallback_only' => ['sometimes', 'boolean'],
         ];
     }
 
