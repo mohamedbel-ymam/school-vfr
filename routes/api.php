@@ -342,10 +342,11 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::post('whitelist',                    [AdminInfoSessionController::class, 'storeWhitelist']);
                 Route::delete('whitelist/{allowedStudent}', [AdminInfoSessionController::class, 'destroyWhitelist']);
 
-                // Pending enrollments & admin approval
+                // Pending enrollments & admin approval + manual student creation
                 Route::get('enrollments',                         [AdminInfoSessionController::class, 'listEnrollments']);
                 Route::post('enrollments/{enrollment}/approve',   [AdminInfoSessionController::class, 'approveEnrollment']);
                 Route::post('enrollments/{enrollment}/reject',    [AdminInfoSessionController::class, 'rejectEnrollment']);
+                Route::post('students',                           [AdminInfoSessionController::class, 'createManualStudent']);
 
                 // Groups of max 12 per degree & transfer
                 Route::get('groups',              [AdminInfoSessionController::class, 'listGroups']);

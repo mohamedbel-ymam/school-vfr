@@ -46,6 +46,21 @@ class InfoEnrollmentService
                 ->lockForUpdate()
                 ->first();
 
+            // Fallback: tolerant matching across word order & compound-name spacing (e.g. "Abde rrahmane" == "Abderrahmane")
+            if (!$whitelistEntry) {
+                $matchedId = AllowedStudent::query()
+                    ->get(['id', 'full_name'])
+                    ->first(fn (AllowedStudent $row) => NameNormalizer::matches($firstName, $lastName, (string) $row->full_name))
+                    ?->id;
+
+                if ($matchedId) {
+                    $whitelistEntry = AllowedStudent::query()
+                        ->whereKey($matchedId)
+                        ->lockForUpdate()
+                        ->first();
+                }
+            }
+
             if (!$whitelistEntry) {
                 throw ValidationException::withMessages([
                     'last_name' => ["Votre nom ne figure pas sur la liste autorisée pour les séances d'informatique."],
@@ -277,6 +292,144 @@ class InfoEnrollmentService
             }
 
             return $locked->fresh(['degree:id,name,slug', 'allowedStudent:id,full_name,status']);
+        });
+    }
+
+    /**
+     * Admin manually creates an active, approved student account directly:
+     * - Creates User (role=student, is_approved=true) with chosen or auto-generated password
+     * - Optionally links/creates Parent user by parent_email
+     * - Assigns student to chosen group (same degree, max 12) OR auto-assigns to degree group of max 12
+     * - Syncs `allowed_students` as `approved` (matching existing whitelist entry or creating one to avoid future duplicates)
+     * - Records an `approved` entry in `info_session_enrollments`
+     */
+    public function createManualStudent(array $data, User $admin): array
+    {
+        return DB::transaction(function () use ($data, $admin) {
+            $firstName = trim(strip_tags((string) $data['first_name']));
+            $lastName  = trim(strip_tags((string) $data['last_name']));
+            $email     = mb_strtolower(trim((string) $data['email']));
+            $phone     = !empty($data['phone']) ? trim((string) $data['phone']) : null;
+            $degreeId  = (int) $data['degree_id'];
+            $groupId   = !empty($data['group_id']) ? (int) $data['group_id'] : null;
+
+            $plainPassword = !empty($data['password'])
+                ? (string) $data['password']
+                : Str::password(10, true, true, false, false);
+            $passwordGenerated = empty($data['password']);
+
+            // Find or create parent if parent_email provided
+            $parentUser = null;
+            $parentCreated = false;
+            $parentTempPassword = null;
+            $parentEmail = !empty($data['parent_email']) ? mb_strtolower(trim((string) $data['parent_email'])) : null;
+            $parentName  = !empty($data['parent_name']) ? trim(strip_tags((string) $data['parent_name'])) : null;
+
+            if ($parentEmail) {
+                $parentUser = User::where('email', $parentEmail)->first();
+                if (!$parentUser) {
+                    $parts = preg_split('/\s+/', trim($parentName ?: "Parent {$lastName}"), 2) ?: [];
+                    $pFirst = $parts[0] ?? 'Parent';
+                    $pLast  = $parts[1] ?? $lastName;
+                    $parentTempPassword = Str::password(10, true, true, false, false);
+
+                    $parentUser = new User();
+                    $parentUser->forceFill([
+                        'firstname'       => $pFirst,
+                        'lastname'        => $pLast,
+                        'email'           => $parentEmail,
+                        'password'        => Hash::make($parentTempPassword),
+                        'role'            => 'parent',
+                        'is_approved'     => true,
+                        'approval_status' => 'approved',
+                        'approved_at'     => now(),
+                        'approved_by'     => $admin->id,
+                    ])->save();
+                    $parentUser->syncRoleEverywhere('parent');
+                    $parentCreated = true;
+                }
+            }
+
+            // Create active student account immediately
+            $student = new User();
+            $student->forceFill([
+                'firstname'         => $firstName,
+                'lastname'          => $lastName,
+                'email'             => $email,
+                'phone'             => $phone,
+                'password'          => Hash::make($plainPassword),
+                'degree_id'         => $degreeId,
+                'student_parent_id' => $parentUser?->id,
+                'role'              => 'student',
+                'is_approved'       => true,
+                'approval_status'   => 'approved',
+                'approved_at'       => now(),
+                'approved_by'       => $admin->id,
+            ])->save();
+            $student->syncRoleEverywhere('student');
+
+            // Assign to explicit group (same degree, max 12) OR auto-assign to degree group
+            if ($groupId) {
+                $targetGroup = \App\Models\Group::findOrFail($groupId);
+                $group = $this->groupAssignment->moveStudentToGroup($student, $targetGroup);
+            } else {
+                $group = $this->groupAssignment->assignStudentToDegreeGroup($student, $degreeId);
+            }
+
+            // Sync private whitelist entry (mark existing entry approved OR create one so name cannot be reused)
+            $whitelistEntry = AllowedStudent::query()
+                ->get(['id', 'full_name'])
+                ->first(fn (AllowedStudent $row) => NameNormalizer::matches($firstName, $lastName, (string) $row->full_name));
+
+            if ($whitelistEntry) {
+                $whitelist = AllowedStudent::query()->whereKey($whitelistEntry->id)->lockForUpdate()->first();
+                $whitelist->update([
+                    'status'             => AllowedStudent::STATUS_APPROVED,
+                    'degree_id'          => $degreeId,
+                    'claimed_by_user_id' => $student->id,
+                    'consumed_at'        => $whitelist->consumed_at ?? now(),
+                ]);
+            } else {
+                $fullName = NameNormalizer::combine($firstName, $lastName);
+                $whitelist = AllowedStudent::create([
+                    'first_name'         => $firstName,
+                    'last_name'          => $lastName,
+                    'full_name'          => $fullName,
+                    'normalized_name'    => NameNormalizer::normalize($fullName),
+                    'degree_id'          => $degreeId,
+                    'status'             => AllowedStudent::STATUS_APPROVED,
+                    'claimed_by_user_id' => $student->id,
+                    'consumed_at'        => now(),
+                    'created_by'         => $admin->id,
+                ]);
+            }
+
+            $enrollment = InfoSessionEnrollment::create([
+                'allowed_student_id' => $whitelist->id,
+                'user_id'            => $student->id,
+                'first_name'         => $firstName,
+                'last_name'          => $lastName,
+                'email'              => $email,
+                'phone'              => $phone ?? '',
+                'degree_id'          => $degreeId,
+                'parent_name'        => $parentName ?? '',
+                'parent_email'       => $parentEmail ?? '',
+                'assigned_group_id'  => $group->id,
+                'status'             => InfoSessionEnrollment::STATUS_APPROVED,
+                'admin_notes'        => 'Créé manuellement par administrateur.',
+                'reviewed_by'        => $admin->id,
+                'reviewed_at'        => now(),
+            ]);
+
+            return [
+                'student'              => $student->fresh(['degree:id,name,slug']),
+                'group'                => $group,
+                'enrollment'           => $enrollment,
+                'password_generated'   => $passwordGenerated,
+                'student_password'     => $plainPassword,
+                'parent_created'       => $parentCreated,
+                'parent_temp_password' => $parentTempPassword,
+            ];
         });
     }
 }

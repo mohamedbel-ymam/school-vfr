@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\InfoSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\InfoSession\SendGroupSmsRequest;
 use App\Http\Requests\InfoSession\StoreAllowedStudentRequest;
+use App\Http\Requests\InfoSession\StoreManualInfoStudentRequest;
 use App\Http\Requests\InfoSession\StoreSmsScheduleRequest;
 use App\Models\AllowedStudent;
 use App\Models\Degree;
@@ -139,19 +140,99 @@ class AdminInfoSessionController extends Controller
         $adminId = $request->user()->id;
         $defaultDegreeId = $request->filled('degree_id') ? $request->integer('degree_id') : null;
 
-        // Bulk mode: CSV file OR bulk text lines ("Nom, Prénom[, Niveau]")
+        // Bulk mode: VCF/CSV file OR bulk text lines ("Nom, Prénom[, Niveau]")
         if ($request->hasFile('csv_file') || $request->filled('bulk_lines')) {
-            $raw = $request->hasFile('csv_file')
-                ? (file_get_contents($request->file('csv_file')->getRealPath()) ?: '')
+            $file = $request->file('csv_file');
+            $raw = $file
+                ? (file_get_contents($file->getRealPath()) ?: '')
                 : (string) $request->input('bulk_lines', '');
 
-            $lines = preg_split('/\r\n|\r|\n/', trim($raw)) ?: [];
-            $degreesById = Degree::pluck('id')->all();
-            $degreesByName = Degree::all()->mapWithKeys(fn ($d) => [mb_strtolower(trim($d->name)) => $d->id])->all();
+            $isVcf = ($file && strtolower((string) $file->getClientOriginalExtension()) === 'vcf')
+                || str_contains($raw, 'BEGIN:VCARD');
+
+            $degreesAll = Degree::all(['id', 'name', 'slug']);
+            $degreesById = $degreesAll->pluck('id')->all();
+            $degreesByName = $degreesAll->mapWithKeys(fn ($d) => [mb_strtolower(trim($d->name)) => $d->id])->all();
+
+            $resolveDegreeFromText = function (string $hint) use ($degreesAll, $defaultDegreeId): ?int {
+                $h = NameNormalizer::normalize($hint);
+                foreach ($degreesAll as $d) {
+                    $slug = strtolower((string) ($d->slug ?? ''));
+                    $name = NameNormalizer::normalize((string) $d->name);
+                    if (str_contains($h, 'tronc commun') || preg_match('/\btc\b/', $h)) {
+                        if ($slug === 'tronc-commun' || str_contains($name, 'tronc commun')) {
+                            return $d->id;
+                        }
+                    }
+                    if (str_contains($h, 'sc exp') || str_contains($h, '1bscexp') || str_contains($h, 'experiment')) {
+                        if ($slug === 'bac1-se' || (str_contains($name, 'bac') && str_contains($name, 'exp'))) {
+                            return $d->id;
+                        }
+                    }
+                    if (str_contains($h, 'sc math') || str_contains($h, '1scmath') || str_contains($h, 'math')) {
+                        if ($slug === 'bac1-sm' || (str_contains($name, 'bac') && str_contains($name, 'math'))) {
+                            return $d->id;
+                        }
+                    }
+                }
+                return $defaultDegreeId;
+            };
 
             $imported = 0;
             $duplicates = 0;
             $skipped = 0;
+
+            if ($isVcf) {
+                preg_match_all('/BEGIN:VCARD(.*?)END:VCARD/s', $raw, $matches);
+                $cards = $matches[1] ?? [];
+
+                foreach ($cards as $card) {
+                    if (!preg_match('/^FN(?:;[^:]*)?:(.*)$/m', $card, $mFn)) {
+                        $skipped++;
+                        continue;
+                    }
+                    $rawFn = trim(strip_tags($mFn[1]));
+                    $catHint = preg_match('/^CATEGORIES(?:;[^:]*)?:(.*)$/m', $card, $mCat) ? $mCat[1] : '';
+                    $degreeId = $resolveDegreeFromText($catHint . ' ' . $rawFn);
+
+                    $cleanFn = NameNormalizer::stripLevelSuffix($rawFn);
+                    if ($cleanFn === '') {
+                        $skipped++;
+                        continue;
+                    }
+
+                    $parts = preg_split('/\s+/u', $cleanFn, 2) ?: [];
+                    $firstName = $parts[0] ?? $cleanFn;
+                    $lastName  = $parts[1] ?? $firstName;
+
+                    $candidates = NameNormalizer::candidates($firstName, $lastName);
+                    if (AllowedStudent::whereIn('normalized_name', $candidates)->exists()) {
+                        $duplicates++;
+                        continue;
+                    }
+
+                    $fullName = NameNormalizer::combine($firstName, $lastName);
+                    AllowedStudent::create([
+                        'first_name'      => $firstName,
+                        'last_name'       => $lastName,
+                        'full_name'       => $fullName,
+                        'normalized_name' => NameNormalizer::normalize($fullName),
+                        'degree_id'       => $degreeId,
+                        'status'          => AllowedStudent::STATUS_AVAILABLE,
+                        'created_by'      => $adminId,
+                    ]);
+                    $imported++;
+                }
+
+                return response()->json([
+                    'message'    => "Import vCard (.vcf) terminé : {$imported} ajouté(s), {$duplicates} doublon(s) ignoré(s), {$skipped} ignoré(s).",
+                    'imported'   => $imported,
+                    'duplicates' => $duplicates,
+                    'skipped'    => $skipped,
+                ], 201);
+            }
+
+            $lines = preg_split('/\r\n|\r|\n/', trim($raw)) ?: [];
 
             foreach ($lines as $idx => $line) {
                 $line = trim($line);
@@ -328,6 +409,23 @@ class AdminInfoSessionController extends Controller
             'message' => "Inscription refusée. L'entrée de la liste blanche a été libérée.",
             'data'    => $updated,
         ]);
+    }
+
+    /**
+     * Admin manually creates an active, approved student account (bypassing rolling code,
+     * keeping whitelist deduplication and max-12 degree group assignment strictly enforced).
+     */
+    public function createManualStudent(StoreManualInfoStudentRequest $request)
+    {
+        $result = $this->enrollmentService->createManualStudent(
+            $request->validated(),
+            $request->user()
+        );
+
+        return response()->json([
+            'message' => "Étudiant « {$result['student']->full_name} » créé, activé et affecté au groupe « {$result['group']->name} ».",
+            'data'    => $result,
+        ], 201);
     }
 
     /* =====================================================================

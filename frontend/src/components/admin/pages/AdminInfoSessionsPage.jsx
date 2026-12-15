@@ -30,6 +30,7 @@ import {
   BellRing,
   Mail,
   Smartphone,
+  UserPlus,
 } from "lucide-react";
 import { AdminInfoSessionApi } from "@/services/api/InfoSessionApi.js";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const TIME_IN_TEXT_REGEX = /\b([01]?\d|2[0-3])\s*([hH:])\s*([0-5]\d)?\b/;
 
@@ -288,6 +290,21 @@ export default function AdminInfoSessionsPage() {
   const [loadingEnrollments, setLoadingEnrollments] = useState(false);
   const [processingEnrollmentId, setProcessingEnrollmentId] = useState(null);
   const [lastApprovalInfo, setLastApprovalInfo] = useState(null);
+
+  // Manual Student Creation Modal (Admin direct creation)
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [creatingManualStudent, setCreatingManualStudent] = useState(false);
+  const [manualStudentForm, setManualStudentForm] = useState({
+    first_name: "",
+    last_name: "",
+    email: "",
+    degree_id: "",
+    group_id: "",
+    phone: "",
+    parent_name: "",
+    parent_email: "",
+    password: "",
+  });
 
   // Tab 2: Private Whitelist
   const [whitelist, setWhitelist] = useState([]);
@@ -707,6 +724,50 @@ export default function AdminInfoSessionsPage() {
     }
   };
 
+  const handleCreateManualStudent = async (e) => {
+    e.preventDefault();
+    setCreatingManualStudent(true);
+    try {
+      const res = await AdminInfoSessionApi.createManualStudent({
+        first_name: manualStudentForm.first_name.trim(),
+        last_name: manualStudentForm.last_name.trim(),
+        email: manualStudentForm.email.trim().toLowerCase(),
+        degree_id: Number(manualStudentForm.degree_id),
+        group_id: manualStudentForm.group_id ? Number(manualStudentForm.group_id) : null,
+        phone: manualStudentForm.phone.trim() || null,
+        parent_name: manualStudentForm.parent_name.trim() || null,
+        parent_email: manualStudentForm.parent_email.trim().toLowerCase() || null,
+        password: manualStudentForm.password || null,
+      });
+      toast.success(res?.data?.message || "Étudiant créé et activé !");
+      setLastApprovalInfo(res?.data?.data || null);
+      setManualModalOpen(false);
+      setManualStudentForm({
+        first_name: "",
+        last_name: "",
+        email: "",
+        degree_id: "",
+        group_id: "",
+        phone: "",
+        parent_name: "",
+        parent_email: "",
+        password: "",
+      });
+      await Promise.all([loadEnrollments(), loadWhitelist(), loadGroups()]);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible de créer cet étudiant.");
+    } finally {
+      setCreatingManualStudent(false);
+    }
+  };
+
+  const manualEligibleGroups = useMemo(() => {
+    if (!manualStudentForm.degree_id) return [];
+    return groups.filter(
+      (g) => String(g.degree_id) === String(manualStudentForm.degree_id) && !g.is_full
+    );
+  }, [groups, manualStudentForm.degree_id]);
+
   // Group groups by degree_id for clean visual display
   const groupsByDegree = useMemo(() => {
     const map = new Map();
@@ -742,7 +803,16 @@ export default function AdminInfoSessionsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setManualModalOpen(true)}
+            className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5 shadow-sm"
+          >
+            <UserPlus className="h-4 w-4" />
+            Créer un étudiant manuellement
+          </Button>
           <Badge variant="outline" className="gap-1.5 py-1.5 px-3">
             <Clock className="h-3.5 w-3.5 text-amber-500" />
             En attente : <strong>{enrollmentCounts.pending}</strong>
@@ -765,6 +835,15 @@ export default function AdminInfoSessionsPage() {
               <CheckCircle2 className="h-4 w-4" />
               Compte activé et affecté au groupe : {lastApprovalInfo.group?.name}
             </div>
+            {lastApprovalInfo.student?.email && lastApprovalInfo.student_password && (
+              <div>
+                Compte Étudiant créé ({lastApprovalInfo.student.email}) — Mot de passe{" "}
+                {lastApprovalInfo.password_generated ? "(généré)" : ""} :{" "}
+                <code className="px-1.5 py-0.5 rounded bg-black/15 font-mono font-bold">
+                  {lastApprovalInfo.student_password}
+                </code>
+              </div>
+            )}
             {lastApprovalInfo.parent_created && lastApprovalInfo.parent_temp_password && (
               <div>
                 Un compte Parent a été créé automatiquement ({lastApprovalInfo.enrollment?.parent_email}) — Mot de passe
@@ -958,11 +1037,11 @@ export default function AdminInfoSessionsPage() {
             <form onSubmit={handleBulkWhitelist} className="rounded-2xl border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-bold text-sm flex items-center gap-2">
-                  <Upload className="h-4 w-4 text-indigo-500" /> Import groupé ou CSV
+                  <Upload className="h-4 w-4 text-indigo-500" /> Import groupé, CSV ou vCard (.vcf)
                 </div>
                 <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                  <Upload className="h-3.5 w-3.5" /> Importer un .CSV
-                  <input type="file" accept=".csv,.txt" onChange={handleCsvUpload} className="hidden" />
+                  <Upload className="h-3.5 w-3.5" /> Importer .CSV / .VCF
+                  <input type="file" accept=".csv,.txt,.vcf" onChange={handleCsvUpload} className="hidden" />
                 </label>
               </div>
               <Textarea
@@ -1764,6 +1843,150 @@ export default function AdminInfoSessionsPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Manual Admin Student Creation Modal */}
+      <Dialog open={manualModalOpen} onOpenChange={setManualModalOpen}>
+        <DialogContent className="max-w-xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg">
+              <UserPlus className="h-5 w-5 text-indigo-600" />
+              Créer un étudiant manuellement (activation immédiate)
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateManualStudent} className="space-y-4 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Nom de famille *</Label>
+                <Input
+                  value={manualStudentForm.last_name}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, last_name: e.target.value }))}
+                  placeholder="Ex : Alami"
+                  className="rounded-xl"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Prénom *</Label>
+                <Input
+                  value={manualStudentForm.first_name}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, first_name: e.target.value }))}
+                  placeholder="Ex : Youssef"
+                  className="rounded-xl"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Email étudiant (@takwa.com) *</Label>
+                <Input
+                  type="email"
+                  value={manualStudentForm.email}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="prenom.nom@takwa.com"
+                  className="rounded-xl"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Téléphone (optionnel, pour SMS)</Label>
+                <Input
+                  type="tel"
+                  value={manualStudentForm.phone}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="0612345678"
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Niveau scolaire *</Label>
+                <select
+                  value={manualStudentForm.degree_id}
+                  onChange={(e) =>
+                    setManualStudentForm((p) => ({ ...p, degree_id: e.target.value, group_id: "" }))
+                  }
+                  className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                  required
+                >
+                  <option value="">Choisir un niveau</option>
+                  {degrees.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Groupe (max 12, même niveau)</Label>
+                <select
+                  value={manualStudentForm.group_id}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, group_id: e.target.value }))}
+                  disabled={!manualStudentForm.degree_id}
+                  className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Automatique (groupe disponible ou nouveau)</option>
+                  {manualEligibleGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.students_count}/{g.max_capacity})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Parent / Tuteur (optionnel)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  value={manualStudentForm.parent_name}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, parent_name: e.target.value }))}
+                  placeholder="Nom complet du parent"
+                  className="rounded-xl bg-background"
+                />
+                <Input
+                  type="email"
+                  value={manualStudentForm.parent_email}
+                  onChange={(e) => setManualStudentForm((p) => ({ ...p, parent_email: e.target.value }))}
+                  placeholder="Email du parent"
+                  className="rounded-xl bg-background"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs">Mot de passe (laisser vide pour génération automatique sécurisée)</Label>
+              <Input
+                type="text"
+                value={manualStudentForm.password}
+                onChange={(e) => setManualStudentForm((p) => ({ ...p, password: e.target.value }))}
+                placeholder="Min. 8 caractères (lettres + chiffres) ou laisser vide"
+                className="rounded-xl font-mono"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button type="button" variant="outline" onClick={() => setManualModalOpen(false)} className="rounded-xl">
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                disabled={creatingManualStudent}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+              >
+                {creatingManualStudent ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                Créer & Activer le compte
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -59,6 +59,9 @@ export const AdminInfoSessionApi = {
       admin_notes: adminNotes || null,
     });
   },
+  createManualStudent(payload) {
+    return axiosClient.post("/admin/info-sessions/students", payload);
+  },
 
   // Groups (max 12 per degree)
   listGroups(params = {}) {

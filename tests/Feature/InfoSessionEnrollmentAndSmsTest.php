@@ -423,4 +423,93 @@ class InfoSessionEnrollmentAndSmsTest extends TestCase
         Artisan::call('info-sms:dispatch-due');
         $this->assertSame(1, SmsLog::where('schedule_id', $sched->id)->count());
     }
+
+    public function test_allowed_students_seeder_loads_165_students_idempotently_and_matches_compound_names(): void
+    {
+        $tc = Degree::firstOrCreate(['slug' => 'tronc-commun'], ['name' => 'Tronc Commun']);
+        $se = Degree::firstOrCreate(['slug' => 'bac1-se'], ['name' => '1ère Année Bac (Sciences Éxperimentales)']);
+        $sm = Degree::firstOrCreate(['slug' => 'bac1-sm'], ['name' => '1ère Année Bac (Sciences Mathématiques)']);
+
+        $this->seed(\Database\Seeders\AllowedStudentsSeeder::class);
+        $this->assertSame(163, AllowedStudent::count());
+        $this->assertSame(63, AllowedStudent::where('degree_id', $tc->id)->count());
+        $this->assertSame(44, AllowedStudent::where('degree_id', $se->id)->count());
+        $this->assertSame(56, AllowedStudent::where('degree_id', $sm->id)->count());
+
+        // Running seeder a second time is 100% idempotent
+        $this->seed(\Database\Seeders\AllowedStudentsSeeder::class);
+        $this->assertSame(163, AllowedStudent::count());
+
+        // Compound name spacing + case tolerance ("Abde Rrahmane Essafi" matched by "Abderrahmane" + "Essafi")
+        $codeRes = $this->actingAs($this->admin)->getJson('/api/admin/info-sessions/code')->assertStatus(200);
+        $activeCode = $codeRes->json('data.code');
+
+        $this->postJson('/api/public/info-sessions/register', [
+            'access_code'           => $activeCode,
+            'first_name'            => 'Abderrahmane',
+            'last_name'             => 'Essafi',
+            'email'                 => 'abderrahmane.essafi@takwa.com',
+            'degree_id'             => $tc->id,
+            'phone'                 => '0611223399',
+            'parent_name'           => 'Parent Essafi',
+            'parent_email'          => 'parent.essafi@example.com',
+            'password'              => 'Secret1234',
+            'password_confirmation' => 'Secret1234',
+        ])->assertStatus(201)->assertJsonPath('data.status', 'pending');
+    }
+
+    public function test_admin_can_manually_create_active_student_and_upload_vcf_whitelist(): void
+    {
+        // Teacher cannot call manual student creation
+        $this->actingAs($this->teacher)->postJson('/api/admin/info-sessions/students', [
+            'first_name' => 'Nabil',
+            'last_name'  => 'Chakir',
+            'email'      => 'nabil.chakir@takwa.com',
+            'degree_id'  => $this->degreeA->id,
+        ])->assertStatus(403);
+
+        // Admin creates student manually -> immediately active + assigned to max-12 group + synced to whitelist
+        $res = $this->actingAs($this->admin)->postJson('/api/admin/info-sessions/students', [
+            'first_name'   => 'Nabil',
+            'last_name'    => 'Chakir',
+            'email'        => 'nabil.chakir@takwa.com',
+            'degree_id'    => $this->degreeA->id,
+            'phone'        => '0655443322',
+            'parent_name'  => 'Hassan Chakir',
+            'parent_email' => 'hassan.chakir@example.com',
+        ])->assertStatus(201)
+          ->assertJsonPath('data.password_generated', true)
+          ->assertJsonPath('data.parent_created', true);
+
+        $generatedPassword = $res->json('data.student_password');
+        $this->assertNotEmpty($generatedPassword);
+
+        // Manually created student can log in immediately!
+        $this->postJson('/api/connexion', [
+            'login'    => 'nabil.chakir@takwa.com',
+            'password' => $generatedPassword,
+        ])->assertStatus(200);
+
+        // Whitelist entry was synced as approved (prevents future duplicates)
+        $this->assertDatabaseHas('allowed_students', [
+            'normalized_name' => 'nabil chakir',
+            'status'          => AllowedStudent::STATUS_APPROVED,
+        ]);
+
+        // Direct .vcf upload strips trailing level suffix and deduplicates
+        $vcfContent = "BEGIN:VCARD\nVERSION:3.0\nFN:Kenza Idrissi tc\nCATEGORIES:tronc communn\nEND:VCARD\n"
+            . "BEGIN:VCARD\nVERSION:3.0\nFN:KENZA IDRISSI tc\nCATEGORIES:tronc communn\nEND:VCARD\n";
+        $vcfFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('contacts.vcf', $vcfContent);
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/admin/info-sessions/whitelist', ['csv_file' => $vcfFile])
+            ->assertStatus(201)
+            ->assertJsonPath('imported', 1)
+            ->assertJsonPath('duplicates', 1);
+
+        $this->assertDatabaseHas('allowed_students', [
+            'normalized_name' => 'kenza idrissi',
+            'status'          => AllowedStudent::STATUS_AVAILABLE,
+        ]);
+    }
 }
