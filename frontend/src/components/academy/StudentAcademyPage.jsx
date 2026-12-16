@@ -1,52 +1,72 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  Gamepad2,
-  Lock,
-  Unlock,
-  Trophy,
-  Brain,
-  BookOpen,
-  Flame,
-  Zap,
-  CheckCircle2,
-  Clock,
-  Send,
-  Lightbulb,
-  ArrowLeft,
-  ShieldAlert,
-  Loader2,
-  Sparkles,
   AlertTriangle,
-  X,
+  ArrowLeft,
+  BookOpen,
+  Brain,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Clock,
+  Code2,
+  Crown,
+  Flame,
+  Lightbulb,
+  Loader2,
+  Lock,
+  Play,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Trophy,
+  Unlock,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
-import SimpleMarkdownBlock from "./SimpleMarkdownBlock";
+import { Card, CardContent } from "../ui/card";
+import StudentXpHeader from "./StudentXpHeader";
+import StudentMemoDrawer from "./StudentMemoDrawer";
+import XpCelebrationOverlay from "./XpCelebrationOverlay";
 
-const TIERS = [
+const TIER_CONFIG = [
   {
     id: "essentiel",
-    title: "Palier 1 — Quêtes Essentielles",
+    label: "Essentiel",
+    sectionTitle: "Palier 1 — Quêtes Essentielles",
     subtitle: "Les bases incontournables de la séance",
-    badge: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+    badgeCls:
+      "border-emerald-300/80 bg-emerald-500/10 text-emerald-700 dark:border-emerald-700/70 dark:bg-emerald-500/15 dark:text-emerald-300",
+    sectionAccent: "text-emerald-600 dark:text-emerald-400",
+    cardCls:
+      "border-border/80 bg-card hover:border-emerald-400/60 hover:shadow-md",
     Icon: CheckCircle2,
   },
   {
     id: "avance",
-    title: "Palier 2 — Quêtes Avancées",
-    subtitle: "Pour aller plus loin et combiner les notions",
-    badge: "bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800",
+    label: "Avancé",
+    sectionTitle: "Palier 2 — Quêtes Avancées",
+    subtitle: "Combiner les notions et monter en puissance",
+    badgeCls:
+      "border-violet-300/80 bg-violet-500/10 text-violet-700 dark:border-violet-700/70 dark:bg-violet-500/15 dark:text-violet-300",
+    sectionAccent: "text-violet-600 dark:text-violet-400",
+    cardCls:
+      "border-violet-200/80 bg-card hover:border-violet-400/70 hover:shadow-md dark:border-violet-900/60",
     Icon: Zap,
   },
   {
     id: "boss",
-    title: "Palier 3 — Défis Boss",
-    subtitle: "Challenges bonus & gros gains d'XP !",
-    badge: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
-    Icon: Flame,
+    label: "Défi Boss",
+    sectionTitle: "Palier 3 — Défis Boss",
+    subtitle: "Challenges bonus pour les plus rapides · Gros gains d'XP !",
+    badgeCls:
+      "border-amber-400/90 bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-800 dark:border-amber-500/70 dark:text-amber-200",
+    sectionAccent: "text-amber-600 dark:text-amber-400",
+    cardCls:
+      "border-2 border-amber-400/80 bg-gradient-to-br from-amber-50/70 via-card to-orange-50/50 shadow-sm shadow-amber-500/10 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/15 dark:border-amber-500/60 dark:from-amber-950/35 dark:via-card dark:to-orange-950/25",
+    Icon: Crown,
   },
 ];
 
@@ -66,11 +86,24 @@ export default function StudentAcademyPage() {
   const [showRiddleHint, setShowRiddleHint] = useState(false);
   const [submittingRiddle, setSubmittingRiddle] = useState(false);
   const [riddleFeedback, setRiddleFeedback] = useState(null);
+  const [riddleShake, setRiddleShake] = useState(false);
 
-  // Task submission state (per task id)
+  // Celebration overlay (confetti + +XP pop)
+  const [celebration, setCelebration] = useState(null);
+
+  // Task submission state
   const [taskDrafts, setTaskDrafts] = useState({});
+  const [expandedTaskIds, setExpandedTaskIds] = useState({});
   const [submittingTaskId, setSubmittingTaskId] = useState(null);
   const [openHints, setOpenHints] = useState({});
+
+  const triggerCelebration = useCallback((title, subtitle) => {
+    const key = Date.now();
+    setCelebration({ key, title, subtitle });
+    setTimeout(() => {
+      setCelebration((curr) => (curr?.key === key ? null : curr));
+    }, 2200);
+  }, []);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -111,14 +144,20 @@ export default function StudentAcademyPage() {
       const res = await academyApi.studentSession(sessionId);
       setSessionData(res.data);
 
-      // Initialize draft inputs from existing submissions
       const drafts = {};
+      const expanded = {};
       (res.data?.session?.tasks || []).forEach((t) => {
         if (t.submission?.submission_text) {
           drafts[t.id] = t.submission.submission_text;
         }
+        // Automatically open submission box if teacher requested revision
+        if (t.submission?.status === "needs_revision") {
+          expanded[t.id] = true;
+        }
       });
       setTaskDrafts(drafts);
+      setExpandedTaskIds(expanded);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       toast.error(err.response?.data?.message || "Impossible d'ouvrir cette séance.");
     } finally {
@@ -154,10 +193,18 @@ export default function StudentAcademyPage() {
       });
 
       if (result?.is_correct) {
-        toast.success(res.data?.message || "Bravo !");
+        toast.success(res.data?.message || "Énigme résolue !");
+        if (result?.xp_awarded > 0) {
+          triggerCelebration(
+            `+${result.xp_awarded} XP !`,
+            result?.rank ? `Énigme résolue · Place #${result.rank} du podium` : "Énigme logique résolue !"
+          );
+        }
         await refreshActiveSession();
       } else {
-        toast.error(res.data?.message || "Mauvaise réponse, réessaie !");
+        setRiddleShake(true);
+        setTimeout(() => setRiddleShake(false), 450);
+        toast.error(res.data?.message || "Pas encore ! Réessaie.");
       }
     } catch (err) {
       toast.error(err.response?.data?.message || "Erreur lors de l'envoi de ta réponse.");
@@ -172,6 +219,7 @@ export default function StudentAcademyPage() {
       const text = taskDrafts[task.id] ?? "";
       const res = await academyApi.studentSubmitTask(task.id, text);
       toast.success(res.data?.message || "Quête envoyée au professeur !");
+      setExpandedTaskIds((prev) => ({ ...prev, [task.id]: false }));
       await refreshActiveSession();
     } catch (err) {
       toast.error(err.response?.data?.message || "Impossible d'envoyer cette quête.");
@@ -180,14 +228,7 @@ export default function StudentAcademyPage() {
     }
   };
 
-  const levelStats = sessionData?.level_stats || overview?.level_stats || {
-    xp_points: 0,
-    level: 1,
-    level_title: "Apprenti Codeur",
-    next_level_xp: 150,
-    progress_percent: 0,
-  };
-
+  const levelStats = sessionData?.level_stats || overview?.level_stats;
   const tracks = overview?.tracks || [];
   const activeTrack = useMemo(
     () => tracks.find((t) => String(t.id) === String(activeTrackId)) || tracks[0] || null,
@@ -196,9 +237,9 @@ export default function StudentAcademyPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Chargement de ton Espace Pratique...
+      <div className="p-10 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+        <span>Chargement de ton Espace Pratique...</span>
       </div>
     );
   }
@@ -206,424 +247,485 @@ export default function StudentAcademyPage() {
   if (notEligibleMsg) {
     return (
       <div className="p-6 max-w-2xl mx-auto">
-        <Card className="rounded-2xl border-amber-300 dark:border-amber-800">
+        <Card className="rounded-3xl border-amber-300/80 shadow-md dark:border-amber-800">
           <CardContent className="p-8 text-center space-y-3">
-            <ShieldAlert className="mx-auto h-10 w-10 text-amber-500" />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-950/60">
+              <ShieldAlert className="h-7 w-7" />
+            </div>
             <h2 className="text-lg font-bold">Accès réservé à l’Espace Informatique</h2>
-            <p className="text-sm text-muted-foreground">{notEligibleMsg}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed">{notEligibleMsg}</p>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  /* ==================== ACTIVE SESSION PRACTICE VIEW ==================== */
+  /* ==================== VIEW 2: INSIDE AN UNLOCKED SESSION ==================== */
   if (sessionData?.session) {
     const s = sessionData.session;
-    const progress = sessionData.progress || { total_tasks: 0, validated_tasks: 0, earned_session_xp: 0, total_session_xp: 0 };
+    const progress = sessionData.progress || {
+      total_tasks: 0,
+      validated_tasks: 0,
+      earned_session_xp: 0,
+      total_session_xp: 0,
+    };
     const riddle = s.logic_riddle;
     const tasks = s.tasks || [];
     const sessionPct =
       progress.total_tasks > 0 ? Math.round((progress.validated_tasks / progress.total_tasks) * 100) : 0;
 
     return (
-      <div className="p-4 sm:p-6 space-y-5 max-w-[1400px] mx-auto">
-        {/* Top sticky session bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSessionData(null);
-                loadOverview();
-              }}
-            >
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Parcours
-            </Button>
-            <div>
-              <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                {s.track?.title}
-              </div>
-              <h1 className="text-base sm:text-lg font-bold">
-                #{s.order_index} — {s.title}
-              </h1>
-            </div>
-          </div>
+      <div className="p-4 sm:p-6 pb-24 space-y-6 max-w-5xl mx-auto">
+        <XpCelebrationOverlay celebration={celebration} />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-              <Trophy className="h-4 w-4 text-amber-500" />
-              <span>Niv. {levelStats.level}</span>
-              <span>·</span>
-              <span>{levelStats.xp_points} XP</span>
+        {/* Persistent Compact Gamified Header */}
+        <StudentXpHeader levelStats={levelStats} compact />
+
+        {/* Clean Session Navigation & Progress Card */}
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-xl shrink-0"
+                onClick={() => {
+                  setSessionData(null);
+                  setMemoOpen(false);
+                  loadOverview();
+                }}
+              >
+                <ArrowLeft className="mr-1.5 h-4 w-4" />
+                Parcours
+              </Button>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  {s.track?.title} · Séance #{s.order_index}
+                </div>
+                <h2 className="truncate text-base sm:text-lg font-extrabold tracking-tight">
+                  {s.title}
+                </h2>
+              </div>
             </div>
 
             {s.student_memo && (
               <Button
                 type="button"
                 size="sm"
-                variant={memoOpen ? "default" : "outline"}
-                onClick={() => setMemoOpen((v) => !v)}
-                className="rounded-xl"
+                variant="outline"
+                onClick={() => setMemoOpen(true)}
+                className="rounded-xl border-sky-300 bg-sky-50/70 text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
               >
                 <BookOpen className="mr-1.5 h-4 w-4" />
-                {memoOpen ? "Masquer Fiche Mémo" : "Fiche Mémo"}
+                Ouvrir Fiche Mémo
               </Button>
             )}
           </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="text-muted-foreground">
+                Quêtes validées : <strong className="text-foreground">{progress.validated_tasks}/{progress.total_tasks}</strong>
+              </span>
+              <span className="font-bold text-amber-600 dark:text-amber-400">
+                {progress.earned_session_xp} / {progress.total_session_xp} XP dans cette séance
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${sessionPct}%` }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500"
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Session Progress Bar */}
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span>
-              Progression de la séance : {progress.validated_tasks} / {progress.total_tasks} quête(s) validée(s)
-            </span>
-            <span className="text-amber-600 dark:text-amber-400">
-              {progress.earned_session_xp} / {progress.total_session_xp} XP gagnés
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500"
-              style={{ width: `${sessionPct}%` }}
-            />
-          </div>
-        </div>
+        {/* 1. HIGHLIGHTED TOP CARD: ÉCHAUFFEMENT LOGIQUE (5 MIN) */}
+        {riddle && (
+          <motion.div
+            animate={riddleShake ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
+            transition={{ duration: 0.4 }}
+            className={`relative overflow-hidden rounded-3xl border-2 p-5 sm:p-6 shadow-md transition-colors ${
+              riddle.solved
+                ? "border-emerald-400/70 bg-gradient-to-br from-emerald-50/90 via-card to-teal-50/60 dark:border-emerald-700/70 dark:from-emerald-950/40 dark:via-card dark:to-teal-950/25"
+                : "border-indigo-400/60 bg-gradient-to-br from-indigo-50/90 via-card to-violet-50/70 dark:border-indigo-700/70 dark:from-indigo-950/45 dark:via-card dark:to-violet-950/30"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+                    riddle.solved
+                      ? "bg-emerald-600 text-white"
+                      : "bg-gradient-to-br from-indigo-600 to-violet-600 text-white"
+                  }`}
+                >
+                  <Brain className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                    Échauffement Logique (5 min · sans code)
+                  </div>
+                  <h3 className="text-base sm:text-lg font-extrabold">{riddle.title}</h3>
+                </div>
+              </div>
 
-        <div className={`grid grid-cols-1 gap-6 items-start ${memoOpen ? "lg:grid-cols-12" : ""}`}>
-          {/* Main Column: Riddle + Tiered Quests */}
-          <div className={memoOpen ? "lg:col-span-8 space-y-6" : "space-y-6"}>
-            {/* 1. LOGIC RIDDLE CARD */}
-            {riddle && (
-              <Card
-                className={`rounded-2xl border-2 ${
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold shadow-2xs ${
                   riddle.solved
-                    ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20"
-                    : "border-indigo-300 bg-indigo-50/30 dark:border-indigo-900 dark:bg-indigo-950/20"
+                    ? "border-emerald-300 bg-emerald-500/15 text-emerald-700 dark:border-emerald-700 dark:text-emerald-300"
+                    : "border-amber-300 bg-amber-500/15 text-amber-800 dark:border-amber-700 dark:text-amber-300"
                 }`}
               >
-                <CardHeader className="pb-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Brain className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-                      Énigme Logique du jour : {riddle.title}
-                    </CardTitle>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                        riddle.solved
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
-                          : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
-                      }`}
-                    >
-                      <Trophy className="h-3.5 w-3.5" />
-                      {riddle.solved ? `Résolue (+${riddle.xp_awarded} XP)` : `+${riddle.xp_reward} XP`}
-                    </span>
-                  </div>
-                </CardHeader>
+                <Trophy className="h-3.5 w-3.5" />
+                {riddle.solved ? `Réussie · +${riddle.xp_awarded} XP` : `+${riddle.xp_reward} XP`}
+              </span>
+            </div>
 
-                <CardContent className="space-y-3">
-                  <p className="text-sm sm:text-base leading-relaxed text-foreground">
-                    {riddle.question}
+            <p className="mt-4 text-sm sm:text-base leading-relaxed text-foreground/95">
+              {riddle.question}
+            </p>
+
+            {riddle.solved ? (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mt-4 rounded-2xl border border-emerald-300/80 bg-emerald-500/10 p-4 space-y-1.5 dark:border-emerald-800"
+              >
+                <div className="flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    Bravo ! Énigme résolue
+                    {riddleFeedback?.rank ? ` — Place #${riddleFeedback.rank} du podium !` : " !"}
+                  </span>
+                </div>
+                {(riddle.explanation || riddleFeedback?.explanation) && (
+                  <p className="text-xs sm:text-sm text-emerald-900/90 dark:text-emerald-100/85 leading-relaxed">
+                    {riddle.explanation || riddleFeedback?.explanation}
                   </p>
+                )}
+              </motion.div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <form onSubmit={handleRiddleSubmit} className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={riddleAnswer}
+                    onChange={(e) => setRiddleAnswer(e.target.value)}
+                    placeholder="Ta réponse rapide..."
+                    className="flex-1 min-w-[200px] rounded-xl border border-indigo-200 bg-background px-4 py-2.5 text-sm shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-indigo-800"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={submittingRiddle || !riddleAnswer.trim()}
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5"
+                  >
+                    {submittingRiddle ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Send className="mr-1.5 h-3.5 w-3.5" />
+                        Valider
+                      </>
+                    )}
+                  </Button>
 
-                  {riddle.solved ? (
-                    <div className="rounded-xl border border-emerald-300 bg-emerald-50/80 p-3.5 text-xs sm:text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 space-y-1">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                        Bravo ! Tu as résolu cette énigme
-                        {riddleFeedback?.rank ? ` (Place #${riddleFeedback.rank} du podium !)` : " !"}
-                      </div>
-                      {(riddle.explanation || riddleFeedback?.explanation) && (
-                        <p className="opacity-90">{riddle.explanation || riddleFeedback?.explanation}</p>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      <form onSubmit={handleRiddleSubmit} className="flex flex-wrap gap-2">
-                        <input
-                          type="text"
-                          value={riddleAnswer}
-                          onChange={(e) => setRiddleAnswer(e.target.value)}
-                          placeholder="Tape ta réponse ici..."
-                          className="flex-1 min-w-[200px] rounded-xl border border-input bg-background px-3.5 py-2 text-sm"
-                        />
-                        <Button type="submit" disabled={submittingRiddle || !riddleAnswer.trim()} className="rounded-xl">
-                          {submittingRiddle ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <>
-                              <Send className="mr-1.5 h-3.5 w-3.5" />
-                              Valider
-                            </>
-                          )}
-                        </Button>
-                        {(riddle.hint || (riddle.hints || []).length > 0) && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setShowRiddleHint((v) => !v)}
-                            className="rounded-xl"
-                          >
-                            <Lightbulb className="mr-1.5 h-3.5 w-3.5 text-amber-500" />
-                            Indice
-                          </Button>
-                        )}
-                      </form>
-
-                      {showRiddleHint && (
-                        <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                          <strong>Indice :</strong> {riddle.hint || riddle.hints?.[0]}
-                        </div>
-                      )}
-
-                      {riddleFeedback && !riddleFeedback.ok && (
-                        <div className="text-xs font-medium text-red-600 dark:text-red-400">
-                          {riddleFeedback.message}
-                        </div>
-                      )}
-                    </>
+                  {(riddle.hint || (riddle.hints || []).length > 0) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setShowRiddleHint((v) => !v)}
+                      className="rounded-xl"
+                    >
+                      <Lightbulb className="mr-1.5 h-3.5 w-3.5 text-amber-500" />
+                      {showRiddleHint ? "Masquer l'indice" : "Indice"}
+                      <ChevronDown
+                        className={`ml-1 h-3.5 w-3.5 transition-transform ${showRiddleHint ? "rotate-180" : ""}`}
+                      />
+                    </Button>
                   )}
-                </CardContent>
-              </Card>
+                </form>
+
+                {/* Collapsible Hint */}
+                <AnimatePresence>
+                  {showRiddleHint && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="rounded-xl border border-amber-300/80 bg-amber-50/90 p-3 text-xs sm:text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <strong>Indice :</strong> {riddle.hint || riddle.hints?.[0]}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {riddleFeedback && !riddleFeedback.ok && (
+                  <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                    {riddleFeedback.message}
+                  </p>
+                )}
+              </div>
             )}
+          </motion.div>
+        )}
 
-            {/* 2. TIERED QUESTS (ESSENTIEL -> AVANCÉ -> BOSS) */}
-            <div className="space-y-5">
-              {TIERS.map((tier) => {
-                const tierTasks = tasks.filter((t) => t.tier === tier.id);
-                if (tierTasks.length === 0) return null;
-                const TierIcon = tier.Icon;
+        {/* 2. VISUALLY DISTINCT TIERED QUESTS */}
+        <div className="space-y-7">
+          {TIER_CONFIG.map((tier) => {
+            const tierTasks = tasks.filter((t) => t.tier === tier.id);
+            if (tierTasks.length === 0) return null;
+            const TierIcon = tier.Icon;
+            const isBoss = tier.id === "boss";
 
-                return (
-                  <div key={tier.id} className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <TierIcon className="h-4 w-4 text-indigo-500" />
-                      <h2 className="text-sm sm:text-base font-bold">{tier.title}</h2>
-                      <span className="text-xs text-muted-foreground hidden sm:inline">
-                        — {tier.subtitle}
-                      </span>
+            return (
+              <section key={tier.id} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-xl border ${tier.badgeCls}`}
+                    >
+                      <TierIcon className="h-4 w-4" />
                     </div>
+                    <div>
+                      <h3 className="text-sm sm:text-base font-extrabold tracking-tight flex items-center gap-2">
+                        <span>{tier.sectionTitle}</span>
+                        {isBoss && <Flame className="h-4 w-4 text-orange-500" />}
+                      </h3>
+                      <p className="text-xs text-muted-foreground">{tier.subtitle}</p>
+                    </div>
+                  </div>
+                </div>
 
-                    <div className="space-y-3">
-                      {tierTasks.map((task) => {
-                        const sub = task.submission;
-                        const st = sub?.status || "todo";
-                        const isValidated = st === "validated";
-                        const isPending = st === "pending_review";
-                        const needsRevision = st === "needs_revision";
+                <div className="space-y-3">
+                  {tierTasks.map((task) => {
+                    const sub = task.submission;
+                    const st = sub?.status || "todo";
+                    const isValidated = st === "validated";
+                    const isPending = st === "pending_review";
+                    const needsRevision = st === "needs_revision";
+                    const isExpanded = Boolean(expandedTaskIds[task.id]);
 
-                        return (
-                          <Card
-                            key={task.id}
-                            className={`rounded-2xl transition ${
+                    return (
+                      <motion.div
+                        key={task.id}
+                        layout
+                        className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 ${
+                          isValidated
+                            ? "border-emerald-300/80 bg-emerald-50/40 dark:border-emerald-800/80 dark:bg-emerald-950/20"
+                            : needsRevision
+                            ? "border-amber-400 bg-amber-50/40 shadow-sm dark:border-amber-700 dark:bg-amber-950/20"
+                            : tier.cardCls
+                        }`}
+                      >
+                        {/* Header row */}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${tier.badgeCls}`}
+                              >
+                                {isBoss && <Crown className="h-3 w-3" />}
+                                {tier.label}
+                              </span>
+
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-xs font-black text-amber-700 dark:text-amber-300">
+                                <Trophy className="h-3 w-3" /> +{task.xp_reward} XP
+                              </span>
+
+                              <h4 className="text-sm sm:text-base font-bold text-foreground">
+                                {task.title}
+                              </h4>
+                            </div>
+
+                            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
+                              {task.description}
+                            </p>
+                          </div>
+
+                          {/* Status Pill */}
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
                               isValidated
-                                ? "border-emerald-300 bg-emerald-50/30 dark:border-emerald-800 dark:bg-emerald-950/15"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : isPending
+                                ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
                                 : needsRevision
-                                ? "border-amber-400 bg-amber-50/30 dark:border-amber-800 dark:bg-amber-950/15"
-                                : ""
+                                ? "bg-amber-500/20 text-amber-800 dark:text-amber-200"
+                                : "bg-muted text-muted-foreground"
                             }`}
                           >
-                            <CardContent className="p-4 space-y-3">
-                              <div className="flex flex-wrap items-start justify-between gap-2">
-                                <div className="space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${tier.badge}`}>
-                                      {tier.id === "boss" ? "Défi Boss" : tier.id === "avance" ? "Avancé" : "Essentiel"}
-                                    </span>
-                                    <h3 className="text-sm font-bold">{task.title}</h3>
-                                    <span className="inline-flex items-center gap-0.5 text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                                      <Trophy className="h-3.5 w-3.5" /> +{task.xp_reward} XP
-                                    </span>
-                                  </div>
-                                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
-                                    {task.description}
-                                  </p>
-                                </div>
+                            {isValidated ? (
+                              <>
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Validé ✅
+                              </>
+                            ) : isPending ? (
+                              <>
+                                <Clock className="h-3.5 w-3.5" /> En attente de validation
+                              </>
+                            ) : needsRevision ? (
+                              <>
+                                <AlertTriangle className="h-3.5 w-3.5" /> À corriger
+                              </>
+                            ) : (
+                              "À faire"
+                            )}
+                          </span>
+                        </div>
 
-                                <span
-                                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                                    isValidated
-                                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                      : isPending
-                                      ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                                      : needsRevision
-                                      ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                                      : "bg-muted text-muted-foreground"
+                        {/* Optional Starter Hint */}
+                        {task.starter_hint && (
+                          <div className="mt-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenHints((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                            >
+                              <Lightbulb className="h-3.5 w-3.5" />
+                              {openHints[task.id] ? "Masquer l'indice" : "Coup de pouce"}
+                            </button>
+                            {openHints[task.id] && (
+                              <div className="mt-1.5 rounded-xl border border-amber-300/60 bg-amber-50/70 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                {task.starter_hint}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Highlighted Teacher Feedback */}
+                        {sub?.teacher_feedback && (
+                          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-400/70 bg-amber-100/70 p-3 text-xs sm:text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+                            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                            <div>
+                              <span className="font-bold">Commentaire du professeur : </span>
+                              <span>{sub.teacher_feedback}</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Action Footer / Expandable Clean Submission Area */}
+                        {!isValidated && (
+                          <div className="mt-3.5 border-t border-border/60 pt-3">
+                            {!isExpanded ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] text-muted-foreground">
+                                  {isPending
+                                    ? "Ton prof va vérifier ta quête en classe pour débloquer les XP."
+                                    : "Termine la quête sur VS Code puis soumets-la pour gagner tes XP."}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={isBoss ? "default" : isPending ? "outline" : "default"}
+                                  onClick={() =>
+                                    setExpandedTaskIds((prev) => ({ ...prev, [task.id]: true }))
+                                  }
+                                  className={`rounded-xl ${
+                                    isBoss && !isPending
+                                      ? "bg-gradient-to-r from-amber-500 to-orange-600 text-white hover:brightness-105"
+                                      : ""
                                   }`}
                                 >
-                                  {isValidated ? (
-                                    <>
-                                      <CheckCircle2 className="h-3.5 w-3.5" /> Validée (+{sub.xp_awarded} XP)
-                                    </>
-                                  ) : isPending ? (
-                                    <>
-                                      <Clock className="h-3.5 w-3.5" /> En attente prof
-                                    </>
-                                  ) : needsRevision ? (
-                                    <>
-                                      <AlertTriangle className="h-3.5 w-3.5" /> À corriger
-                                    </>
-                                  ) : (
-                                    "À faire"
-                                  )}
-                                </span>
+                                  <Code2 className="mr-1.5 h-3.5 w-3.5" />
+                                  {isPending
+                                    ? "Modifier ma soumission"
+                                    : isBoss
+                                    ? "Relever le Défi Boss"
+                                    : "Soumettre ma quête"}
+                                </Button>
                               </div>
-
-                              {task.starter_hint && (
-                                <div>
-                                  <button
+                            ) : (
+                              <motion.div
+                                initial={{ opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="space-y-2.5"
+                              >
+                                <label className="block text-xs font-semibold text-muted-foreground">
+                                  Ton code, lien ou message pour le professeur :
+                                </label>
+                                <textarea
+                                  rows={3}
+                                  value={taskDrafts[task.id] ?? ""}
+                                  onChange={(e) =>
+                                    setTaskDrafts((prev) => ({ ...prev, [task.id]: e.target.value }))
+                                  }
+                                  placeholder="Colle ton extrait de code ici (ou écris « Terminé sur VS Code — prêt pour vérification »)..."
+                                  className="w-full rounded-xl border border-slate-700/60 bg-[#1E1E1E] p-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                                />
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                  <Button
                                     type="button"
+                                    size="sm"
+                                    variant="ghost"
                                     onClick={() =>
-                                      setOpenHints((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                                      setExpandedTaskIds((prev) => ({ ...prev, [task.id]: false }))
                                     }
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 hover:underline"
                                   >
-                                    <Lightbulb className="h-3.5 w-3.5" />
-                                    {openHints[task.id] ? "Masquer l'indice" : "Besoin d'un indice ?"}
-                                  </button>
-                                  {openHints[task.id] && (
-                                    <p className="mt-1 rounded-lg bg-amber-50/70 p-2.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                                      {task.starter_hint}
-                                    </p>
-                                  )}
+                                    Réduire
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={submittingTaskId === task.id}
+                                    onClick={() => handleTaskSubmit(task)}
+                                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  >
+                                    {submittingTaskId === task.id ? (
+                                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Send className="mr-1.5 h-3.5 w-3.5" />
+                                    )}
+                                    {needsRevision ? "Renvoyer la correction" : "Envoyer au professeur"}
+                                  </Button>
                                 </div>
-                              )}
-
-                              {sub?.teacher_feedback && (
-                                <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                                  <strong>Retour du professeur :</strong> {sub.teacher_feedback}
-                                </div>
-                              )}
-
-                              {!isValidated && (
-                                <div className="space-y-2 pt-1">
-                                  <textarea
-                                    rows={2}
-                                    value={taskDrafts[task.id] ?? ""}
-                                    onChange={(e) =>
-                                      setTaskDrafts((prev) => ({ ...prev, [task.id]: e.target.value }))
-                                    }
-                                    placeholder="Colle ton code, un lien ou écris « Fait sur VS Code — prêt pour vérification »..."
-                                    className="w-full rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs"
-                                  />
-                                  <div className="flex justify-end">
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      disabled={submittingTaskId === task.id}
-                                      onClick={() => handleTaskSubmit(task)}
-                                      className="rounded-xl"
-                                    >
-                                      {submittingTaskId === task.id ? (
-                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                      ) : (
-                                        <Send className="mr-1.5 h-3.5 w-3.5" />
-                                      )}
-                                      {isPending
-                                        ? "Mettre à jour ma soumission"
-                                        : needsRevision
-                                        ? "Renvoyer ma correction"
-                                        : "Soumettre au professeur"}
-                                    </Button>
-                                  </div>
-                                </div>
-                              )}
-                            </CardContent>
-                          </Card>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Side Panel: Synthetic Student Memo (1-click always accessible) */}
-          {memoOpen && s.student_memo && (
-            <div className="lg:col-span-4 lg:sticky lg:top-4">
-              <Card className="rounded-2xl border-sky-300 dark:border-sky-800">
-                <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                    <CardTitle className="text-sm">Fiche Mémo — #{s.order_index}</CardTitle>
-                  </div>
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => setMemoOpen(false)}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </CardHeader>
-                <CardContent className="p-4 max-h-[75vh] overflow-y-auto">
-                  <SimpleMarkdownBlock content={s.student_memo} />
-                </CardContent>
-              </Card>
-            </div>
-          )}
+                              </motion.div>
+                            )}
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
+
+        {/* Floating Quick-Access Button + Slide-Over Memo Drawer */}
+        <StudentMemoDrawer
+          open={memoOpen}
+          onOpen={() => setMemoOpen(true)}
+          onClose={() => setMemoOpen(false)}
+          sessionTitle={s.title}
+          orderIndex={s.order_index}
+          content={s.student_memo}
+        />
       </div>
     );
   }
 
-  /* ==================== TRACKS & SESSIONS OVERVIEW ==================== */
+  /* ==================== VIEW 1: TRACKS & VISUAL TIMELINE ROADMAP ==================== */
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
-      {/* Gamified Hero Banner */}
-      <div className="rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 p-6 text-white shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
-              <Gamepad2 className="h-3.5 w-3.5" />
-              Académie Pratique & Gamifiée · Espace Informatique
-            </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-              Niveau {levelStats.level} — {levelStats.level_title}
-            </h1>
-            <p className="text-xs sm:text-sm text-indigo-100/90">
-              Résous l’énigme du jour, consulte ta fiche mémo et enchaîne les quêtes Essentiel, Avancé et Défis Boss !
-            </p>
-          </div>
+      <XpCelebrationOverlay celebration={celebration} />
 
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-white/10 px-4 py-2.5 text-center backdrop-blur-xs">
-              <div className="text-xl font-black text-amber-300">{levelStats.xp_points}</div>
-              <div className="text-[10px] uppercase tracking-wider text-indigo-100">XP Total</div>
-            </div>
-            <div className="rounded-2xl bg-white/10 px-4 py-2.5 text-center backdrop-blur-xs">
-              <div className="text-xl font-black text-emerald-300">{overview?.validated_quests ?? 0}</div>
-              <div className="text-[10px] uppercase tracking-wider text-indigo-100">Quêtes</div>
-            </div>
-            <div className="rounded-2xl bg-white/10 px-4 py-2.5 text-center backdrop-blur-xs">
-              <div className="text-xl font-black text-purple-200">{overview?.solved_riddles ?? 0}</div>
-              <div className="text-[10px] uppercase tracking-wider text-indigo-100">Énigmes</div>
-            </div>
-          </div>
-        </div>
+      {/* Persistent Gamified XP Header */}
+      <StudentXpHeader
+        levelStats={levelStats}
+        validatedQuests={overview?.validated_quests ?? 0}
+        solvedRiddles={overview?.solved_riddles ?? 0}
+      />
 
-        {/* XP progress bar to next level */}
-        <div className="mt-5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-indigo-100">
-            <span>Progression vers le niveau suivant</span>
-            <span className="font-bold">
-              {levelStats.next_level_xp
-                ? `${levelStats.xp_points} / ${levelStats.next_level_xp} XP (${levelStats.progress_percent}%)`
-                : "Niveau maximum atteint !"}
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/20">
-            <div
-              className="h-full rounded-full bg-amber-400 transition-all duration-500"
-              style={{ width: `${levelStats.progress_percent}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Restriction Alert if student space is restricted */}
+      {/* Restriction Alert */}
       {overview?.restricted && (
-        <div className="flex items-center gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+        <div className="flex items-center gap-3 rounded-2xl border border-red-300 bg-red-50/90 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
           <ShieldAlert className="h-5 w-5 shrink-0" />
           <span>
             Ton accès à l’Académie Pratique est temporairement restreint par ton professeur. Toutes les séances sont verrouillées pour le moment.
@@ -631,124 +733,215 @@ export default function StudentAcademyPage() {
         </div>
       )}
 
-      {/* Track Tabs */}
+      {/* Track Switcher Cards */}
       {tracks.length === 0 ? (
-        <Card className="rounded-2xl border-dashed">
-          <CardContent className="p-10 text-center text-sm text-muted-foreground">
+        <Card className="rounded-3xl border-dashed">
+          <CardContent className="p-12 text-center text-sm text-muted-foreground">
             Aucun parcours disponible pour le moment.
           </CardContent>
         </Card>
       ) : (
-        <>
-          <div className="flex flex-wrap gap-2">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {tracks.map((t) => {
               const active = activeTrack && t.id === activeTrack.id;
+              const isWeb = t.language === "html_css";
+              const completedSessions = (t.sessions || []).filter(
+                (s) => s.unlocked && s.total_tasks > 0 && s.validated_tasks >= s.total_tasks
+              ).length;
+
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTrackId(String(t.id))}
-                  className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold transition ${
+                  className={`group relative overflow-hidden rounded-3xl border-2 p-5 text-left transition-all duration-200 ${
                     active
-                      ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                      : "border-border bg-card hover:bg-muted"
+                      ? isWeb
+                        ? "border-sky-500 bg-gradient-to-br from-sky-50 via-card to-cyan-50/60 shadow-md dark:from-sky-950/40 dark:via-card dark:to-cyan-950/25"
+                        : "border-indigo-500 bg-gradient-to-br from-indigo-50 via-card to-violet-50/60 shadow-md dark:from-indigo-950/40 dark:via-card dark:to-violet-950/25"
+                      : "border-border bg-card hover:border-indigo-300 hover:shadow-sm"
                   }`}
                 >
-                  <Sparkles className="h-4 w-4" />
-                  <span>{t.title}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${
-                      active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {t.unlocked_count}/{t.total_sessions}
-                  </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          isWeb
+                            ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                            : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                        }`}
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        {isWeb ? "HTML5 & CSS3" : "Python & Flask"}
+                      </span>
+                      <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
+                        {t.title}
+                      </h2>
+                      {t.description && (
+                        <p className="text-xs text-muted-foreground line-clamp-2">{t.description}</p>
+                      )}
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <div className="text-sm font-black text-foreground">
+                        {t.unlocked_count}/{t.total_sessions}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">ouvertes</div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+                    <span>{completedSessions} séance(s) terminée(s)</span>
+                    <span className={active ? "font-bold text-indigo-600 dark:text-indigo-400" : ""}>
+                      {active ? "Parcours sélectionné" : "Afficher le parcours →"}
+                    </span>
+                  </div>
                 </button>
               );
             })}
           </div>
 
+          {/* Visual Roadmap / Timeline of Sessions */}
           {activeTrack && (
-            <div className="space-y-3">
-              {activeTrack.description && (
-                <p className="text-sm text-muted-foreground">{activeTrack.description}</p>
-              )}
+            <div className="relative pl-6 sm:pl-9 space-y-4">
+              {/* Vertical timeline connector line */}
+              <div className="pointer-events-none absolute left-2.5 sm:left-4 top-3 bottom-3 w-0.5 rounded-full bg-gradient-to-b from-indigo-500/60 via-border to-border/40" />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(activeTrack.sessions || []).map((s) => {
-                  const unlocked = Boolean(s.unlocked);
-                  const allDone = unlocked && s.total_tasks > 0 && s.validated_tasks >= s.total_tasks;
+              {(activeTrack.sessions || []).map((s, idx) => {
+                const unlocked = Boolean(s.unlocked);
+                const completed = unlocked && s.total_tasks > 0 && s.validated_tasks >= s.total_tasks;
+                const taskPct =
+                  s.total_tasks > 0 ? Math.round((s.validated_tasks / s.total_tasks) * 100) : 0;
 
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      disabled={!unlocked || sessionLoading}
-                      onClick={() => unlocked && openSession(s.id)}
-                      className={`group flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
-                        unlocked
-                          ? allDone
-                            ? "border-emerald-300 bg-emerald-50/40 hover:shadow-md dark:border-emerald-800 dark:bg-emerald-950/20"
-                            : "border-border bg-card hover:border-indigo-400 hover:shadow-md"
-                          : "border-border/60 bg-muted/40 opacity-65 cursor-not-allowed"
+                return (
+                  <motion.div
+                    key={s.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(idx * 0.03, 0.3), duration: 0.25 }}
+                    className="relative"
+                  >
+                    {/* Timeline Node Dot */}
+                    <div
+                      className={`absolute -left-6 sm:-left-9 top-5 flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-full border-2 shadow-xs transition ${
+                        completed
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : unlocked
+                          ? "border-indigo-500 bg-indigo-600 text-white ring-4 ring-indigo-500/15"
+                          : "border-border bg-muted text-muted-foreground"
                       }`}
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${
-                              unlocked
-                                ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300"
-                                : "bg-muted text-muted-foreground"
+                      {completed ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      ) : unlocked ? (
+                        <Unlock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      ) : (
+                        <Lock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      )}
+                    </div>
+
+                    {/* Session Card */}
+                    <div
+                      onClick={() => unlocked && !sessionLoading && openSession(s.id)}
+                      role={unlocked ? "button" : undefined}
+                      tabIndex={unlocked ? 0 : -1}
+                      onKeyDown={(e) => {
+                        if (unlocked && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          openSession(s.id);
+                        }
+                      }}
+                      className={`group rounded-2xl border p-4 sm:p-5 transition-all duration-200 ${
+                        completed
+                          ? "cursor-pointer border-emerald-300/80 bg-emerald-50/35 hover:border-emerald-400 hover:shadow-md dark:border-emerald-800/70 dark:bg-emerald-950/15"
+                          : unlocked
+                          ? "cursor-pointer border-indigo-300/80 bg-card shadow-sm hover:-translate-y-0.5 hover:border-indigo-500 hover:shadow-lg dark:border-indigo-800/80"
+                          : "cursor-not-allowed select-none border-border/60 bg-muted/45 opacity-60 backdrop-blur-[1px]"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Séance {s.order_index}
+                            </span>
+
+                            {completed ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 className="h-3 w-3" /> Terminée
+                              </span>
+                            ) : unlocked ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                                <Unlock className="h-3 w-3" /> Ouverte
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                <Lock className="h-3 w-3" /> Verrouillée
+                              </span>
+                            )}
+
+                            {unlocked && s.riddle_solved && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px] font-bold text-purple-700 dark:text-purple-300">
+                                <Brain className="h-3 w-3" /> Énigme ✓
+                              </span>
+                            )}
+                          </div>
+
+                          <h3
+                            className={`text-sm sm:text-base font-extrabold tracking-tight ${
+                              !unlocked ? "text-muted-foreground blur-[0.3px]" : "text-foreground"
                             }`}
                           >
-                            {s.order_index}
-                          </span>
-
-                          {unlocked ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                              <Unlock className="h-3 w-3" /> Ouverte
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                              <Lock className="h-3 w-3" /> Verrouillée
-                            </span>
-                          )}
+                            {s.title}
+                          </h3>
                         </div>
 
-                        <h3 className="text-sm font-bold leading-snug">{s.title}</h3>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
                         {unlocked ? (
-                          <>
-                            <div className="flex items-center gap-2 text-muted-foreground">
-                              <span>
-                                {s.validated_tasks}/{s.total_tasks} quêtes
-                              </span>
-                              {s.riddle_solved && (
-                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                  · Énigme ✓
-                                </span>
-                              )}
-                            </div>
-                            <span className="inline-flex items-center font-semibold text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                              Ouvrir <ChevronRight className="h-4 w-4" />
-                            </span>
-                          </>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={sessionLoading}
+                            className={`rounded-xl shrink-0 ${
+                              completed
+                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                            }`}
+                          >
+                            <Play className="mr-1.5 h-3.5 w-3.5" />
+                            {completed ? "Revoir la séance" : "Lancer la séance"}
+                            <ChevronRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                          </Button>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            Déverrouillée par le professeur en séance
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            Ouverte en classe par ton prof
                           </span>
                         )}
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
+
+                      {unlocked && (
+                        <div className="mt-3.5 flex items-center gap-3">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                completed ? "bg-emerald-500" : "bg-indigo-500"
+                              }`}
+                              style={{ width: `${taskPct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                            {s.validated_tasks}/{s.total_tasks} quêtes
+                            {s.pending_tasks > 0 ? ` · ${s.pending_tasks} en attente` : ""}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );
