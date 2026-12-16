@@ -5,6 +5,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import SidebarNotificationsLink from "../../components/notifications/SidebarNotificationsLink.jsx";
 import SidebarInformatiqueLink from "../../components/informatique/SidebarInformatiqueLink.jsx";
+import SidebarAcademyLink from "../../components/academy/SidebarAcademyLink.jsx";
 import ElabApi from "../../services/api/ElabApi.js";
 import { LOGIN_ROUTE } from "../../router/pahts.js";
 
@@ -126,8 +127,9 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
         </ul>
 
         {/* Espace Informatique (visible uniquement aux classes d'Informatique) */}
-        <div className="mt-2 px-1">
+        <div className="mt-2 px-1 space-y-1">
           <SidebarInformatiqueLink collapsed={collapsed} />
+          <SidebarAcademyLink collapsed={collapsed} />
         </div>
 
         {/* Notifications */}

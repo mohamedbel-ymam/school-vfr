@@ -1,0 +1,387 @@
+{
+  "title": "Python — Des Bases au Web (Flask)",
+  "slug": "python-vers-web",
+  "language": "python",
+  "color": "indigo",
+  "order_index": 2,
+  "description": "Passer des bases de Python (variables, conditions, boucles, listes, fonctions) à une vraie application web modulaire avec dictionnaires, JSON, exceptions et Flask.",
+  "sessions": [
+    {
+      "order_index": 1,
+      "title": "P1 : Découverte de Python & VS Code",
+      "logic_riddle": {
+        "title": "Les 2 portes",
+        "question": "Tu es face à 2 portes : l'une mène au trésor, l'autre à un piège. Devant chaque porte il y a un gardien : l'un dit toujours la vérité, l'autre ment toujours, mais tu ne sais pas qui est qui. Tu ne peux poser qu'UNE question. Si tu demandes à un gardien 'Quelle porte l'autre gardien me dirait-il de prendre pour le trésor ?', dois-tu prendre la porte qu'il te désigne ou l'AUTRE ?",
+        "hint": "Teste les deux cas : si tu parles au menteur, ou si tu parles à celui qui dit vrai.",
+        "accepted_answers": ["l'autre", "autre", "l autre", "la porte opposee", "la porte opposée"],
+        "explanation": "Dans les deux cas, le gardien te désignera la porte du piège ! Il suffit donc de prendre l'autre porte.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Transition & VS Code", "notes": "Faire le lien avec la logique déjà connue (blocs -> texte). Ouvrir VS Code, vérifier l'interpréteur Python et créer premier.py." },
+          { "time": "0:04-0:10", "phase": "Démo Live", "notes": "Coder print(), commentaires #, variables, opérations (+, -, *, /, //, %, **) et input() avec conversion int()." },
+          { "time": "0:10-0:15", "phase": "Pièges à éviter", "notes": "Oublier les guillemets dans print(), oublier int() autour de input() avant de faire une addition, et expliquer l'importance de l'indentation (4 espaces)." }
+        ],
+        "live_demo_code": "# Premier programme Python\nnom = input(\"Ton prénom : \")\nage = int(input(\"Ton âge : \"))\nprint(\"Bonjour\", nom, \"! Dans 10 ans tu auras\", age + 10, \"ans.\")",
+        "common_pitfalls": ["Oublier les parenthèses ou guillemets dans print()", "Additionner directement le résultat de input() sans int()", "Mettre des espaces inutiles au début d'une ligne"]
+      },
+      "student_memo": "### Afficher & Demander\n```python\n# Ceci est un commentaire\nnom = input(\"Ton nom : \")\nage = int(input(\"Ton âge : \")) # Conversion en entier\nprint(\"Bonjour\", nom, \"tu as\", age, \"ans\")\n```\n### Opérateurs\n`+` (addition), `-` (soustraction), `*` (multiplication), `/` (division), `//` (division entière), `%` (reste), `**` (puissance).",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Calculatrice express", "description": "Créer deux variables contenant des nombres, calculer leur addition, soustraction, multiplication et division, puis afficher chaque résultat avec un message clair." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Dialogue interactif", "description": "Demander le nom de l'utilisateur et son activité préférée avec input(), répondre avec un message personnalisé, puis lui poser une seconde question." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 120, "title": "Calculateur d'âge futur", "description": "Demander l'année de naissance, convertir en entier avec int(), et afficher l'âge actuel ainsi que l'âge en 2050." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Convertisseur de secondes", "description": "Demander un nombre total de secondes (ex: 3665) et afficher combien cela fait d'heures, de minutes et de secondes restantes grâce à // et %." }
+      ]
+    },
+    {
+      "order_index": 2,
+      "title": "P2 : Variables, Types & Opérateurs",
+      "logic_riddle": {
+        "title": "Les 8 billes",
+        "question": "Tu as 8 billes identiques, mais l'une d'elles est légèrement plus lourde que les autres. Tu disposes d'une balance à deux plateaux. Quel est le nombre MINIMUM de pesées nécessaires pour être sûr à 100% de trouver la bille la plus lourde ?",
+        "hint": "Ne divise pas les billes en 4 et 4... essaie en 3 groupes !",
+        "accepted_answers": ["2", "2 pesees", "2 pesées", "deux"],
+        "explanation": "2 pesées suffisent : on pèse 3 billes contre 3 billes. Si c'est égal, la lourde est parmi les 2 restantes (1 pesée). Sinon, on prend le groupe de 3 le plus lourd et on pèse 1 contre 1.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Règles & Types", "notes": "Règles de nommage (pas d'espace, pas de chiffre au début, age != Age). Les 4 types : int, float, str, bool + fonction type()." },
+          { "time": "0:04-0:10", "phase": "Conversions & Chaînes", "notes": "Démo int(), float(), str(). Concaténation de texte (+) et répétition (*), ex: \"*\" * 10." },
+          { "time": "0:10-0:15", "phase": "Erreurs classiques", "notes": "Provoquer volontairement ValueError (int(\"hello\")) et TypeError (\"2\" + 3) pour qu'ils reconnaissent ces messages." }
+        ],
+        "live_demo_code": "prix = float(input(\"Prix : \"))\nprint(type(prix))\nprint(\"-\" * 20)\nprint(\"Total : \" + str(prix * 2) + \" DH\")",
+        "common_pitfalls": ["Utiliser une virgule (12,5) au lieu d'un point (12.5) pour un float", "Concaténer un str et un int avec + sans str()"]
+      },
+      "student_memo": "### Les 4 Types de base\n- `int` : entier (`17`, `-5`)\n- `float` : décimal (`1.75`, `12.99`)\n- `str` : texte (`\"Python\"`)\n- `bool` : booléen (`True`, `False`)\n### Conversions & Texte\n```python\nint(\"42\")    # -> 42\nfloat(\"12.5\") # -> 12.5\nstr(42)       # -> \"42\"\n\"-\" * 10      # -> \"----------\"\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Aire d'un rectangle", "description": "Demander la longueur et la largeur, convertir en float(), calculer l'aire et afficher le résultat." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Convertisseur Température", "description": "Créer convertisseur_temp.py qui demande une température en Celsius et la convertit en Fahrenheit (F = C * 9/5 + 32)." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 120, "title": "Pyramide d'étoiles", "description": "Afficher une pyramide centrée de base 15 étoiles en utilisant la répétition de chaînes (*) pour les espaces et les étoiles." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Ticket de caisse formaté", "description": "Demander le nom d'un produit, son prix unitaire et sa quantité, puis afficher un joli ticket encadré avec '=' * 30, le sous-total, la TVA (20%) et le total TTC." }
+      ]
+    },
+    {
+      "order_index": 3,
+      "title": "P3 : Conditions (if, elif, else)",
+      "logic_riddle": {
+        "title": "Les 3 amis",
+        "question": "Ali, Sara et Youssef ont chacun une couleur préférée différente : Rouge, Bleu ou Vert. Ali n'aime pas le Rouge. Sara adore le Vert. Quelle est la couleur préférée de Youssef ?",
+        "hint": "Élimine les couleurs une par une en commençant par Sara.",
+        "accepted_answers": ["rouge", "le rouge"],
+        "explanation": "Sara = Vert. Il reste Rouge et Bleu. Comme Ali n'aime pas le Rouge, Ali = Bleu. Donc Youssef = Rouge.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:05", "phase": "Syntaxe if/elif/else", "notes": "Coder un exemple simple de note ou d'âge. Insister sur les deux-points (:) et les 4 espaces d'indentation." },
+          { "time": "0:05-0:11", "phase": "Comparaisons & Logique", "notes": "Rappeler == vs =, !=, <=, >=. Expliquer and (tous vrais), or (au moins un vrai), not (inverse) et leur priorité (not > and > or)." },
+          { "time": "0:11-0:15", "phase": "Pièges à éviter", "notes": "Confondre = (affectation) et == (comparaison), mettre une condition après else:." }
+        ],
+        "live_demo_code": "age = int(input(\"Âge : \"))\netudiant = input(\"Carte étudiante (oui/non) : \")\nif age < 12:\n    print(\"Tarif : 4€\")\nelif age <= 17 or etudiant == \"oui\":\n    print(\"Tarif : 6€\")\nelse:\n    print(\"Tarif : 10€\")",
+        "common_pitfalls": ["Écrire if x = 5: au lieu de if x == 5:", "Oublier les deux-points : à la fin du if/elif/else", "Mauvaise indentation"]
+      },
+      "student_memo": "### Structure Conditionnelle\n```python\nif x > 10:\n    print(\"Grand\")\nelif x == 10:\n    print(\"Égal\")\nelse:\n    print(\"Petit\")\n```\n### Opérateurs\n- Comparaison : `==`, `!=`, `<`, `>`, `<=`, `>=`\n- Logiques : `and`, `or`, `not` (Priorité : `not` > `and` > `or`)",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Inverse sécurisé", "description": "Lire un nombre réel x et afficher son inverse 1/x. Si x vaut 0, afficher 'L'inverse n'existe pas pour 0'." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Orientation scolaire", "description": "Demander l'âge : 6-10 Primaire, 11-14 Collège, 15-17 Lycée, 18+ Université. Si < 3, afficher 'Âge invalide'." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 120, "title": "Tarif Cinéma", "description": "Demander l'âge et la carte étudiante (oui/non) : <12 ans = 4€, 12-17 ou étudiant = 6€, 18-64 = 10€, 65+ = 5€." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Facture Photocopie", "description": "Un centre facture 0,25 DH les 10 premières photocopies, 0,20 DH les 20 suivantes et 0,10 DH au-delà. Calculer et afficher la facture exacte pour N photocopies." }
+      ]
+    },
+    {
+      "order_index": 4,
+      "title": "P4 : Boucles (for & while)",
+      "logic_riddle": {
+        "title": "Le nénuphar magique (Variante)",
+        "question": "Une bactérie se divise en 2 toutes les minutes. On met 1 bactérie dans un bocal à 12h00. À 13h00, le bocal est plein. Si on avait mis 2 bactéries dès le départ à 12h00, à quelle heure le bocal aurait-il été plein ?",
+        "hint": "Avec 2 bactéries au départ, tu gagnes combien de minutes par rapport à 1 bactérie ?",
+        "accepted_answers": ["12h59", "12:59"],
+        "explanation": "Mettre 2 bactéries au départ revient simplement à sauter la toute première minute ! Le bocal sera donc plein 1 minute plus tôt, à 12h59.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:05", "phase": "Boucle for & range()", "notes": "Quand on connaît le nombre de tours. Montrer range(5), range(1, 6) et range(2, 10, 2)." },
+          { "time": "0:05-0:10", "phase": "Boucle while", "notes": "Quand on répète tant qu'une condition est vraie (ex: mot de passe). Insister sur compteur += 1 pour éviter la boucle infinie." },
+          { "time": "0:10-0:15", "phase": "break & continue", "notes": "Démo rapide : break = quitter la boucle immédiatement, continue = sauter ce tour." }
+        ],
+        "live_demo_code": "for i in range(1, 11):\n    if i % 2 == 0:\n        continue\n    print(i)\n\nmdp = \"\"\nwhile mdp != \"1234\":\n    mdp = input(\"Code secret : \")",
+        "common_pitfalls": ["Oublier que range(1, 10) s'arrête à 9", "Créer une boucle while infinie en oubliant de modifier la variable de condition (Ctrl+C pour stopper)"]
+      },
+      "student_memo": "### Boucle `for`\n```python\nfor i in range(5):        # 0, 1, 2, 3, 4\nfor i in range(1, 6):     # 1, 2, 3, 4, 5\nfor i in range(0, 10, 2): # 0, 2, 4, 6, 8\n```\n### Boucle `while` + Contrôle\n```python\nwhile condition:\n    if stop: break       # Sort de la boucle\n    if sauter: continue  # Passe au tour suivant\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Nombres impairs", "description": "Afficher tous les nombres impairs entre 1 et N (saisi par l'utilisateur) sur une seule ligne." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Somme des positifs", "description": "Demander N nombres un à un et calculer la somme uniquement des nombres positifs (ignorer les négatifs avec continue)." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 130, "title": "Validateur de mot de passe", "description": "Redemander un mot de passe avec while tant qu'il ne contient pas au moins 6 caractères ET au moins un chiffre." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 250, "title": "Nombre Mystère (Chaud/Froid)", "description": "Utiliser import random (1 à 100). Indiquer 'Trop grand/petit' (écart > 20), 'Plus grand/petit' (10 à 20), 'Tu es proche' (<= 10), et arrêter avec break en affichant le nombre d'essais." }
+      ]
+    },
+    {
+      "order_index": 5,
+      "title": "P5 : Listes (Bases & Méthodes)",
+      "logic_riddle": {
+        "title": "Le train",
+        "question": "Un train électrique roule vers le nord à 100 km/h. Le vent souffle vers l'est à 30 km/h. Dans quelle direction part la fumée ?",
+        "hint": "Relis bien les 3 premiers mots de l'énigme...",
+        "accepted_answers": ["aucune", "pas de fumee", "pas de fumée", "y a pas de fumee", "il n'y a pas de fumée"],
+        "explanation": "C'est un train électrique : il ne produit pas de fumée !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:05", "phase": "Créer & Indexer", "notes": "Déclarer notes = [12, 15, 9, 18]. Indices commencent à 0. Montrer IndexError si on dépasse." },
+          { "time": "0:05-0:10", "phase": "Méthodes clés", "notes": "Démo rapide : append(), insert(), remove(), pop(), sort(), reverse(), len()." },
+          { "time": "0:10-0:15", "phase": "Remplir & Parcourir", "notes": "Montrer les 2 boucles (for note in notes: et for i in range(len(notes)):) + remplir une liste vide [] avec input()." }
+        ],
+        "live_demo_code": "notes = []\nn = int(input(\"Combien de notes ? \"))\nfor i in range(n):\n    notes.append(float(input(\"Note : \")))\nnotes.sort()\nprint(\"Triées :\", notes, \"Total :\", len(notes))",
+        "common_pitfalls": ["Oublier que le premier élément est à l'indice 0", "Écrire notes = notes.sort() (sort() modifie la liste sur place et renvoie None)"]
+      },
+      "student_memo": "### Manipuler une liste\n```python\nL = [12, 15, 9]\nL[0]            # 12 (premier élément)\nL.append(18)    # Ajoute à la fin\nL.insert(1, 14) # Insère à l'indice 1\nL.remove(9)     # Supprime la valeur 9\nL.pop(0)        # Supprime l'indice 0\nL.sort()        # Trie par ordre croissant\nlen(L)          # Nombre d'éléments\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Saisie & Longueur", "description": "Demander N entiers à l'utilisateur, les stocker dans une liste avec append(), puis afficher la liste, le premier élément, le dernier et len()." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Compteur de pairs", "description": "À partir d'une liste d'entiers, afficher uniquement les nombres pairs et compter combien il y en a." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 140, "title": "Statistiques de classe", "description": "Saisir N notes dans une liste puis calculer et afficher la moyenne, la meilleure note et la plus faible." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Tri Admis / Non Admis", "description": "Lire les notes d'une classe et les répartir automatiquement dans deux nouvelles listes séparées : admis (>= 10) et non_admis (< 10), puis afficher les deux listes triées." }
+      ]
+    },
+    {
+      "order_index": 6,
+      "title": "P6 : Fonctions & Méthodes de Texte",
+      "logic_riddle": {
+        "title": "L'énigme des chaussettes",
+        "question": "Dans un tiroir plongé dans le noir total, il y a 10 chaussettes noires et 10 chaussettes blanches mélangées. Combien de chaussettes dois-tu prendre AU MINIMUM pour être certain d'avoir au moins une paire de la même couleur ?",
+        "hint": "Ne pense pas au nombre total, pense au nombre de couleurs différentes.",
+        "accepted_answers": ["3", "trois", "3 chaussettes"],
+        "explanation": "Avec 3 chaussettes, au pire tu prends 1 noire et 1 blanche, donc la 3e complétera forcément une paire !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:06", "phase": "Fonctions & return", "notes": "Syntaxe def nom(param):, différence paramètre vs argument. Insister sur la différence capitale entre print() (affiche) et return (renvoie une valeur réutilisable)." },
+          { "time": "0:06-0:12", "phase": "Méthodes de texte (Strings)", "notes": "Démo : .lower(), .upper(), .strip() (nettoyer espaces), .split() (découper en liste de mots), .isdigit() et .isalpha()." },
+          { "time": "0:12-0:15", "phase": "Pièges à éviter", "notes": "Définir une fonction sans jamais l'appeler, oublier de stocker le résultat d'un return dans une variable." }
+        ],
+        "live_demo_code": "def nettoyer(texte):\n    return texte.strip().lower()\n\nphrase = \"   Python Est Genial   \"\nmots = nettoyer(phrase).split()\nprint(mots, \"->\", len(mots), \"mots\")",
+        "common_pitfalls": ["Oublier les parenthèses () lors de l'appel", "Mettre du code après return (il ne sera jamais exécuté)"]
+      },
+      "student_memo": "### Fonctions\n```python\ndef addition(a, b):\n    return a + b\nres = addition(4, 6) # res vaut 10\n```\n### Méthodes de Texte (`str`)\n- `.lower()` / `.upper()` : minuscules / majuscules\n- `.strip()` : enlève les espaces au début et à la fin\n- `.split()` : découpe en liste de mots\n- `.isdigit()` / `.isalpha()` : vérifie si chiffres / lettres uniquement",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Fonctions Math", "description": "Créer une fonction double(n) qui retourne 2*n et une fonction maximum(a, b) qui retourne le plus grand des deux nombres." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Nettoyeur de saisie", "description": "Créer une fonction qui demande un texte, supprime les espaces inutiles (.strip()) et retourne le texte en minuscules (.lower())." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Analyseur Météo", "description": "À partir de \"temperature:24.5; humidite:65; pression:1013\", créer extraire_valeur(bloc) et analyser_meteo(donnees) avec .split(\";\") et une alerte 'Chaleur' si temp > 25." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 250, "title": "Système Anti-Plagiat / Modérateur", "description": "Créer censurer_mot(mot, liste_noire) et moderateur_texte(texte, liste_noire) pour remplacer automatiquement les mots interdits ([\"cheat\", \"hack\", \"nul\"]) par '***' quelle que soit la casse." }
+      ]
+    },
+    {
+      "order_index": 7,
+      "title": "P7 : Dictionnaires & Listes de Dictionnaires",
+      "logic_riddle": {
+        "title": "Le nénuphar inversé (Le code)",
+        "question": "Si 5 machines mettent 5 minutes pour fabriquer 5 objets, combien de minutes mettent 100 machines pour fabriquer 100 objets ?",
+        "hint": "Combien de minutes met UNE seule machine pour fabriquer UN seul objet ?",
+        "accepted_answers": ["5", "5 minutes", "cinq"],
+        "explanation": "Chaque machine travaille en parallèle et met 5 minutes pour faire 1 objet. Donc 100 machines font 100 objets en 5 minutes !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Pourquoi les dicts ?", "notes": "Comparer produit = [\"Farine\", 12.5, 45] (fragile) vs {\"nom\": \"Farine\", \"prix\": 12.5, \"stock\": 45} (clair par clé)." },
+          { "time": "0:04-0:10", "phase": "CRUD & Parcours", "notes": "Démo : lire p[\"nom\"], modifier, ajouter clé, del, tester if \"prix\" in p:, parcourir avec .items()." },
+          { "time": "0:10-0:15", "phase": "Le Graal : Liste de Dicts", "notes": "Montrer produits = [{...}, {...}] et la boucle for p in produits: print(p[\"nom\"]). Expliquer que c'est la base du Web/JSON." }
+        ],
+        "live_demo_code": "produits = [\n    {\"nom\": \"Farine\", \"prix\": 12.5, \"stock\": 45},\n    {\"nom\": \"Sucre\", \"prix\": 10.0, \"stock\": 30}\n]\nfor p in produits:\n    print(p[\"nom\"], \"-\", p[\"prix\"], \"DH\")",
+        "common_pitfalls": ["Oublier les guillemets autour du nom de la clé : produit[nom] au lieu de produit[\"nom\"]", "Accéder à une clé inexistante (KeyError)"]
+      },
+      "student_memo": "### Dictionnaire (Clé : Valeur)\n```python\np = {\"nom\": \"Farine\", \"prix\": 12.5, \"stock\": 45}\nprint(p[\"nom\"])          # Lire\np[\"stock\"] = 40          # Modifier\np[\"cat\"] = \"Épicerie\"    # Ajouter\ndel p[\"cat\"]             # Supprimer\nfor cle, val in p.items():\n    print(cle, \":\", val)\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Fiche Livre", "description": "Créer un dictionnaire livre (titre, auteur, prix), afficher une phrase complète, puis ajouter dynamiquement la clé nombre_pages et réafficher." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "État du Stock", "description": "Créer un dictionnaire produit électronique (nom, prix, stock) et afficher 'Produit disponible' ou 'Rupture de stock'." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Classe d'étudiants", "description": "Créer une liste de 4 dictionnaires étudiants (nom, age, note). Afficher tous les étudiants, indiquer qui est admis (>=10) et calculer la moyenne de la classe." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 250, "title": "Gestionnaire de Commandes E-commerce", "description": "Écrire une fonction commander(produit, quantite) qui déduit la quantité du stock sans jamais passer en négatif et affiche le stock avant et après." }
+      ]
+    },
+    {
+      "order_index": 8,
+      "title": "P8 : Persistance des Données — Format JSON",
+      "logic_riddle": {
+        "title": "L'hôtel complet",
+        "question": "Qu'est-ce qui a des villes mais pas de maisons, des montagnes mais pas d'arbres, et de l'eau mais pas de poissons ?",
+        "hint": "Tu l'utilises souvent sur ton téléphone pour te repérer.",
+        "accepted_answers": ["carte", "une carte", "map", "google maps", "plan"],
+        "explanation": "Une carte (géographique) !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "RAM vs Disque", "notes": "Fermer le script = toutes les variables en RAM disparaissent. Il faut écrire sur le disque dur en JSON." },
+          { "time": "0:04-0:11", "phase": "Démo json.dump & json.load", "notes": "Importer json. Écrire avec with open(..., \"w\", encoding=\"utf-8\") et json.dump(..., ensure_ascii=False, indent=4). Lire avec \"r\" et json.load()." },
+          { "time": "0:11-0:15", "phase": "Différences Python/JSON", "notes": "Noter au tableau : True->true, False->false, None->null. Annoncer FileNotFoundError si le fichier n'existe pas encore." }
+        ],
+        "live_demo_code": "import json\nproduits = [{\"nom\": \"Farine\", \"prix\": 12.5}]\nwith open(\"produits.json\", \"w\", encoding=\"utf-8\") as f:\n    json.dump(produits, f, ensure_ascii=False, indent=4)\n\nwith open(\"produits.json\", \"r\", encoding=\"utf-8\") as f:\n    data = json.load(f)\nprint(data)",
+        "common_pitfalls": ["Confondre \"w\" (écrire/écraser) et \"r\" (lire)", "Oublier ensure_ascii=False (les accents deviennent illisibles)"]
+      },
+      "student_memo": "### Sauvegarder (`dump`) & Charger (`load`)\n```python\nimport json\n# Sauvegarder\nwith open(\"data.json\", \"w\", encoding=\"utf-8\") as f:\n    json.dump(donnees, f, ensure_ascii=False, indent=4)\n# Charger\nwith open(\"data.json\", \"r\", encoding=\"utf-8\") as f:\n    donnees = json.load(f)\n```\n**Python -> JSON :** `True`->`true`, `False`->`false`, `None`->`null`.",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Sauvegarder & Lire une liste", "description": "Sauvegarder une liste de 3 prénoms dans prenoms.json, puis lire ce fichier dans un second temps et afficher chaque prénom." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Fichier Étudiants", "description": "Créer une liste de 3 dictionnaires d'étudiants (nom, classe, note) et la sauvegarder proprement (indent=4) dans etudiants.json." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 140, "title": "Fonctions Persistance Boutique", "description": "Pour un magasin électronique (nom, prix, stock), créer deux fonctions réutilisables : sauvegarder_donnees(donnees, fichier) et charger_donnees(fichier)." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Ajout persistant", "description": "Écrire un programme qui charge produits.json, demande à l'utilisateur un nouveau produit via input(), l'ajoute à la liste et re-sauvegarde le fichier JSON." }
+      ]
+    },
+    {
+      "order_index": 9,
+      "title": "P9 : Robustesse — Gestion des Exceptions (try / except)",
+      "logic_riddle": {
+        "title": "La pièce de monnaie",
+        "question": "Un homme est né en 1995 et est mort en 1995, pourtant il avait 25 ans au moment de sa mort. Comment est-ce possible ?",
+        "hint": "1995 n'est pas forcément une année...",
+        "accepted_answers": ["chambre", "numero de chambre", "numéro de chambre", "chambre 1995", "hopital", "hôpital"],
+        "explanation": "1995 était le numéro de sa chambre d'hôpital !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Le crash", "notes": "Lancer int(input()) et taper 'seize' -> ValueError. Un vrai logiciel ne doit jamais crasher devant l'utilisateur." },
+          { "time": "0:04-0:11", "phase": "Démo try / except", "notes": "Protéger 3 cas : ValueError (mauvaise saisie), ZeroDivisionError (division par 0) et FileNotFoundError (JSON inexistant -> retourner [])." },
+          { "time": "0:11-0:15", "phase": "finally", "notes": "Expliquer rapidement le bloc finally (s'exécute toujours, erreur ou pas)." }
+        ],
+        "live_demo_code": "import json\ntry:\n    with open(\"produits.json\", \"r\", encoding=\"utf-8\") as f:\n        produits = json.load(f)\nexcept FileNotFoundError:\n    produits = []\nfinally:\n    print(\"Chargement terminé.\")",
+        "common_pitfalls": ["Utiliser un except: vide qui cache toutes les erreurs sans distinction", "Mettre trop de code dans le bloc try"]
+      },
+      "student_memo": "### Protéger son code\n```python\ntry:\n    n = int(input(\"Nombre : \"))\n    print(10 / n)\nexcept ValueError:\n    print(\"Entrez un nombre valide !\")\nexcept ZeroDivisionError:\n    print(\"Division par zéro impossible !\")\nfinally:\n    print(\"Fin.\")\n```\n**Erreurs fréquentes :** `ValueError`, `ZeroDivisionError`, `FileNotFoundError`, `JSONDecodeError`, `IndexError`.",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Âge blindé", "description": "Demander l'âge de l'utilisateur et gérer ValueError en affichant 'Erreur : vous devez entrer un âge valide'." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Division sécurisée", "description": "Demander deux nombres et afficher leur division en gérant à la fois ValueError et ZeroDivisionError." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 140, "title": "Lecture JSON auto-réparatrice", "description": "Écrire charger_donnees(fichier) qui essaie de lire un fichier JSON ; s'il n'existe pas (FileNotFoundError), elle le crée automatiquement avec une liste vide [] et retourne []." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Boucle de saisie infaillible", "description": "Combiner while True et try/except pour créer une fonction demander_prix() qui redemande tant que l'utilisateur n'a pas entré un nombre décimal strictement positif." }
+      ]
+    },
+    {
+      "order_index": 10,
+      "title": "P10 : Architecture Professionnelle — La Modularité",
+      "logic_riddle": {
+        "title": "Les 3 médecins",
+        "question": "Un médecin a un frère qui est avocat. Pourtant, l'avocat n'a pas de frère. Comment est-ce possible ?",
+        "hint": "Ne fais pas de supposition sur le genre du médecin.",
+        "accepted_answers": ["femme", "une femme", "sa soeur", "soeur", "sœur", "c'est une femme", "le medecin est une femme"],
+        "explanation": "Le médecin est une femme (c'est la sœur de l'avocat) !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Analogie du Restaurant", "notes": "Un fichier de 300 lignes devient ingérable. Restaurant : Cuisine (moteur.py) vs Serveur (main.py)." },
+          { "time": "0:04-0:11", "phase": "Démo Multi-fichiers", "notes": "Créer 2 fichiers dans le même dossier : moteur.py (fonctions métier) et main.py (import moteur ou from moteur import ...)." },
+          { "time": "0:11-0:15", "phase": "Plan du Mini-Inventaire", "notes": "Dessiner l'arborescence : mini_inventaire/ -> main.py, moteur.py, produits.json." }
+        ],
+        "live_demo_code": "# Dans moteur.py\ndef saluer(nom):\n    return f\"Bonjour {nom}\"\n\n# Dans main.py\nimport moteur\nprint(moteur.saluer(\"Sara\"))",
+        "common_pitfalls": ["Ne pas placer les deux fichiers .py dans le même dossier", "Oublier d'enregistrer moteur.py avant de lancer main.py"]
+      },
+      "student_memo": "### Séparer son projet\n```\nmini_inventaire/\n├── main.py       # Menu & interaction utilisateur\n├── moteur.py     # Fonctions logique & JSON\n└── produits.json # Données\n```\n### Importer ses fonctions\n```python\nfrom moteur import charger_donnees, sauvegarder_donnees\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Premier module", "description": "Créer outils.py contenant une fonction dire_bonjour(nom), puis l'importer et l'appeler depuis main.py." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Module Calculatrice", "description": "Créer calcul.py avec addition, soustraction, multiplication et division, puis les utiliser dans un menu dans main.py." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "To-Do List Modulaire", "description": "Séparer une To-Do List en moteur.py (ajouter, afficher, marquer_terminee, charger, sauvegarder) et main.py (menu)." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 280, "title": "Mini-Inventaire Complet", "description": "Construire le projet inventaire_modulaire/ (main.py + moteur.py + produits.json) permettant d'afficher, ajouter, rechercher un produit et sauvegarder automatiquement." }
+      ]
+    },
+    {
+      "order_index": 11,
+      "title": "P11 : Interface Web Statique — HTML/CSS",
+      "logic_riddle": {
+        "title": "L'énigme de l'horloge",
+        "question": "Si tu es dans une pièce avec une seule allumette, et devant toi il y a une bougie, une lampe à huile et un poêle à bois, qu'allumes-tu EN PREMIER ?",
+        "hint": "Comment fais-tu pour allumer quoi que ce soit ?",
+        "accepted_answers": ["allumette", "l'allumette", "l allumette", "une allumette"],
+        "explanation": "L'allumette ! Sans l'allumer en premier, tu ne peux rien allumer d'autre.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Sortir du terminal", "notes": "Les utilisateurs ne veulent pas d'un terminal noir : ils veulent des champs, des boutons et une liste claire." },
+          { "time": "0:04-0:11", "phase": "Démo HTML rapide", "notes": "Créer index.html pour le Mini-Inventaire : <h1>, <p>, <form>, <input>, <button> et une liste de produits." },
+          { "time": "0:11-0:15", "phase": "Touche CSS", "notes": "Ajouter un style propre rapide (police, centrage, bouton coloré) pour préparer l'intégration Flask de la prochaine séance." }
+        ],
+        "live_demo_code": "<h1>Mini Inventaire</h1>\n<p>Gestion simple des produits</p>\n<form>\n  <input type=\"text\" placeholder=\"Nom du produit\">\n  <button>Ajouter</button>\n</form>",
+        "common_pitfalls": ["Oublier de fermer une balise HTML", "Ouvrir le mauvais fichier dans le navigateur"]
+      },
+      "student_memo": "### Balises essentielles pour l'interface\n```html\n<h1>Mini Inventaire</h1>\n<p>Description</p>\n<form>\n  <input type=\"text\" placeholder=\"Nom du produit\">\n  <input type=\"number\" placeholder=\"Prix\">\n  <button type=\"submit\">Ajouter</button>\n</form>\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Page d'accueil Inventaire", "description": "Créer index.html avec un titre <h1>, un paragraphe descriptif et un formulaire contenant 3 champs (Nom, Prix, Stock) et un bouton Ajouter." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Tableau des produits", "description": "Ajouter sous le formulaire un tableau HTML affichant 3 produits d'exemple (Farine, Sucre, Huile)." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 130, "title": "Design propre CSS", "description": "Styliser la page (couleurs, bordures arrondies, bouton avec effet :hover) pour qu'elle ressemble à une vraie application web." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Barre de recherche UI", "description": "Ajouter une barre de recherche en haut de la page et des badges visuels de couleur (vert = en stock, rouge = rupture) dans le tableau." }
+      ]
+    },
+    {
+      "order_index": 12,
+      "title": "P12 : Le Serveur Web — Introduction à Flask",
+      "logic_riddle": {
+        "title": "Les 4 frères",
+        "question": "Le père de Youssef a 4 fils : Nord, Sud, Est... Comment s'appelle le quatrième fils ?",
+        "hint": "Relis les 4 premiers mots de l'énigme !",
+        "accepted_answers": ["youssef"],
+        "explanation": "Youssef ! C'est le père de Youssef.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Client / Serveur", "notes": "Schéma au tableau : Navigateur (Client) -> demande / -> Flask (Serveur Python) -> renvoie index.html." },
+          { "time": "0:04-0:10", "phase": "Installation & 1re Route", "notes": "Terminal : pip install flask. Coder app.py avec @app.route(\"/\") et app.run(debug=True). Ouvrir http://127.0.0.1:5000." },
+          { "time": "0:10-0:15", "phase": "Dossier templates/", "notes": "Créer le dossier templates/ (nom exact obligatoire !), y glisser index.html et utiliser render_template(\"index.html\")." }
+        ],
+        "live_demo_code": "from flask import Flask, render_template\napp = Flask(__name__)\n\n@app.route(\"/\")\ndef accueil():\n    return render_template(\"index.html\")\n\nif __name__ == \"__main__\":\n    app.run(debug=True)",
+        "common_pitfalls": ["Faute d'orthographe au dossier templates/ (ex: template sans s)", "Oublier de lancer le serveur dans le terminal avant d'ouvrir 127.0.0.1:5000"]
+      },
+      "student_memo": "### Structure Flask obligatoire\n```\nprojet_flask/\n├── app.py\n└── templates/\n    └── index.html\n```\n### Code minimal (`app.py`)\n```python\nfrom flask import Flask, render_template\napp = Flask(__name__)\n@app.route(\"/\")\ndef accueil():\n    return render_template(\"index.html\")\napp.run(debug=True)\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Serveur en ligne", "description": "Installer Flask, créer app.py et afficher 'Bonjour depuis Flask' sur http://127.0.0.1:5000." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Afficher son HTML", "description": "Créer le dossier templates/, y placer index.html et l'afficher via render_template()." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 140, "title": "Site Multi-routes", "description": "Ajouter deux nouvelles routes /a-propos et /contact renvoyant chacune leur propre page HTML avec des liens de navigation entre elles." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Variables Python vers HTML", "description": "Passer une variable titre et une liste de produits depuis app.py vers index.html via render_template(\"index.html\", titre=..., produits=...)." }
+      ]
+    },
+    {
+      "order_index": 13,
+      "title": "P13 : Formulaires POST, Jinja & Projet Final",
+      "logic_riddle": {
+        "title": "L'énigme finale du développeur",
+        "question": "Plus on m'enlève, plus je deviens grand. Qui suis-je ?",
+        "hint": "Pense à ce que tu fais dans le sol avec une pelle.",
+        "accepted_answers": ["trou", "un trou", "le trou"],
+        "explanation": "Un trou ! Plus on enlève de la terre, plus le trou est grand.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "GET vs POST", "notes": "GET = demander/afficher une page. POST = envoyer des données (formulaire) au serveur." },
+          { "time": "0:04-0:10", "phase": "Connecter le Formulaire", "notes": "Dans HTML : <form action=\"/ajouter\" method=\"POST\"> + attribut name=\"...\" obligatoire. Dans Flask : request.form[\"nom\"] + redirect(\"/\")." },
+          { "time": "0:10-0:15", "phase": "Jinja2 dans HTML", "notes": "Montrer {{ produit.nom }} et {% for produit in produits %} ... {% endfor %} pour afficher la vraie liste JSON dans la page." }
+        ],
+        "live_demo_code": "@app.route(\"/ajouter\", methods=[\"POST\"])\ndef ajouter():\n    nom = request.form[\"nom\"]\n    prix = float(request.form[\"prix\"])\n    # Appeler moteur.py puis redirect(\"/\")\n    return redirect(\"/\")",
+        "common_pitfalls": ["Oublier l'attribut name=\"...\" sur les <input> HTML", "Oublier methods=[\"POST\"] dans @app.route()"]
+      },
+      "student_memo": "### Formulaire HTML vers Flask\n```html\n<form action=\"/ajouter\" method=\"POST\">\n  <input type=\"text\" name=\"nom\" required>\n  <button type=\"submit\">Ajouter</button>\n</form>\n```\n### Boucle Jinja dans HTML\n```html\n{% for p in produits %}\n  <p>{{ p.nom }} - {{ p.prix }} DH</p>\n{% endfor %}\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 75, "title": "Formulaire Contact POST", "description": "Créer un formulaire de contact (nom, email, message) envoyé en POST vers /contact et afficher les valeurs reçues dans le terminal avec print()." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 100, "title": "Affichage dynamique Jinja", "description": "Charger produits.json dans la route / et afficher tous les produits dans index.html grâce à {% for produit in produits %}." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 180, "title": "Mini-Inventaire Web Complet", "description": "Connecter app.py, moteur.py, produits.json et templates/index.html : ajouter un produit depuis le navigateur le sauvegarde en JSON et rafraîchit la liste." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 350, "title": "Suppression & Déploiement", "description": "Ajouter un bouton 'Supprimer' à côté de chaque produit (route POST /supprimer) et pousser le projet complet sur GitHub." }
+      ]
+    }
+  ]
+}

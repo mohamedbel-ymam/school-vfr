@@ -62,6 +62,8 @@ class User extends Authenticatable
         'avatar_reviewed_at' => 'datetime',
         'is_approved'        => 'boolean',
         'approved_at'        => 'datetime',
+        'academy_xp_points'  => 'integer',
+        'academy_restricted' => 'boolean',
     ];
 
     /**
@@ -134,6 +136,12 @@ class User extends Authenticatable
     public function pushSubscriptions()
     {
         return $this->hasMany(PushSubscription::class, 'user_id');
+    }
+
+    // Informatique session enrollments (approved enrollment required for Academy student access)
+    public function infoSessionEnrollments()
+    {
+        return $this->hasMany(InfoSessionEnrollment::class, 'user_id');
     }
 
     /* -----------------------------------------------------------------

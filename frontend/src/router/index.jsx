@@ -69,6 +69,9 @@ const AdminAttendanceDegrees = lazy(() => import("../components/admin/pages/atte
 const AdminAttendanceDegreePage = lazy(() => import("../components/admin/pages/attendance/AdminAttendanceDegreePage.jsx"));
 const AttendanceScanner = lazy(() => import("@/components/admin/attendance/AttendanceScanner.jsx"));
 const SmartScanPage = lazy(() => import("@/components/smart-scan/SmartScanPage.jsx"));
+const AcademyControlPage = lazy(() => import("@/components/academy/AcademyControlPage.jsx"));
+const AcademyLiveSessionPage = lazy(() => import("@/components/academy/AcademyLiveSessionPage.jsx"));
+const StudentAcademyPage = lazy(() => import("@/components/academy/StudentAcademyPage.jsx"));
 const AdminDocuments = lazy(() => import("@/components/admin/pages/AdminDocuments.jsx"));
 const AdminDevoirs = lazy(() => import("@/components/admin/pages/AdminDevoirs.jsx"));
 const SendNotification = lazy(() => import("@/components/admin/pages/SendNotification.jsx"));
@@ -176,6 +179,7 @@ export const router = createBrowserRouter([
               { path: "notes", element: withSuspense(StudentNotesPage) },
               { path: "discipline", element: withSuspense(StudentDisciplinePage) },
               { path: "elab", element: withSuspense(ElabHubPage) },
+              { path: "academie", element: withSuspense(StudentAcademyPage) },
               {
                 path: "elab/sandbox/:slug",
                 element: (
@@ -237,6 +241,8 @@ export const router = createBrowserRouter([
               { path: "attendance", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "attendance/:degreeId", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "elab", element: withSuspense(ElabHubPage) },
+              { path: "academie", element: withSuspense(AcademyControlPage) },
+              { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
               {
                 path: "elab/sandbox/:slug",
                 element: (
@@ -300,6 +306,8 @@ export const router = createBrowserRouter([
               { path: "notes/resultats/:degreeId", element: withSuspense(AdminGradesResultsDegree) },
               { path: "discipline", element: withSuspense(AdminDisciplineDashboard) },
               { path: "elab", element: withSuspense(ElabHubPage) },
+              { path: "academie", element: withSuspense(AcademyControlPage) },
+              { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
               {
                 path: "elab/sandbox/:slug",
                 element: (

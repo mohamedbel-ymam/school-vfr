@@ -39,6 +39,9 @@ use App\Http\Controllers\Api\Dashboard\ParentDashboardSummaryController;
 use App\Http\Controllers\Api\Dashboard\StudentDashboardSummaryController;
 use App\Http\Controllers\Api\Dashboard\TeacherDashboardSummaryController;
 use App\Http\Controllers\Api\AttendanceReadController;
+use App\Http\Controllers\Api\Academy\AcademyLiveController;
+use App\Http\Controllers\Api\Academy\AcademyStudentController;
+use App\Http\Controllers\Api\Academy\AcademyTeacherController;
 use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\Info\InfoAccessController;
 use App\Http\Controllers\Api\Info\InfoLessonController;
@@ -519,6 +522,50 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::get('children/{child}/ratings',   ChildRatingsController::class);
         Route::get('elab/children/{child}/labs', [ParentLabController::class, 'childLabs']);
     });
+
+    /* ------------- Académie Pratique & Gamifiée (Phase 1 : Contrôle Professeur) ------------- */
+    Route::prefix('academy/teacher')
+        ->middleware('role:teacher|admin|superadmin')
+        ->group(function () {
+            Route::get('context', [AcademyTeacherController::class, 'context']);
+
+            // Parcours (Tracks)
+            Route::get('tracks',                 [AcademyTeacherController::class, 'listTracks']);
+            Route::post('tracks',                [AcademyTeacherController::class, 'storeTrack']);
+            Route::put('tracks/{track}',         [AcademyTeacherController::class, 'updateTrack']);
+            Route::delete('tracks/{track}',      [AcademyTeacherController::class, 'destroyTrack']);
+            Route::get('tracks/{track}/matrix',  [AcademyTeacherController::class, 'matrix']);
+
+            // Séances (Sessions)
+            Route::post('tracks/{track}/sessions', [AcademyTeacherController::class, 'storeSession']);
+            Route::put('sessions/{session}',       [AcademyTeacherController::class, 'updateSession']);
+            Route::delete('sessions/{session}',    [AcademyTeacherController::class, 'destroySession']);
+
+            // Tâches illimitées (essentiel / avance / boss)
+            Route::post('sessions/{session}/tasks', [AcademyTeacherController::class, 'storeTask']);
+            Route::put('tasks/{task}',              [AcademyTeacherController::class, 'updateTask']);
+            Route::delete('tasks/{task}',           [AcademyTeacherController::class, 'destroyTask']);
+
+            // Contrôle d'accès fin (classe/groupe + overrides individuels élèves informatique validés)
+            Route::put('sessions/{session}/access',            [AcademyTeacherController::class, 'setSessionAccess']);
+            Route::put('students/{student}/session-access',    [AcademyTeacherController::class, 'setStudentSessionAccess']);
+            Route::patch('students/{student}/restriction',     [AcademyTeacherController::class, 'toggleStudentRestriction']);
+
+            // Phase 2 : Mode Séance en classe (Projecteur Énigme/Podium, Support Prof 15m, File de validation)
+            Route::get('sessions/{session}/live',              [AcademyLiveController::class, 'live']);
+            Route::post('submissions/{submission}/review',     [AcademyLiveController::class, 'reviewSubmission']);
+        });
+
+    /* ------------- Académie Pratique & Gamifiée (Phase 2 : Vue Élève — Informatique validés uniquement) ------------- */
+    Route::prefix('academy/student')
+        ->middleware('role:student')
+        ->group(function () {
+            Route::get('access',                       [AcademyStudentController::class, 'access']);
+            Route::get('tracks',                       [AcademyStudentController::class, 'tracks']);
+            Route::get('sessions/{session}',           [AcademyStudentController::class, 'showSession']);
+            Route::post('sessions/{session}/riddle',   [AcademyStudentController::class, 'submitRiddle']);
+            Route::post('tasks/{task}/submit',         [AcademyStudentController::class, 'submitTask']);
+        });
 
     /* ------------- Espace Informatique (Strict Isolation) ------------- */
     Route::get('informatique/access', InfoAccessController::class);

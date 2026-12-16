@@ -1,0 +1,271 @@
+{
+  "title": "Développement Web — HTML & CSS",
+  "slug": "web-html-css",
+  "language": "html_css",
+  "color": "sky",
+  "order_index": 1,
+  "description": "Maîtriser la structure HTML5 et la mise en page moderne CSS3 (Box Model, Grid, Flexbox, Animations).",
+  "sessions": [
+    {
+      "order_index": 1,
+      "title": "W1 : Bases HTML & VS Code",
+      "logic_riddle": {
+        "title": "Le code du cadenas",
+        "question": "Un cadenas s'ouvre avec un nombre à 3 chiffres. Indice 1 : 682 (un chiffre est bon et bien placé). Indice 2 : 614 (un chiffre est bon mais mal placé). Indice 3 : 206 (deux chiffres sont bons mais mal placés). Quel est le code ?",
+        "hint": "Regarde le chiffre 6 : il apparaît dans les 3 indices, peut-il être bon ?",
+        "accepted_answers": ["042"],
+        "explanation": "6 est impossible (Indice 1 et 2 se contredisent). Donc 2 est bon et bien placé en 3e position (Indice 1). Dans l'indice 3, 0 est donc bon et va en 1re position. Dans l'indice 2, 4 est bon et va en 2e position : 042.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:03", "phase": "Cadrage", "notes": "Différence Front-end (visible : HTML/CSS/JS) vs Back-end (serveur/BDD). HTML = le squelette." },
+          { "time": "0:03-0:10", "phase": "Démo Live VS Code", "notes": "Créer index.html, taper ! + Tab pour la structure <!DOCTYPE html>, montrer h1..h6, p, strong, em, a href et img src. Lancer Live Server." },
+          { "time": "0:10-0:15", "phase": "Pièges à éviter", "notes": "Balise non fermée </p>, oublier Ctrl+S avant de rafraîchir, mauvais chemin d'image." }
+        ],
+        "live_demo_code": "<!DOCTYPE html>\n<html>\n<body>\n  <h1>Mon Premier Site</h1>\n  <p>Bienvenue sur <strong>mon site</strong> en <em>HTML</em>.</p>\n  <a href=\"https://google.com\">Visiter Google</a>\n</body>\n</html>",
+        "common_pitfalls": ["Oublier la balise fermante </balise>", "Oublier d'enregistrer (Ctrl+S)", "Écrire le contenu en dehors de <body>"]
+      },
+      "student_memo": "### Structure minimale\n```html\n<!DOCTYPE html>\n<html>\n  <head><title>Ma page</title></head>\n  <body>\n    <h1>Titre principal</h1>\n    <p>Texte avec <strong>gras</strong> et <em>italique</em>.</p>\n    <a href=\"https://exemple.com\">Mon lien</a>\n    <img src=\"image.jpg\" alt=\"Description\">\n  </body>\n</html>\n```\n**Raccourcis VS Code :** `Ctrl+S` (Sauvegarder), `Ctrl+Z` (Annuler).",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Ma première page", "description": "Créer un fichier index.html valide avec un titre <h1> (nom de ton site) et deux paragraphes <p> de présentation." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 50, "title": "Mise en valeur & Lien", "description": "Ajouter un sous-titre <h2>, mettre un mot en <strong>, un autre en <em>, et ajouter un lien <a> vers un site que tu aimes." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 100, "title": "Galerie Média", "description": "Insérer au moins 2 images pertinentes avec <img> et une balise <audio> ou <video>." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Mini-Site 2 pages", "description": "Créer une deuxième page a-propos.html et relier les deux pages entre elles avec des liens <a> pour pouvoir naviguer." }
+      ]
+    },
+    {
+      "order_index": 2,
+      "title": "W2 : Attributs, Style inline & Listes",
+      "logic_riddle": {
+        "title": "La suite mystère",
+        "question": "Quel est le prochain nombre dans cette suite logique : 2, 6, 12, 20, 30, ?",
+        "hint": "Calcule la différence entre chaque nombre et le suivant.",
+        "accepted_answers": ["42"],
+        "explanation": "On ajoute +4, puis +6, puis +8, puis +10, donc ensuite +12 : 30 + 12 = 42.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:03", "phase": "Organisation", "notes": "Vérifier l'arborescence propre sur le PC : dossier Votre_Nom > Html_Project > images." },
+          { "time": "0:03-0:10", "phase": "Démo Live", "notes": "Attributs dans la balise ouvrante : img (src relatif vs absolu, width, height, alt), attribut style (color, background-color, font-family, font-size), liste <ul><li>." },
+          { "time": "0:10-0:15", "phase": "Pièges à éviter", "notes": "Mettre les attributs dans la balise fermante, oublier les guillemets autour des valeurs, confondre <ul> (puces) et <ol> (numéros)." }
+        ],
+        "live_demo_code": "<h1 style=\"color: red; font-family: verdana;\">Mon Projet</h1>\n<img src=\"images/logo.jpg\" width=\"300\" alt=\"Logo du site\">\n<ul>\n  <li>Café</li>\n  <li>Thé</li>\n</ul>",
+        "common_pitfalls": ["Écrire les attributs dans </p> au lieu de <p>", "Chemin d'image cassé (espace ou majuscule dans le nom de fichier)"]
+      },
+      "student_memo": "### Attributs & Style inline\n```html\n<img src=\"images/photo.jpg\" width=\"400\" height=\"400\" alt=\"Description\">\n<p style=\"color: green; background-color: yellow; font-family: courier;\">Texte stylé</p>\n```\n### Listes\n```html\n<ul>\n  <li>Élément 1</li>\n  <li>Élément 2</li>\n</ul>\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Titres stylés", "description": "Créer un titre <h1> rouge centré (police Verdana) et un sous-titre <h2> bleu aligné à droite." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 50, "title": "Paragraphe & Image calibrée", "description": "Ajouter un paragraphe sur fond jaune (police Courier) et une image 400x400px avec un attribut alt." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 100, "title": "Liste thématique", "description": "Créer une liste <ul> de 7 éléments cohérents décrivant le sujet de ton site, suivie d'un lien aligné à droite en bas de page." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Liste imbriquée", "description": "Créer un sommaire avec une liste principale contenant 3 catégories, chacune ayant une sous-liste de 2 éléments." }
+      ]
+    },
+    {
+      "order_index": 3,
+      "title": "W3 : Conteneurs DIV, Tableaux & Début Formulaires",
+      "logic_riddle": {
+        "title": "Les 3 interrupteurs",
+        "question": "Tu es devant une pièce fermée avec une ampoule éteinte à l'intérieur. Dehors, il y a 3 interrupteurs. Tu ne peux ouvrir la porte qu'UNE seule fois. Comment savoir quel interrupteur allume l'ampoule ? (Réponds en 1 mot : quel indice physique utilises-tu ?)",
+        "hint": "Une ampoule ne produit pas seulement de la lumière...",
+        "accepted_answers": ["chaleur", "la chaleur", "temperature", "température", "chaud"],
+        "explanation": "On allume l'interrupteur 1 pendant 5 minutes puis on l'éteint, on allume le 2 et on entre : allumée = 2, éteinte et chaude = 1, éteinte et froide = 3.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "DIV", "notes": "Expliquer <div> comme une boîte de rangement avec class (groupe) ou id (unique)." },
+          { "time": "0:04-0:10", "phase": "Tableaux", "notes": "Coder un tableau <table> avec <tr>, <th>, <td>, bordure inline et montrer colspan=\"2\" / rowspan=\"2\"." },
+          { "time": "0:10-0:15", "phase": "Début Formulaires", "notes": "Montrer <form>, <label> et <input type=\"text\">. Insister sur l'association label + input." }
+        ],
+        "live_demo_code": "<table style=\"border: 2px solid green;\">\n  <tr><th colspan=\"2\">Contacts</th></tr>\n  <tr><td>Ali</td><td>0600000000</td></tr>\n</table>\n<form>\n  <label>Nom :</label> <input type=\"text\">\n</form>",
+        "common_pitfalls": ["Oublier <tr> autour des <td>", "Oublier de compter les cellules fusionnées avec colspan/rowspan"]
+      },
+      "student_memo": "### Boîte DIV\n```html\n<div class=\"content\" id=\"bloc1\">...</div>\n```\n### Tableau HTML\n```html\n<table style=\"border: 2px solid black;\">\n  <tr><th colspan=\"2\">En-tête fusionné</th></tr>\n  <tr><td>Cellule 1</td><td>Cellule 2</td></tr>\n</table>\n```\n### Formulaire de base\n```html\n<form><label>Nom :</label><input type=\"text\"></form>\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Sections DIV", "description": "Regrouper un grand titre, un petit titre, une image et un paragraphe dans une <div class=\"presentation\">." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Tableau 4x4", "description": "Créer un tableau de 4 lignes et 4 colonnes avec bordures visibles (ex: emploi du temps ou liste de produits)." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 120, "title": "Fusion de cellules", "description": "Modifier le tableau pour utiliser au moins un colspan=\"2\" et un rowspan=\"2\" proprement alignés." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Fiche complète", "description": "Ajouter sous le tableau une <div id=\"inscription\"> contenant un formulaire Nom, Prénom, Âge avec des bordures stylées différentes pour chaque bloc." }
+      ]
+    },
+    {
+      "order_index": 4,
+      "title": "W4 : Formulaires Avancés & Sémantique HTML5",
+      "logic_riddle": {
+        "title": "La course",
+        "question": "Tu participes à une course à pied. Juste avant la ligne d'arrivée, tu doubles le deuxième. À quelle place termines-tu ?",
+        "hint": "Ne réponds pas trop vite ! Si tu passes devant le 2e, qui est toujours devant toi ?",
+        "accepted_answers": ["2", "2e", "2eme", "2ème", "deuxieme", "deuxième"],
+        "explanation": "Si tu doubles le deuxième, tu prends sa place : tu es donc deuxième (le premier est toujours devant).",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:07", "phase": "Inputs & Attributs", "notes": "Démo rapide des types : password, email, date, number, checkbox, radio (même name!), file, submit, reset. Attributs : name, placeholder, required, maxlength." },
+          { "time": "0:07-0:10", "phase": "GET vs POST", "notes": "GET = visible dans l'URL (recherches). POST = caché dans la requête (mots de passe, gros formulaires)." },
+          { "time": "0:10-0:15", "phase": "Sémantique HTML5", "notes": "Dessiner au tableau le schéma : <header> + <nav>, <main> (<section>/<article> + <aside>), <footer>. Expliquer SEO & accessibilité." }
+        ],
+        "live_demo_code": "<header><nav><a href=\"#\">Accueil</a></nav></header>\n<main>\n  <form action=\"/traitement\" method=\"POST\">\n    <input type=\"email\" name=\"email\" placeholder=\"Votre email\" required>\n    <input type=\"radio\" name=\"genre\" value=\"H\"> Homme\n    <input type=\"radio\" name=\"genre\" value=\"F\"> Femme\n    <input type=\"submit\" value=\"Envoyer\">\n  </form>\n</main>",
+        "common_pitfalls": ["Donner des name différents à deux boutons radio (on peut alors cocher les deux)", "Oublier l'attribut name sur les inputs"]
+      },
+      "student_memo": "### Types d'Input\n`text`, `password`, `email`, `date`, `number`, `checkbox`, `radio`, `file`, `submit`, `reset`.\n**Attributs clés :** `name`, `placeholder`, `required`, `readonly`, `maxlength`.\n### Balises Sémantiques\n- `<header>` : En-tête (logo, titre, `<nav>`)\n- `<main>` : Contenu principal unique (`<section>`, `<article>`)\n- `<aside>` : Barre latérale\n- `<footer>` : Pied de page",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 60, "title": "Squelette Sémantique", "description": "Structurer une page complète avec <header>, <nav>, <main>, <section>, <aside> et <footer>." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Formulaire d'inscription complet", "description": "Créer un formulaire POST avec : nom (required, maxlength=12), email, mot de passe, date de naissance, boutons radio Homme/Femme, case à cocher CGU, boutons Reset et Submit." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 120, "title": "Upload & Contraintes", "description": "Ajouter un champ <input type=\"number\" min=\"10\" max=\"99\">, un champ <input type=\"file\"> et des placeholders clairs sur tous les champs." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 200, "title": "Blog Sémantique", "description": "Créer une page d'actualités avec 2 <article> complets dans <main>, un menu de navigation fonctionnel avec ancres (#article1) et un <aside> de liens utiles." }
+      ]
+    },
+    {
+      "order_index": 5,
+      "title": "W5 : Intro CSS, Sélecteurs & Couleurs",
+      "logic_riddle": {
+        "title": "Les nénuphars",
+        "question": "Un nénuphar double de taille chaque jour sur un lac. Au bout de 48 jours, il recouvre tout le lac. Au bout de combien de jours recouvrait-il exactement la moitié du lac ?",
+        "hint": "Réfléchis à l'envers en partant du jour 48.",
+        "accepted_answers": ["47", "47 jours", "jour 47"],
+        "explanation": "Puisqu'il double chaque jour, s'il recouvre tout le lac le jour 48, il en recouvrait exactement la moitié la veille, soit le jour 47.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Lien CSS externe", "notes": "Pourquoi le CSS externe remplace le style inline. Montrer <link rel=\"stylesheet\" href=\"style.css\"> dans <head>." },
+          { "time": "0:04-0:10", "phase": "Sélecteurs & Couleurs", "notes": "Démo : balise (p), classe (.carte), ID (#titre), universel (*). Formats couleur : HEX (#ff6347), RGB, RGBA (transparence), HSL." },
+          { "time": "0:10-0:15", "phase": "Background & Pièges", "notes": "Montrer background-image, no-repeat, fixed et le raccourci background. Pièges : oublier ; ou confondre . et #." }
+        ],
+        "live_demo_code": "body { background: #1e293b url(\"fond.png\") no-repeat fixed; color: white; }\n#titre { color: #ff6347; text-align: center; }\n.carte { background-color: rgba(255, 255, 255, 0.1); }",
+        "common_pitfalls": ["Oublier le point-virgule ; entre deux propriétés", "Confondre .classe et #id", "Mauvais chemin dans <link href=\"...\">"]
+      },
+      "student_memo": "### Lier le CSS\n`<link rel=\"stylesheet\" href=\"style.css\">` (dans `<head>`)\n### Sélecteurs\n- `h1 { ... }` : toutes les balises `<h1>`\n- `.boite { ... }` : éléments avec `class=\"boite\"`\n- `#menu { ... }` : l'élément unique avec `id=\"menu\"`\n- `* { ... }` : tous les éléments\n### Couleurs & Fond\n`#ff6347` (HEX) | `rgba(255, 99, 71, 0.5)` (Transparence) | `background: #fff url(\"img.png\") no-repeat right top;`",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Connexion CSS externe", "description": "Créer index.html et style.css, les relier, et styliser le body et le h1 avec des couleurs HEX." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 75, "title": "Classes & IDs", "description": "Créer 2 blocs avec des classes différentes (.a-propos et .contenu) et un pied de page avec un #footer unique." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Maquette Page d'accueil", "description": "Reproduire la maquette complète : en-tête (Titre + lien1 + lien2), section À propos + bloc image, formulaire stylisé (Sauvegarder / Restart) et footer." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 250, "title": "Effet Verre (Glassmorphism)", "description": "Mettre une image de fond fixe (background-attachment: fixed) et styliser les cartes avec rgba() semi-transparent par-dessus." }
+      ]
+    },
+    {
+      "order_index": 6,
+      "title": "W6 : Box Model, Positionnement & Z-index",
+      "logic_riddle": {
+        "title": "Les 3 boîtes",
+        "question": "Un marchand a 3 boîtes mal étiquetées : 'Pommes', 'Oranges', 'Mélange'. Toutes les étiquettes sont FAUSSES. Tu peux piocher 1 seul fruit dans 1 seule boîte. Dans quelle boîte dois-tu piocher pour trouver le vrai contenu des 3 ?",
+        "hint": "Commence par la boîte dont l'étiquette élimine le plus de possibilités.",
+        "accepted_answers": ["melange", "mélange", "la boite melange", "la boîte mélange"],
+        "explanation": "La boîte 'Mélange' ne peut pas contenir un mélange. Si tu pioches une pomme dedans, c'est la boîte Pommes. La boîte 'Oranges' ne pouvant contenir que des oranges est donc le Mélange, et la dernière est Oranges.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:05", "phase": "Box Model", "notes": "Expliquer les 4 couches : Content -> Padding (intérieur) -> Border -> Margin (extérieur). Ouvrir F12 (Inspecter) pour montrer le schéma en direct." },
+          { "time": "0:05-0:11", "phase": "Positionnement", "notes": "Démo : static (défaut), relative (décalage depuis sa place), absolute (par rapport au parent relative), fixed (collé à l'écran au scroll)." },
+          { "time": "0:11-0:15", "phase": "Z-index", "notes": "Montrer 2 boîtes qui se chevauchent et inverser l'ordre avec z-index: 10 vs z-index: 1." }
+        ],
+        "live_demo_code": ".boite { width: 200px; padding: 20px; border: 4px solid blue; margin: 15px; }\n.navbar { position: fixed; top: 0; left: 0; width: 100%; z-index: 100; }",
+        "common_pitfalls": ["Confondre margin (dehors) et padding (dedans)", "Utiliser top/left sur un élément static (ça ne fait rien)", "Oublier position: relative sur le parent d'un élément absolute"]
+      },
+      "student_memo": "### Box Model (de l'intérieur vers l'extérieur)\n1. `width` / `height` (Contenu)\n2. `padding` (Espace interne)\n3. `border` (Bordure)\n4. `margin` (Espace externe)\n### Positionnement\n- `static` : normal\n- `relative` : décalé par rapport à sa position normale\n- `absolute` : positionné par rapport à son parent `relative`\n- `fixed` : reste figé même quand on scrolle\n- `z-index` : gère la superposition (le plus grand est devant)",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Boîte calibrée", "description": "Créer une carte avec width: 300px, padding: 20px, border: 3px solid, et margin: 30px." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Barre fixe", "description": "Créer un en-tête <header> qui reste toujours collé en haut de l'écran (position: fixed) même quand on scrolle." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Bannière + Texte superposé", "description": "Reproduire la maquette : un logo en haut à gauche, une grande image bannière avec un titre et du texte superposés par-dessus grâce à position: absolute et z-index." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Badge de notification", "description": "Créer un bouton 'Messages' (position: relative) avec un petit rond rouge '3' placé exactement dans son coin supérieur droit (position: absolute)." }
+      ]
+    },
+    {
+      "order_index": 7,
+      "title": "W7 : Pseudo-classes & CSS Grid",
+      "logic_riddle": {
+        "title": "Le fermier et la rivière",
+        "question": "Un fermier doit traverser une rivière avec un loup, une chèvre et un chou. Sa barque ne peut contenir que lui + 1 seul passager. Sans lui, le loup mange la chèvre, et la chèvre mange le chou. Qui doit-il faire traverser EN PREMIER ?",
+        "hint": "Regarde quel couple peut rester seul sans danger.",
+        "accepted_answers": ["chevre", "chèvre", "la chevre", "la chèvre"],
+        "explanation": "La chèvre ! Le loup et le chou peuvent rester seuls ensemble sans problème.",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:04", "phase": "Pseudo-classes", "notes": "Démo rapide : a:hover (survol), button:active (clic), input:focus (saisie active)." },
+          { "time": "0:04-0:12", "phase": "CSS Grid", "notes": "Parent : display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;. Enfant : grid-column: 1 / 3; et grid-row: 1 / 3;." },
+          { "time": "0:12-0:15", "phase": "Alignement & Pièges", "notes": "Rappeler que display: grid et gap se mettent sur le PARENT, pas sur les enfants." }
+        ],
+        "live_demo_code": ".grille { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; }\n.item1 { grid-column: 1 / 3; }\nbutton:hover { background-color: orange; }",
+        "common_pitfalls": ["Mettre display: grid sur les enfants au lieu du conteneur parent", "Mettre un espace autour des deux-points dans a :hover"]
+      },
+      "student_memo": "### Pseudo-classes\n```css\na:hover { color: orange; }       /* Au survol */\nbutton:active { color: red; }    /* Au clic */\ninput:focus { border: 2px solid blue; } /* En saisie */\n```\n### CSS Grid (sur le Parent)\n```css\n.container {\n  display: grid;\n  grid-template-columns: auto auto auto;\n  gap: 15px;\n}\n.item1 { grid-column: 1 / 3; } /* S'étend sur 2 colonnes */\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Boutons réactifs", "description": "Styliser un menu et un champ input pour qu'ils changent de couleur au :hover, :active et :focus." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Grille 3 colonnes", "description": "Créer une grille CSS de 6 cartes réparties sur 3 colonnes égales avec un gap de 20px." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Layout Bento (Fusion)", "description": "Faire en sorte que la carte 1 prenne 2 colonnes (grid-column: 1 / 3) et la carte 2 prenne 2 lignes (grid-row: 1 / 3)." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 250, "title": "Tableau de bord complet", "description": "Construire une mise en page complète (Header pleine largeur, Sidebar à gauche, Contenu principal à droite, Footer pleine largeur) uniquement avec CSS Grid." }
+      ]
+    },
+    {
+      "order_index": 8,
+      "title": "W8 : CSS Flexbox",
+      "logic_riddle": {
+        "title": "Le père et le fils",
+        "question": "Un père a 40 ans et son fils a 10 ans. Dans combien d'années l'âge du père sera-t-il exactement le double de celui de son fils ?",
+        "hint": "L'écart d'âge entre eux (30 ans) ne change jamais !",
+        "accepted_answers": ["20", "20 ans", "dans 20 ans"],
+        "explanation": "Dans 20 ans, le fils aura 30 ans et le père aura 60 ans (le double).",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:03", "phase": "Grid vs Flex", "notes": "Grid = 2D (lignes + colonnes). Flexbox = 1D (aligner sur une ligne ou une colonne)." },
+          { "time": "0:03-0:11", "phase": "Démo Parent Flex", "notes": "Montrer display: flex, flex-direction (row/column), flex-wrap: wrap, justify-content (center, space-between) et align-items (center)." },
+          { "time": "0:11-0:15", "phase": "Enfants Flex", "notes": "Montrer rapidement order et flex-grow: 1 sur un enfant. Centrer parfaitement un bloc avec justify-content: center + align-items: center." }
+        ],
+        "live_demo_code": ".navbar {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n}\n.cards { display: flex; flex-wrap: wrap; gap: 20px; }",
+        "common_pitfalls": ["Oublier flex-wrap: wrap quand il y a trop d'éléments", "Confondre justify-content (axe principal) et align-items (axe transversal)"]
+      },
+      "student_memo": "### Flexbox (sur le Parent)\n```css\n.parent {\n  display: flex;\n  flex-direction: row; /* ou column */\n  flex-wrap: wrap;\n  justify-content: space-between; /* center, space-around, space-evenly */\n  align-items: center; /* flex-start, flex-end, stretch */\n}\n```\n### Sur un Enfant\n`order: 1;` | `flex-grow: 1;` | `align-self: flex-end;`",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 50, "title": "Navbar moderne", "description": "Créer une barre de navigation avec le Logo à gauche et 3 liens à droite en utilisant display: flex et justify-content: space-between." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 80, "title": "Centrage parfait", "description": "Créer une boîte de 400px de haut et centrer parfaitement un titre et un bouton au milieu (horizontalement et verticalement)." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Maquette 3 Portraits (Tech)", "description": "Reproduire la maquette : 3 cartes côte à côte en Flexbox (ex: Mark Zuckerberg, Bill Gates, Jeff Bezos) avec photo + texte, suivies du formulaire et du footer." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 220, "title": "Galerie Wrap & Order", "description": "Créer 6 cartes produits avec flex-wrap: wrap et utiliser order: -1 sur la carte 'Promo' pour la faire passer en premier sans toucher au HTML." }
+      ]
+    },
+    {
+      "order_index": 9,
+      "title": "W9 : Transitions, Animations & Responsive",
+      "logic_riddle": {
+        "title": "L'escargot dans le puits",
+        "question": "Un escargot est au fond d'un puits de 10 mètres. Chaque jour il monte de 3 mètres, mais chaque nuit il glisse de 2 mètres. Au bout de combien de jours atteint-il le sommet ?",
+        "hint": "Le dernier jour, une fois arrivé en haut, il ne glisse plus !",
+        "accepted_answers": ["8", "8 jours", "jour 8"],
+        "explanation": "Après 7 jours et 7 nuits, il est à 7 mètres. Le 8e jour, il monte de 3 mètres et atteint 10 mètres : il est sorti !",
+        "xp_reward": 30
+      },
+      "teacher_guide": {
+        "duration_minutes": 15,
+        "steps": [
+          { "time": "0:00-0:06", "phase": "Transitions & Transform", "notes": "Expliquer que transition a besoin de la propriété + durée (ex: transition: all 0.3s ease;). Combiner avec :hover et transform: scale(1.05)." },
+          { "time": "0:06-0:12", "phase": "Responsive Design", "notes": "Montrer l'outil Mobile dans F12. Écrire une media query @media (max-width: 768px) qui passe une grille/flex en colonne sur téléphone." },
+          { "time": "0:12-0:15", "phase": "Pièges à éviter", "notes": "Oublier la durée de transition (0s par défaut = aucun effet), oublier la balise meta viewport dans <head>." }
+        ],
+        "live_demo_code": ".card { transition: transform 0.3s ease, background-color 0.3s; }\n.card:hover { transform: scale(1.05); background-color: #334155; }\n@media (max-width: 768px) {\n  .cards { flex-direction: column; }\n}",
+        "common_pitfalls": ["Mettre transition dans :hover au lieu de l'état normal (l'animation coupe brutalement quand la souris sort)", "Oublier l'unité 's' ou 'ms' dans la durée"]
+      },
+      "student_memo": "### Transitions & Transform\n```css\n.bouton {\n  transition: all 0.3s ease;\n}\n.bouton:hover {\n  transform: scale(1.1); /* Agrandit de 10% */\n  background-color: #2563eb;\n}\n```\n### Responsive (Media Queries)\n```css\n@media (max-width: 768px) {\n  .container { flex-direction: column; }\n}\n```",
+      "tasks": [
+        { "order_index": 1, "tier": "essentiel", "xp_reward": 60, "title": "Bouton fluide", "description": "Créer un bouton qui change de couleur et s'agrandit légèrement (transform: scale(1.08)) avec une transition douce de 0.3s au survol." },
+        { "order_index": 2, "tier": "essentiel", "xp_reward": 90, "title": "Cartes animées", "description": "Appliquer un effet d'élévation (transform: translateY(-8px)) et un changement de bordure sur 3 cartes au survol." },
+        { "order_index": 3, "tier": "avance", "xp_reward": 150, "title": "Site 100% Responsive", "description": "Ajouter une media query @media (max-width: 768px) pour que tes 3 cartes passent automatiquement l'une en dessous de l'autre sur mobile." },
+        { "order_index": 4, "tier": "boss", "xp_reward": 300, "title": "Mini-Portfolio Déployable", "description": "Assembler toutes les notions (Sémantique + Flexbox/Grid + Transitions + Responsive) pour créer une page portfolio complète prête à être publiée sur GitHub Pages." }
+      ]
+    }
+  ]
+}
