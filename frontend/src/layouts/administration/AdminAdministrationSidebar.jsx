@@ -36,6 +36,7 @@ import {
   Bell,
   FlaskConical,
   Terminal,
+  ScanLine,
 } from "lucide-react";
 
 // Local/fallback routes — keep or replace with your actual constants
@@ -116,6 +117,7 @@ export function AdminAdministrationSidebar({ className, collapsed = false }) {
     {
       title: "Système",
       items: [
+        { label: "Scan Intelligent (IA)", to: "/admin/scan-intelligent", icon: ScanLine },
         { label: "Présence & Absences ", to: ADMIN_PRESENCE_ROUTE, icon: ShieldCheck },
         { label: "Paramètres", to: ADMIN_SETTINGS_ROUTE, icon: Settings },
       ],

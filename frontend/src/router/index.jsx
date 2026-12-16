@@ -68,6 +68,7 @@ const ManageMonthlyPlans = lazy(() => import("@/components/admin/pages/ManageMon
 const AdminAttendanceDegrees = lazy(() => import("../components/admin/pages/attendance/AdminAttendanceDegrees.jsx"));
 const AdminAttendanceDegreePage = lazy(() => import("../components/admin/pages/attendance/AdminAttendanceDegreePage.jsx"));
 const AttendanceScanner = lazy(() => import("@/components/admin/attendance/AttendanceScanner.jsx"));
+const SmartScanPage = lazy(() => import("@/components/smart-scan/SmartScanPage.jsx"));
 const AdminDocuments = lazy(() => import("@/components/admin/pages/AdminDocuments.jsx"));
 const AdminDevoirs = lazy(() => import("@/components/admin/pages/AdminDevoirs.jsx"));
 const SendNotification = lazy(() => import("@/components/admin/pages/SendNotification.jsx"));
@@ -285,6 +286,7 @@ export const router = createBrowserRouter([
               { path: "devoirs", element: withSuspense(AdminDevoirs) },
               { path: "presences", element: withSuspense(AdminAttendanceDegrees) },
               { path: "presences/scanner", element: withSuspense(AttendanceScanner) },
+              { path: "scan-intelligent", element: withSuspense(SmartScanPage) },
               { path: "presences/:degreeId", element: withSuspense(AdminAttendanceDegreePage) },
               { path: "presences/:degreeId/scanner", element: withSuspense(AttendanceScanner) },
               { path: "notifications", element: withSuspense(SendNotification) },

@@ -153,25 +153,34 @@ class ParentDashboardSummaryController extends Controller
         // 3. Teacher & administration feedback (ratings + grade comments) for selected child ONLY
         $ratings = StudentRating::query()
             ->where('student_id', $selectedChild->id)
-            ->with('rater:id,firstname,lastname')
+            ->with(['rater:id,firstname,lastname,subject_id', 'rater.subject:id,name'])
             ->orderByDesc('rated_at')
             ->orderByDesc('id')
-            ->limit(8)
+            ->limit(15)
             ->get();
 
         $avgStars = $ratings->isNotEmpty() ? round((float) $ratings->avg('stars'), 1) : null;
 
         $feedback = collect()
             ->merge(
-                $ratings->map(fn ($r) => [
-                    'id'          => "rating-{$r->id}",
-                    'source'      => $r->rater_role === 'admin' ? 'Direction' : 'Enseignant',
-                    'author'      => trim(($r->rater?->firstname ?? '') . ' ' . ($r->rater?->lastname ?? '')) ?: 'Équipe pédagogique',
-                    'stars'       => (int) $r->stars,
-                    'term'        => $r->term,
-                    'comment'     => $r->comment ?: 'Évaluation comportementale enregistrée.',
-                    'date'        => optional($r->rated_at ?? $r->created_at)->toDateString(),
-                ])
+                $ratings->map(function ($r) {
+                    $subjectLabel = $r->rater?->subject?->name;
+                    $source = $r->rater_role === 'admin'
+                        ? 'Direction'
+                        : ($subjectLabel ? "Prof · {$subjectLabel}" : 'Enseignant');
+
+                    return [
+                        'id'           => "rating-{$r->id}",
+                        'source'       => $source,
+                        'author'       => trim(($r->rater?->firstname ?? '') . ' ' . ($r->rater?->lastname ?? '')) ?: 'Équipe pédagogique',
+                        'subject_name' => $subjectLabel,
+                        'stars'        => (int) $r->stars,
+                        'term'         => $r->term,
+                        'period'       => $r->period,
+                        'comment'      => $r->comment ?: 'Évaluation comportementale enregistrée.',
+                        'date'         => optional($r->rated_at ?? $r->created_at)->toDateString(),
+                    ];
+                })
             )
             ->merge(
                 $grades->filter(fn ($g) => !empty(trim((string) $g->comment)))

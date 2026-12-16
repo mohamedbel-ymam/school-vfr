@@ -79,5 +79,14 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('info-code-submit', function (Request $request) {
             return Limit::perMinute(6)->by('info-submit:' . $request->ip());
         });
+
+        // SMART SCAN (Vision API quota protection): 20/5min per user
+        RateLimiter::for('smart-scan', function (Request $request) {
+            $key = $request->user()?->id
+                ? 'smart-scan-user:' . $request->user()->id
+                : 'smart-scan-ip:' . $request->ip();
+
+            return Limit::perMinutes(5, 20)->by($key);
+        });
     }
 }

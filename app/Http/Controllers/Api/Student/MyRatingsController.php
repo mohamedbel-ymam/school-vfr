@@ -30,6 +30,35 @@ class MyRatingsController extends Controller
             ->orderByDesc('period')
             ->paginate(20);
 
-        return response()->json($rows);
+        // Detailed per-teacher & direction evaluations (stars + written appreciation)
+        $detailsQuery = StudentRating::query()
+            ->where('student_id', $request->user()->id)
+            ->with(['rater:id,firstname,lastname,subject_id', 'rater.subject:id,name'])
+            ->orderByDesc('rated_at')
+            ->orderByDesc('id');
+
+        if ($request->filled('term')) {
+            $detailsQuery->where('term', $request->string('term'));
+        }
+        if ($request->filled('period')) {
+            $detailsQuery->where('period', $request->string('period'));
+        }
+
+        $details = $detailsQuery->limit(100)->get()->map(fn (StudentRating $r) => [
+            'id'           => $r->id,
+            'term'         => $r->term,
+            'period'       => $r->period,
+            'rated_at'     => optional($r->rated_at)->toDateString(),
+            'stars'        => (int) $r->stars,
+            'comment'      => $r->comment,
+            'rater_role'   => $r->rater_role,
+            'rater_name'   => $r->rater ? trim("{$r->rater->firstname} {$r->rater->lastname}") : ($r->rater_role === 'admin' ? 'Direction' : 'Enseignant'),
+            'subject_name' => $r->rater?->subject?->name,
+        ])->values();
+
+        $payload = $rows->toArray();
+        $payload['details'] = $details;
+
+        return response()->json($payload);
     }
 }

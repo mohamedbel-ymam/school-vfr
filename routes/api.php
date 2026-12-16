@@ -56,6 +56,7 @@ use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\Parent\ChildGradesController;
 use App\Http\Controllers\Api\Parent\ChildRatingsController;
 use App\Http\Controllers\Api\PublicLabExperimentController;
+use App\Http\Controllers\Api\SmartScanController;
 use App\Http\Controllers\Api\Registration\AdminRegistrationController;
 use App\Http\Controllers\Api\Registration\PublicRegistrationController;
 use App\Http\Controllers\Api\Student\MyAvatarController;
@@ -277,6 +278,16 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::get('attendance/weekly-sheet/data', [AttendanceSheetController::class, 'getSheetData']);
             Route::post('attendance/upload-scan',      [ScanProcessingController::class, 'uploadScan']);
             Route::post('attendance/confirm-scan',     [ScanProcessingController::class, 'confirmScan']);
+
+            // Smart Scan (AI Vision multimodal scanner for Absences, Grades & Teacher Evaluations)
+            Route::prefix('smart-scan')->group(function () {
+                Route::get('context',             [SmartScanController::class, 'context']);
+                Route::post('analyze',            [SmartScanController::class, 'analyze'])
+                    ->middleware('throttle:smart-scan');
+                Route::post('commit/absences',    [SmartScanController::class, 'commitAbsences']);
+                Route::post('commit/grades',      [SmartScanController::class, 'commitGrades']);
+                Route::post('commit/evaluations', [SmartScanController::class, 'commitEvaluations']);
+            });
 
             // Boursiers
             Route::get('boursiers',                                      [BoursierController::class, 'index']);

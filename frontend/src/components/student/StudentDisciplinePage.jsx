@@ -21,6 +21,7 @@ function StarsLine({ value }) {
 export default function StudentDisciplinePage() {
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
+  const [details, setDetails] = useState([]);
 
   const [term, setTerm] = useState("S1");
 
@@ -28,9 +29,10 @@ export default function StudentDisciplinePage() {
     setLoading(true);
     try {
       const res = await studentRatingsApi.list({ term, per_page: 50 });
-      // paginator contains rows in data
+      // paginator contains rows in data + individual teacher/admin evaluations in details
       const items = res.data?.data ?? res.data?.data?.data ?? [];
       setRows(items);
+      setDetails(Array.isArray(res.data?.details) ? res.data.details : []);
     } finally {
       setLoading(false);
     }
@@ -53,7 +55,7 @@ export default function StudentDisciplinePage() {
         <div>
           <h1 className="text-xl font-semibold">Discipline ⭐</h1>
           <div className="text-sm text-muted-foreground">
-            Résultat global (sans afficher qui a noté)
+            Résultat global et appréciations détaillées des enseignants
           </div>
         </div>
 
@@ -88,6 +90,40 @@ export default function StudentDisciplinePage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Detailed per-teacher & direction evaluations */}
+      {!loading && details.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-base font-semibold">Appréciations des enseignants & direction</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {details.map((d) => (
+              <Card key={d.id} className="rounded-2xl">
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold">{d.rater_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {d.rater_role === "admin"
+                          ? "Direction"
+                          : d.subject_name
+                          ? `Enseignant · ${d.subject_name}`
+                          : "Enseignant"}
+                        {d.rated_at ? ` • ${d.rated_at}` : d.period ? ` • ${d.period}` : ""}
+                      </div>
+                    </div>
+                    <StarsLine value={d.stars} />
+                  </div>
+                  {d.comment && (
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      {d.comment}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* History */}
       {loading ? (

@@ -64,4 +64,15 @@ return [
         'student_access_default' => filter_var(env('ELAB_STUDENT_ACCESS_DEFAULT', true), FILTER_VALIDATE_BOOL),
     ],
 
+    'smart_scan' => [
+        'driver'  => env('SMART_SCAN_DRIVER', 'gemini'), // gemini | mock
+        'timeout' => (int) env('SMART_SCAN_TIMEOUT', 45),
+        'max_mb'  => (int) env('SMART_SCAN_MAX_MB', 12),
+        'gemini'  => [
+            'api_key'  => env('GEMINI_API_KEY'),
+            'model'    => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+            'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+        ],
+    ],
+
 ];
