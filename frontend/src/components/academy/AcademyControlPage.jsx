@@ -1,35 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
-  Gamepad2,
-  Lock,
-  Unlock,
-  Plus,
-  Pencil,
-  Trash2,
-  Users,
-  ShieldAlert,
-  ShieldCheck,
-  Flame,
-  Zap,
-  CheckCircle2,
-  ListTodo,
-  Brain,
-  Presentation,
   BookOpen,
-  Trophy,
+  Brain,
+  CheckCircle2,
+  Crown,
+  Flame,
+  Gamepad2,
+  Layers,
+  ListTodo,
   Loader2,
-  Search,
-  Sparkles,
+  Pencil,
   Play,
+  Plus,
+  Presentation,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Unlock,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import AcademyTaskEditorModal from "./AcademyTaskEditorModal";
 import AcademySessionEditorModal from "./AcademySessionEditorModal";
 import AcademyStudentDrawer from "./AcademyStudentDrawer";
+import SessionLockSwitch from "./teacher/SessionLockSwitch";
+import StudentQuickPanel from "./teacher/StudentQuickPanel";
 
 export default function AcademyControlPage() {
   const navigate = useNavigate();
@@ -52,7 +52,7 @@ export default function AcademyControlPage() {
   const [studentSearch, setStudentSearch] = useState("");
 
   const [matrix, setMatrix] = useState(null);
-  const [togglingSessionId, setTogglingSessionId] = useState(null);
+  const [togglingSessionIds, setTogglingSessionIds] = useState({});
 
   // Modals & Drawers
   const [newTrackOpen, setNewTrackOpen] = useState(false);
@@ -88,7 +88,7 @@ export default function AcademyControlPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error("Impossible de charger le tableau de bord Académie.");
+      toast.error("Impossible de charger le cockpit Académie.");
     } finally {
       setLoadingCtx(false);
     }
@@ -98,12 +98,12 @@ export default function AcademyControlPage() {
     loadContext(false);
   }, [loadContext]);
 
-  const loadMatrix = useCallback(async () => {
+  const loadMatrix = useCallback(async (silent = false) => {
     if (!selectedTrackId) {
       setMatrix(null);
       return;
     }
-    setLoadingMatrix(true);
+    if (!silent) setLoadingMatrix(true);
     try {
       const res = await academyApi.getMatrix(selectedTrackId, {
         degree_id: selectedDegreeId || undefined,
@@ -112,14 +112,14 @@ export default function AcademyControlPage() {
       setMatrix(res.data);
     } catch (err) {
       console.error(err);
-      toast.error("Erreur lors du chargement des séances et élèves.");
+      if (!silent) toast.error("Erreur lors du chargement des séances et élèves.");
     } finally {
-      setLoadingMatrix(false);
+      if (!silent) setLoadingMatrix(false);
     }
   }, [selectedTrackId, selectedDegreeId, selectedGroupId]);
 
   useEffect(() => {
-    loadMatrix();
+    loadMatrix(false);
   }, [loadMatrix]);
 
   const filteredGroups = useMemo(() => {
@@ -151,6 +151,11 @@ export default function AcademyControlPage() {
     [students, selectedStudentId]
   );
 
+  const unlockedInScopeCount = useMemo(
+    () => sessions.filter((s) => s.scope_status === "unlocked").length,
+    [sessions]
+  );
+
   const handleCreateTrack = async (e) => {
     e.preventDefault();
     if (!newTrackForm.title.trim()) {
@@ -165,9 +170,7 @@ export default function AcademyControlPage() {
       setNewTrackForm({ title: "", language: "python", description: "" });
       setNewTrackOpen(false);
       await loadContext(true);
-      if (created?.id) {
-        setSelectedTrackId(String(created.id));
-      }
+      if (created?.id) setSelectedTrackId(String(created.id));
     } catch (err) {
       toast.error(err.response?.data?.message || "Erreur lors de la création du parcours.");
     } finally {
@@ -187,6 +190,9 @@ export default function AcademyControlPage() {
     }
   };
 
+  /**
+   * Instant Optimistic Toggle Switch (zero page reload!)
+   */
   const handleToggleSessionAccess = async (session) => {
     const scopeType = selectedGroupId ? "group" : "degree";
     const targetId = selectedGroupId ? Number(selectedGroupId) : Number(selectedDegreeId);
@@ -196,8 +202,20 @@ export default function AcademyControlPage() {
       return;
     }
 
-    const nextStatus = session.scope_status === "unlocked" ? "locked" : "unlocked";
-    setTogglingSessionId(session.id);
+    const prevStatus = session.scope_status;
+    const nextStatus = prevStatus === "unlocked" ? "locked" : "unlocked";
+
+    // Optimistic UI update immediately
+    setMatrix((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        sessions: (prev.sessions || []).map((s) =>
+          s.id === session.id ? { ...s, scope_status: nextStatus } : s
+        ),
+      };
+    });
+    setTogglingSessionIds((prev) => ({ ...prev, [session.id]: true }));
 
     try {
       const res = await academyApi.setSessionAccess(session.id, {
@@ -205,12 +223,26 @@ export default function AcademyControlPage() {
         target_id: targetId,
         status: nextStatus,
       });
-      toast.success(res.data?.message || "Accès mis à jour.");
-      await loadMatrix();
+      toast.success(res.data?.message || (nextStatus === "unlocked" ? "Séance ouverte !" : "Séance verrouillée."));
+      await loadMatrix(true); // silent sync of student effective states
     } catch (err) {
+      // Rollback optimistic change on failure
+      setMatrix((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          sessions: (prev.sessions || []).map((s) =>
+            s.id === session.id ? { ...s, scope_status: prevStatus } : s
+          ),
+        };
+      });
       toast.error(err.response?.data?.message || "Erreur lors de la mise à jour du verrou.");
     } finally {
-      setTogglingSessionId(null);
+      setTogglingSessionIds((prev) => {
+        const next = { ...prev };
+        delete next[session.id];
+        return next;
+      });
     }
   };
 
@@ -219,7 +251,7 @@ export default function AcademyControlPage() {
     try {
       await academyApi.deleteSession(session.id);
       toast.success("Séance supprimée.");
-      await loadMatrix();
+      await loadMatrix(true);
       await loadContext(true);
     } catch (err) {
       toast.error(err.response?.data?.message || "Impossible de supprimer la séance.");
@@ -228,46 +260,62 @@ export default function AcademyControlPage() {
 
   const activeTrack = tracks.find((t) => String(t.id) === String(selectedTrackId)) || null;
   const activeScopeLabel = selectedGroupId
-    ? `Groupe : ${filteredGroups.find((g) => String(g.id) === String(selectedGroupId))?.name || ""}`
+    ? filteredGroups.find((g) => String(g.id) === String(selectedGroupId))?.name || "Groupe"
     : selectedDegreeId
-    ? `Classe entière : ${degrees.find((d) => String(d.id) === String(selectedDegreeId))?.name || ""}`
-    : "Aucune cible sélectionnée";
+    ? `Classe entière · ${degrees.find((d) => String(d.id) === String(selectedDegreeId))?.name || ""}`
+    : "Sélectionnez une classe";
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
-            <Gamepad2 className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-              Académie Pratique & Gamifiée — Contrôle Professeur
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              Verrouillez/déverrouillez vos séances par groupe ou par élève, et gérez les tâches Essentiel / Avancé / Défis Boss.
-            </p>
-          </div>
-        </div>
+      {/* Cockpit Hero Bar */}
+      <div className="relative overflow-hidden rounded-3xl border border-indigo-500/20 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 sm:p-6 text-white shadow-xl">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-indigo-500/20 blur-3xl" />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {totalEligible} élève(s) Informatique validé(s)
-          </span>
-          <Button type="button" size="sm" onClick={() => setNewTrackOpen((v) => !v)}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            Nouveau parcours
-          </Button>
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-400/30 bg-indigo-500/20 shadow-inner">
+              <Gamepad2 className="h-6 w-6 text-indigo-200" />
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+                <Sparkles className="h-3 w-3 text-amber-300" />
+                Cockpit de Classe · Académie Pratique & Gamifiée
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                Pilotage des Séances, Verrous & Défis
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200">
+              <Unlock className="h-4 w-4 text-emerald-300" />
+              <span>
+                {unlockedInScopeCount}/{sessions.length} ouverte(s)
+              </span>
+            </div>
+            <div className="flex items-center gap-2 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200">
+              <ShieldCheck className="h-4 w-4 text-sky-300" />
+              <span>{totalEligible} validé(s) Info</span>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setNewTrackOpen((v) => !v)}
+              className="rounded-xl bg-white text-slate-900 hover:bg-indigo-50 font-bold"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Nouveau parcours
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Inline New Track Form */}
       {newTrackOpen && (
-        <Card className="rounded-2xl border-indigo-300 dark:border-indigo-800">
+        <Card className="rounded-3xl border-indigo-300 shadow-md dark:border-indigo-800">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Créer un parcours (ex. Python vers Web, HTML/CSS)</CardTitle>
+            <CardTitle className="text-sm font-bold">Créer un nouveau parcours évolutif</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreateTrack} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -278,7 +326,7 @@ export default function AcademyControlPage() {
                   required
                   value={newTrackForm.title}
                   onChange={(e) => setNewTrackForm((p) => ({ ...p, title: e.target.value }))}
-                  placeholder="Ex: Python vers Web"
+                  placeholder="Ex: JavaScript Interactif"
                   className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
                 />
               </div>
@@ -306,7 +354,7 @@ export default function AcademyControlPage() {
                 />
               </div>
               <div className="sm:col-span-2 flex gap-1.5">
-                <Button type="submit" size="sm" disabled={savingTrack} className="flex-1">
+                <Button type="submit" size="sm" disabled={savingTrack} className="flex-1 rounded-xl">
                   {savingTrack ? "..." : "Créer"}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setNewTrackOpen(false)}>
@@ -318,121 +366,126 @@ export default function AcademyControlPage() {
         </Card>
       )}
 
-      {/* Control Filters: Track + Class + Group */}
-      <Card className="rounded-2xl">
-        <CardContent className="p-4">
-          {loadingCtx ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Chargement des parcours, classes et groupes...
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              {/* Track selector pills / dropdown */}
-              <div className="md:col-span-5">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Parcours actif
-                </label>
-                {tracks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-                    Aucun parcours créé. Cliquez sur « Nouveau parcours » pour commencer.
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {tracks.map((t) => {
-                      const active = String(t.id) === String(selectedTrackId);
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setSelectedTrackId(String(t.id))}
-                          className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                            active
-                              ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
-                              : "border-border bg-background hover:bg-muted"
+      {/* Fast Cockpit Filter Bar: Tracks + Class + Group */}
+      <div className="rounded-3xl border border-border/80 bg-card p-4 shadow-xs">
+        {loadingCtx ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+            Chargement des parcours, classes et groupes...
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+            {/* Track Switcher Pills */}
+            <div className="lg:col-span-6">
+              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                <Layers className="h-3.5 w-3.5 text-indigo-500" />
+                Parcours
+              </label>
+              {tracks.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                  Aucun parcours. Cliquez sur « Nouveau parcours ».
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {tracks.map((t) => {
+                    const active = String(t.id) === String(selectedTrackId);
+                    const isWeb = t.language === "html_css";
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTrackId(String(t.id))}
+                        className={`inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition-all ${
+                          active
+                            ? isWeb
+                              ? "border-sky-600 bg-sky-600 text-white shadow-sm"
+                              : "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                            : "border-border bg-background text-foreground hover:border-indigo-300 hover:bg-muted/60"
+                        }`}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>{t.title}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
                           }`}
                         >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>{t.title}</span>
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                              active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
-                            }`}
-                          >
-                            {t.sessions_count ?? 0}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="md:col-span-3">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Classe / Niveau
-                </label>
-                <select
-                  value={selectedDegreeId}
-                  onChange={(e) => {
-                    setSelectedDegreeId(e.target.value);
-                    setSelectedGroupId("");
-                  }}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">-- Toutes les classes --</option>
-                  {degrees.map((d) => (
-                    <option key={d.id} value={String(d.id)}>
-                      {d.name} ({d.eligible_students_count} inscrits Info)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-4">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Groupe (max 12)
-                </label>
-                <select
-                  value={selectedGroupId}
-                  onChange={(e) => setSelectedGroupId(e.target.value)}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Toute la classe sélectionnée</option>
-                  {filteredGroups.map((g) => (
-                    <option key={g.id} value={String(g.id)}>
-                      {g.name} ({g.eligible_students_count}/{g.max_capacity} validés)
-                    </option>
-                  ))}
-                </select>
-              </div>
+                          {t.sessions_count ?? 0}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
 
-      {/* Main Split Workspace: Left Sessions Lock/Unlock + Tasks | Right Eligible Informatique Students */}
+            {/* Class Selector */}
+            <div className="lg:col-span-3">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Classe / Niveau
+              </label>
+              <select
+                value={selectedDegreeId}
+                onChange={(e) => {
+                  setSelectedDegreeId(e.target.value);
+                  setSelectedGroupId("");
+                }}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+              >
+                <option value="">-- Toutes les classes --</option>
+                {degrees.map((d) => (
+                  <option key={d.id} value={String(d.id)}>
+                    {d.name} ({d.eligible_students_count} Info)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Group Selector */}
+            <div className="lg:col-span-3">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                Groupe ciblé (max 12)
+              </label>
+              <select
+                value={selectedGroupId}
+                onChange={(e) => setSelectedGroupId(e.target.value)}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+              >
+                <option value="">Toute la classe sélectionnée</option>
+                {filteredGroups.map((g) => (
+                  <option key={g.id} value={String(g.id)}>
+                    {g.name} ({g.eligible_students_count}/{g.max_capacity})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Split Workspace: Left Sessions List | Right Gestion Individuelle */}
       {activeTrack && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Left: Ordered Sessions & Quick Lock/Unlock */}
-          <div className="xl:col-span-7 space-y-4">
+          {/* Left: Ordered Sessions with Instant Toggle Switches */}
+          <div className="xl:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold flex items-center gap-2">
-                  <span>Séances — {activeTrack.title}</span>
-                  <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    {activeScopeLabel}
+                <h2 className="text-base font-extrabold flex flex-wrap items-center gap-2">
+                  <span>{activeTrack.title}</span>
+                  <span className="rounded-lg bg-indigo-500/10 px-2.5 py-0.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                    Cible : {activeScopeLabel}
                   </span>
                 </h2>
-                <p className="text-xs text-muted-foreground">
-                  Cliquez sur 🔒 / 🔓 pour ouvrir ou verrouiller instantanément une séance pour cette cible.
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Basculez l’interrupteur pour ouvrir ou verrouiller instantanément une séance, ou cliquez sur « Mode Séance » pour animer le cours.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
                   size="sm"
+                  className="rounded-xl"
                   onClick={() => {
                     setEditingSession(null);
                     setSessionModalOpen(true);
@@ -455,19 +508,16 @@ export default function AcademyControlPage() {
             </div>
 
             {loadingMatrix ? (
-              <Card className="rounded-2xl">
-                <CardContent className="p-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+              <Card className="rounded-3xl">
+                <CardContent className="p-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
                   Chargement des séances...
                 </CardContent>
               </Card>
             ) : sessions.length === 0 ? (
-              <Card className="rounded-2xl border-dashed">
+              <Card className="rounded-3xl border-dashed">
                 <CardContent className="p-10 text-center space-y-3">
-                  <p className="text-sm font-medium">Aucune séance dans « {activeTrack.title} »</p>
-                  <p className="text-xs text-muted-foreground">
-                    Créez votre première séance d'1h30 (Énigme 5 min + Support Prof 15 min + Tâches pratiques 1h10).
-                  </p>
+                  <p className="text-sm font-bold">Aucune séance dans « {activeTrack.title} »</p>
                   <Button
                     type="button"
                     size="sm"
@@ -488,254 +538,181 @@ export default function AcademyControlPage() {
                   const tiers = s.tasks_count_by_tier || { essentiel: 0, avance: 0, boss: 0 };
 
                   return (
-                    <Card
+                    <motion.div
                       key={s.id}
-                      className={`rounded-2xl transition ${
+                      layout
+                      className={`rounded-2xl border p-4 transition-all duration-200 ${
                         isUnlocked
-                          ? "border-emerald-300/80 dark:border-emerald-800/80"
-                          : "border-border"
+                          ? "border-emerald-400/70 bg-gradient-to-r from-emerald-50/50 via-card to-card shadow-sm dark:border-emerald-700/70 dark:from-emerald-950/20"
+                          : "border-border/80 bg-card hover:border-indigo-300/60 hover:shadow-xs"
                       }`}
                     >
-                      <CardContent className="p-4 space-y-3">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-xs font-bold text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">
-                                {s.order_index}
-                              </span>
-                              <h3 className="text-sm font-bold">{s.title}</h3>
-                              <span className="text-[11px] text-muted-foreground">
-                                ({s.duration_minutes} min)
-                              </span>
-                            </div>
-
-                            {/* Content readiness indicators */}
-                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${
-                                  s.logic_riddle?.question || s.logic_riddle?.prompt
-                                    ? "bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300"
-                                    : "bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                <Brain className="h-3 w-3" />
-                                {s.logic_riddle?.question || s.logic_riddle?.prompt ? "Énigme prête" : "Sans énigme"}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${
-                                  s.teacher_guide?.markdown || (s.teacher_guide?.steps || []).length > 0
-                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-                                    : "bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                <Presentation className="h-3 w-3" />
-                                {s.teacher_guide?.markdown || (s.teacher_guide?.steps || []).length > 0 ? "Support 15m prêt" : "Sans support prof"}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${
-                                  s.student_memo
-                                    ? "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
-                                    : "bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                <BookOpen className="h-3 w-3" />
-                                {s.student_memo ? "Mémo prêt" : "Sans mémo"}
-                              </span>
-                            </div>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
+                                isUnlocked
+                                  ? "bg-emerald-600 text-white shadow-xs"
+                                  : "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300"
+                              }`}
+                            >
+                              {s.order_index}
+                            </span>
+                            <h3 className="text-sm sm:text-base font-extrabold tracking-tight">
+                              {s.title}
+                            </h3>
+                            <span className="text-[11px] text-muted-foreground">
+                              {s.duration_minutes} min
+                            </span>
                           </div>
 
-                          {/* Fast Lock / Unlock Button */}
+                          {/* Pedagogical readiness chips */}
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium ${
+                                s.logic_riddle?.question || s.logic_riddle?.prompt
+                                  ? "bg-purple-500/10 text-purple-700 dark:text-purple-300"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              <Brain className="h-3 w-3" />
+                              {s.logic_riddle?.question || s.logic_riddle?.prompt ? "Énigme 5m" : "Sans énigme"}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium ${
+                                s.teacher_guide?.markdown || (s.teacher_guide?.steps || []).length > 0
+                                  ? "bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              <Presentation className="h-3 w-3" />
+                              {s.teacher_guide?.markdown || (s.teacher_guide?.steps || []).length > 0
+                                ? "Guide 15m"
+                                : "Sans guide"}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium ${
+                                s.student_memo
+                                  ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              {s.student_memo ? "Mémo" : "Sans mémo"}
+                            </span>
+                            {s.student_overrides_count > 0 && (
+                              <span className="rounded-lg bg-indigo-500/15 px-2 py-0.5 font-bold text-indigo-700 dark:text-indigo-300">
+                                {s.student_overrides_count} à la carte
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Instant Optimistic Lock/Unlock Switch */}
+                        <SessionLockSwitch
+                          unlocked={isUnlocked}
+                          loading={Boolean(togglingSessionIds[s.id])}
+                          disabled={!selectedDegreeId && !selectedGroupId}
+                          onToggle={() => handleToggleSessionAccess(s)}
+                        />
+                      </div>
+
+                      {/* Bottom strip: Tier counts + Fast Actions */}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" /> {tiers.essentiel} Essentiel
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-violet-500/10 px-2 py-0.5 font-bold text-violet-700 dark:text-violet-300">
+                            <Zap className="h-3 w-3" /> {tiers.avance} Avancé
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 font-bold text-amber-800 dark:text-amber-300">
+                            <Crown className="h-3 w-3" /> {tiers.boss} Boss
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Button
                             type="button"
                             size="sm"
-                            variant={isUnlocked ? "default" : "outline"}
-                            disabled={togglingSessionId === s.id || (!selectedDegreeId && !selectedGroupId)}
-                            onClick={() => handleToggleSessionAccess(s)}
-                            className={`rounded-xl shrink-0 ${
-                              isUnlocked
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                : "border-slate-300 hover:bg-muted"
-                            }`}
+                            className="h-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs"
+                            onClick={() => {
+                              const qs = new URLSearchParams();
+                              if (selectedDegreeId) qs.set("degree_id", selectedDegreeId);
+                              if (selectedGroupId) qs.set("group_id", selectedGroupId);
+                              navigate(`${basePath}/seance/${s.id}${qs.toString() ? `?${qs.toString()}` : ""}`);
+                            }}
                           >
-                            {togglingSessionId === s.id ? (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                            ) : isUnlocked ? (
-                              <Unlock className="mr-1.5 h-3.5 w-3.5" />
-                            ) : (
-                              <Lock className="mr-1.5 h-3.5 w-3.5" />
-                            )}
-                            {isUnlocked ? "Déverrouillée" : "Verrouillée"}
+                            <Play className="mr-1.5 h-3.5 w-3.5" />
+                            Mode Séance
+                          </Button>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-xl text-xs"
+                            onClick={() => setTaskModalSessionId(s.id)}
+                          >
+                            <ListTodo className="mr-1.5 h-3.5 w-3.5" />
+                            Tâches ({s.tasks_count})
+                          </Button>
+
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 rounded-xl"
+                            title="Modifier la séance"
+                            onClick={() => {
+                              setEditingSession(s);
+                              setSessionModalOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 rounded-xl text-red-600 hover:text-red-700"
+                            title="Supprimer la séance"
+                            onClick={() => handleDeleteSession(s)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
-
-                        {/* Tasks breakdown + Action buttons */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                              <CheckCircle2 className="h-3 w-3" /> {tiers.essentiel} Essentiel
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                              <Zap className="h-3 w-3" /> {tiers.avance} Avancé
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-                              <Flame className="h-3 w-3" /> {tiers.boss} Boss
-                            </span>
-                            {s.student_overrides_count > 0 && (
-                              <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
-                                {s.student_overrides_count} override(s) élève
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
-                              onClick={() => {
-                                const qs = new URLSearchParams();
-                                if (selectedDegreeId) qs.set("degree_id", selectedDegreeId);
-                                if (selectedGroupId) qs.set("group_id", selectedGroupId);
-                                navigate(`${basePath}/seance/${s.id}${qs.toString() ? `?${qs.toString()}` : ""}`);
-                              }}
-                            >
-                              <Play className="mr-1 h-3 w-3" />
-                              Mode Séance
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-xs"
-                              onClick={() => setTaskModalSessionId(s.id)}
-                            >
-                              <ListTodo className="mr-1.5 h-3.5 w-3.5" />
-                              Tâches ({s.tasks_count})
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7"
-                              title="Modifier la séance"
-                              onClick={() => {
-                                setEditingSession(s);
-                                setSessionModalOpen(true);
-                              }}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7 text-red-600 hover:text-red-700"
-                              title="Supprimer la séance"
-                              onClick={() => handleDeleteSession(s)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+                    </motion.div>
                   );
                 })}
               </div>
             )}
           </div>
 
-          {/* Right: Eligible Informatique Students List (Click for individual override/restriction) */}
-          <div className="xl:col-span-5">
-            <Card className="rounded-2xl">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Users className="h-4 w-4 text-indigo-500" />
-                      Élèves Informatique validés ({filteredStudents.length})
-                    </CardTitle>
-                    <CardDescription className="text-xs mt-0.5">
-                      Seuls les élèves inscrits et approuvés dans l’espace informatique apparaissent ici. Cliquez sur un élève pour personnaliser son accès.
-                    </CardDescription>
-                  </div>
-                </div>
-
-                <div className="relative mt-2">
-                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={studentSearch}
-                    onChange={(e) => setStudentSearch(e.target.value)}
-                    placeholder="Rechercher un élève..."
-                    className="w-full rounded-xl border border-input bg-background pl-8 pr-3 py-1.5 text-xs"
-                  />
-                </div>
-              </CardHeader>
-
-              <CardContent className="space-y-2 max-h-[600px] overflow-y-auto">
-                {filteredStudents.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                    Aucun élève inscrit et validé dans l’espace informatique pour cette sélection.
-                  </div>
-                ) : (
-                  filteredStudents.map((st) => {
-                    const unlockedCount = Object.values(st.session_states || {}).filter(
-                      (x) => x.unlocked
-                    ).length;
-                    const overridesCount = Object.values(st.session_states || {}).filter(
-                      (x) => x.override !== null
-                    ).length;
-
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => setSelectedStudentId(st.id)}
-                        className={`w-full rounded-xl border p-3 text-left transition hover:border-indigo-400 hover:bg-muted/40 ${
-                          st.academy_restricted
-                            ? "border-red-300 bg-red-50/40 dark:border-red-900 dark:bg-red-950/20"
-                            : "border-border bg-background"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate text-xs font-bold">{st.full_name}</span>
-                              {st.academy_restricted && (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-950/70 dark:text-red-300">
-                                  <ShieldAlert className="h-2.5 w-2.5" /> Restreint
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground truncate">
-                              {st.group_name || st.degree_name || "Sans groupe"} · {unlockedCount}/{sessions.length} ouverte(s)
-                              {overridesCount > 0 ? ` · ${overridesCount} à la carte` : ""}
-                            </div>
-                          </div>
-
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                            <Trophy className="h-3 w-3" /> {st.academy_xp_points} XP
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </CardContent>
-            </Card>
+          {/* Right: Clean Gestion Individuelle Panel */}
+          <div className="xl:col-span-4 xl:sticky xl:top-4">
+            <StudentQuickPanel
+              students={filteredStudents}
+              sessionsCount={sessions.length}
+              search={studentSearch}
+              onSearchChange={setStudentSearch}
+              onSelectStudent={setSelectedStudentId}
+            />
           </div>
         </div>
       )}
 
-      {/* Modals & Student Control Drawer */}
+      {/* Modals & Animated Student Control Drawer */}
       <AcademySessionEditorModal
         trackId={selectedTrackId}
         session={editingSession}
         open={sessionModalOpen}
         onClose={() => setSessionModalOpen(false)}
         onSaved={async () => {
-          await loadMatrix();
+          await loadMatrix(true);
           await loadContext(true);
         }}
       />
@@ -744,7 +721,7 @@ export default function AcademyControlPage() {
         session={taskModalSession}
         open={Boolean(taskModalSession)}
         onClose={() => setTaskModalSessionId(null)}
-        onChanged={loadMatrix}
+        onChanged={() => loadMatrix(true)}
       />
 
       <AcademyStudentDrawer
@@ -752,7 +729,7 @@ export default function AcademyControlPage() {
         sessions={sessions}
         open={Boolean(selectedStudent)}
         onClose={() => setSelectedStudentId(null)}
-        onChanged={loadMatrix}
+        onChanged={() => loadMatrix(true)}
       />
     </div>
   );
