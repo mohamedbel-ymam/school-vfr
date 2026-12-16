@@ -271,7 +271,7 @@ export default function StudentDashboard() {
           subtext={`${gamification.lab_attempts ?? 0} sessions lancées`}
           icon={FlaskConical}
           accent="violet"
-          to="/lab"
+          to="/élève/elab"
         />
         <KpiCard
           label="Discipline & conduite"

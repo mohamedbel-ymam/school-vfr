@@ -60,4 +60,8 @@ return [
         'ttl'         => (int) env('WEBPUSH_TTL', 86400),
     ],
 
+    'elab' => [
+        'student_access_default' => filter_var(env('ELAB_STUDENT_ACCESS_DEFAULT', true), FILTER_VALIDATE_BOOL),
+    ],
+
 ];

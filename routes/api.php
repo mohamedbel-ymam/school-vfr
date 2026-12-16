@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\Info\InfoSubmissionController;
 use App\Http\Controllers\Api\InfoSession\AdminInfoSessionController;
 use App\Http\Controllers\Api\InfoSession\PublicInfoSessionController;
 use App\Http\Controllers\Api\LabAttemptController;
+use App\Http\Controllers\Api\Lab\ElabAccessSettingsController;
 use App\Http\Controllers\Api\Lab\LabExperimentController;
 use App\Http\Controllers\Api\Lab\ParentLabController;
 use App\Http\Controllers\Api\Lab\StudentLabController;
@@ -174,8 +175,9 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::delete('unsubscribe',   [PushSubscriptionController::class, 'unsubscribe']);
     });
 
-    // Shared authenticated E-Lab catalog (active experiments for teachers/students/parents; all for admin)
-    Route::prefix('elab')->group(function () {
+    // Shared authenticated E-Lab access status & catalog (blocked for students when restricted by admin)
+    Route::get('elab/access', [ElabAccessSettingsController::class, 'status']);
+    Route::prefix('elab')->middleware('elab.student_access')->group(function () {
         Route::get('experiments',                   [LabExperimentController::class, 'index']);
         Route::get('experiments/{experiment:slug}', [LabExperimentController::class, 'show']);
     });
@@ -299,8 +301,10 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 Route::delete('/{test}',            [TestAdminController::class, 'destroy']);
             });
 
-            // Admin E-Lab experiments management
+            // Admin E-Lab experiments management & student access gate
             Route::prefix('elab')->group(function () {
+                Route::get('settings',                            [ElabAccessSettingsController::class, 'adminShow']);
+                Route::patch('settings/student-access',           [ElabAccessSettingsController::class, 'toggleStudentAccess']);
                 Route::get('experiments',                         [LabExperimentController::class, 'index']);
                 Route::post('experiments',                        [LabExperimentController::class, 'store']);
                 Route::put('experiments/{experiment}',            [LabExperimentController::class, 'update']);
@@ -470,8 +474,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::post('/attempts/{attempt}/submit', [TestFlowController::class, 'submitAttempt']);
         Route::get('/tests/{test}/result',        [TestFlowController::class, 'result']);
 
-        // Student E-Lab workspace (assigned labs + Sandbox/Free Explore)
-        Route::prefix('elab')->group(function () {
+        // Student E-Lab workspace (assigned labs + Sandbox/Free Explore, gated by admin toggle)
+        Route::prefix('elab')->middleware('elab.student_access')->group(function () {
             Route::get('sandbox',                         [StudentLabController::class, 'sandboxIndex']);
             Route::get('sandbox/{experiment:slug}',       [StudentLabController::class, 'sandboxShow']);
             Route::get('assignments',                     [StudentLabController::class, 'assignments']);

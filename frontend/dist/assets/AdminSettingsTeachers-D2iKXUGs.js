@@ -1,1 +1,0 @@
-import{j as e,x as s,y as t}from"./index-CgyBuJbf.js";function a(){return e.jsx("div",{className:"p-4",children:e.jsx(s,{className:"rounded-2xl",children:e.jsx(t,{className:"p-6 text-sm text-muted-foreground",children:"Paramètres enseignants — bientôt disponible."})})})}export{a as default};

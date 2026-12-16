@@ -118,14 +118,17 @@ axiosClient.interceptors.response.use(
       }
     }
 
-    // 403 Forbidden -> emit centralized access-denied event
+    // 403 Forbidden -> emit centralized access-denied event (skip generic toast for dedicated feature-gate screens)
     if (status === 403 && typeof window !== "undefined") {
-      const message =
-        error?.response?.data?.message ||
-        "Vous n'avez pas l'autorisation d'effectuer cette action.";
-      window.dispatchEvent(
-        new CustomEvent("auth:forbidden", { detail: { message } })
-      );
+      const errCode = error?.response?.data?.error;
+      if (errCode !== "elab_restricted") {
+        const message =
+          error?.response?.data?.message ||
+          "Vous n'avez pas l'autorisation d'effectuer cette action.";
+        window.dispatchEvent(
+          new CustomEvent("auth:forbidden", { detail: { message } })
+        );
+      }
     }
 
     return Promise.reject(error);

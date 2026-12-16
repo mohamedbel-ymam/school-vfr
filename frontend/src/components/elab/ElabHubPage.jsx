@@ -19,6 +19,7 @@ import {
   Users,
   X,
   Dna,
+  Lock,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -27,6 +28,7 @@ import { Card, CardContent } from "../ui/card";
 import { Input } from "../ui/input";
 import { useAuth } from "../../context/AuthContext";
 import ElabApi from "../../services/api/ElabApi";
+import AdminElabAccessToggle from "./AdminElabAccessToggle";
 import {
   DashboardSkeleton,
   EmptyState,
@@ -87,6 +89,7 @@ export default function ElabHubPage() {
   );
 
   const [loading, setLoading] = useState(true);
+  const [restrictedMessage, setRestrictedMessage] = useState("");
   const [experiments, setExperiments] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [teacherClasses, setTeacherClasses] = useState([]);
@@ -154,6 +157,7 @@ export default function ElabHubPage() {
         setTeacherClasses(Array.isArray(clsRes?.data?.data) ? clsRes.data.data : []);
       } else {
         // Student
+        setRestrictedMessage("");
         const [sbRes, assignRes] = await Promise.all([
           ElabApi.studentSandboxList(params),
           ElabApi.studentListAssignments({
@@ -164,8 +168,15 @@ export default function ElabHubPage() {
         setExperiments(Array.isArray(sbRes?.data?.data) ? sbRes.data.data : []);
         setAssignments(Array.isArray(assignRes?.data?.data) ? assignRes.data.data : []);
       }
-    } catch {
-      toast.error("Impossible de charger le hub E-Lab.");
+    } catch (err) {
+      if (err?.response?.status === 403 && err?.response?.data?.error === "elab_restricted") {
+        setRestrictedMessage(
+          err?.response?.data?.message ||
+            "L'accès à l'E-Lab Sciences est temporairement restreint par l'administration."
+        );
+      } else {
+        toast.error("Impossible de charger le hub E-Lab.");
+      }
     } finally {
       setLoading(false);
     }
@@ -248,8 +259,30 @@ export default function ElabHubPage() {
     }
   }
 
-  if (loading && experiments.length === 0 && assignments.length === 0 && children.length === 0) {
+  if (loading && experiments.length === 0 && assignments.length === 0 && children.length === 0 && !restrictedMessage) {
     return <DashboardSkeleton kpiCount={3} />;
+  }
+
+  if (isStudent && restrictedMessage) {
+    return (
+      <div className="max-w-xl mx-auto my-10 rounded-3xl border border-amber-500/30 bg-card p-8 text-center shadow-sm space-y-5 animate-in fade-in duration-300">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+          <Lock className="h-8 w-8" />
+        </div>
+        <div className="space-y-2">
+          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">
+            Accès temporairement restreint
+          </Badge>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-foreground">
+            E-Lab Sciences non disponible pour le moment
+          </h1>
+          <p className="text-sm text-muted-foreground">{restrictedMessage}</p>
+        </div>
+        <Button asChild className="rounded-xl">
+          <Link to="/élève/tableau de bord">Retour à mon tableau de bord</Link>
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -277,6 +310,12 @@ export default function ElabHubPage() {
                 "Consultez en lecture seule l'avancement des travaux pratiques E-Lab, notes et commentaires des enseignants de vos enfants."}
             </p>
           </div>
+
+          {isAdmin && (
+            <div className="shrink-0">
+              <AdminElabAccessToggle />
+            </div>
+          )}
         </div>
       </div>
 

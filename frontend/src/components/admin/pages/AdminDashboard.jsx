@@ -45,6 +45,7 @@ import {
   DashboardSkeleton,
   ChartTooltip,
 } from "../../dashboard/DashboardPrimitives";
+import AdminElabAccessToggle from "../../elab/AdminElabAccessToggle.jsx";
 
 const BAR_COLORS = [
   "#6366f1",
@@ -160,6 +161,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <AdminElabAccessToggle compact />
             <Button
               variant="secondary"
               size="sm"

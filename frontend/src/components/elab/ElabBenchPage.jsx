@@ -16,6 +16,7 @@ import {
   Award,
   Gauge,
   FlaskConical,
+  Lock,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -46,6 +47,7 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
     : "/enseignant/elab";
 
   const [loading, setLoading] = useState(true);
+  const [restrictedMessage, setRestrictedMessage] = useState("");
   const [experiment, setExperiment] = useState(null);
   const [assignment, setAssignment] = useState(null);
   const [submission, setSubmission] = useState(null);
@@ -123,8 +125,15 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
           if (!alive) return;
           setExperiment(res?.data?.data ?? res?.data ?? null);
         }
-      } catch {
-        toast.error("Impossible de charger cette expérience E-Lab.");
+      } catch (err) {
+        if (err?.response?.status === 403 && err?.response?.data?.error === "elab_restricted") {
+          setRestrictedMessage(
+            err?.response?.data?.message ||
+              "L'accès à l'E-Lab Sciences est temporairement restreint par l'administration."
+          );
+        } else {
+          toast.error("Impossible de charger cette expérience E-Lab.");
+        }
       } finally {
         if (alive) setLoading(false);
       }
@@ -206,6 +215,20 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
   }
 
   if (loading) return <DashboardSkeleton kpiCount={2} />;
+  if (restrictedMessage) {
+    return (
+      <div className="max-w-xl mx-auto my-10 rounded-3xl border border-amber-500/30 bg-card p-8 text-center shadow-sm space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+          <Lock className="h-7 w-7" />
+        </div>
+        <h2 className="text-xl font-bold text-foreground">E-Lab Sciences temporairement restreint</h2>
+        <p className="text-sm text-muted-foreground">{restrictedMessage}</p>
+        <Button asChild size="sm" className="rounded-xl">
+          <Link to="/élève/tableau de bord">Retour au tableau de bord</Link>
+        </Button>
+      </div>
+    );
+  }
   if (!experiment) {
     return (
       <EmptyState

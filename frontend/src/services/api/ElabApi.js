@@ -1,7 +1,11 @@
 import { axiosClient } from "../../api/axios";
 
 export const ElabApi = {
-  /* -------- Shared Catalog -------- */
+  /* -------- Shared Catalog & Access Gate -------- */
+  getAccessStatus() {
+    return axiosClient.get("/elab/access");
+  },
+
   listExperiments(params = {}) {
     return axiosClient.get("/elab/experiments", { params });
   },
@@ -11,6 +15,18 @@ export const ElabApi = {
   },
 
   /* -------- Admin Management -------- */
+  adminGetSettings() {
+    return axiosClient.get("/admin/elab/settings");
+  },
+
+  adminToggleStudentAccess(studentAccessEnabled) {
+    return axiosClient.patch("/admin/elab/settings/student-access", {
+      ...(typeof studentAccessEnabled === "boolean"
+        ? { student_access_enabled: studentAccessEnabled }
+        : {}),
+    });
+  },
+
   adminListExperiments(params = {}) {
     return axiosClient.get("/admin/elab/experiments", { params });
   },

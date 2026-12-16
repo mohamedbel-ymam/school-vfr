@@ -309,4 +309,74 @@ class ElabModuleTest extends TestCase
         ])->assertStatus(422)
           ->assertJsonValidationErrors(['recorded_data']);
     }
+
+    public function test_admin_can_restrict_and_reopen_elab_student_access_without_blocking_staff(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+
+        $class = Degree::create(['name' => 'TC Gate', 'slug' => 'tc-elab-gate']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $admin->assignRole('admin');
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $teacher->assignRole('teacher');
+        $student = User::factory()->create(['role' => 'student', 'degree_id' => $class->id]);
+        $student->assignRole('student');
+
+        // 1. Default open: student can access E-Lab
+        $this->actingAs($student)->getJson('/api/elab/access')
+            ->assertStatus(200)
+            ->assertJsonPath('student_access_enabled', true)
+            ->assertJsonPath('can_open_elab', true);
+
+        $this->actingAs($student)->getJson('/api/eleve/elab/sandbox')->assertStatus(200);
+
+        // 2. Non-admin cannot toggle setting
+        $this->actingAs($student)->patchJson('/api/admin/elab/settings/student-access', [
+            'student_access_enabled' => false,
+        ])->assertStatus(403);
+        $this->actingAs($teacher)->patchJson('/api/admin/elab/settings/student-access', [
+            'student_access_enabled' => false,
+        ])->assertStatus(403);
+
+        // 3. Admin restricts E-Lab for students (preprod mode)
+        $this->actingAs($admin)->patchJson('/api/admin/elab/settings/student-access', [
+            'student_access_enabled' => false,
+        ])->assertStatus(200)
+          ->assertJsonPath('student_access_enabled', false);
+
+        // 4. Student is blocked (403 elab_restricted) across ALL student & shared E-Lab endpoints
+        $this->actingAs($student)->getJson('/api/elab/access')
+            ->assertStatus(200)
+            ->assertJsonPath('student_access_enabled', false)
+            ->assertJsonPath('can_open_elab', false);
+
+        $this->actingAs($student)->getJson('/api/eleve/elab/sandbox')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'elab_restricted');
+
+        $this->actingAs($student)->getJson('/api/eleve/elab/assignments')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'elab_restricted');
+
+        $this->actingAs($student)->getJson('/api/student/elab/sandbox')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'elab_restricted');
+
+        $this->actingAs($student)->getJson('/api/elab/experiments')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'elab_restricted');
+
+        // 5. Admin & Teacher keep full access even while restricted for students
+        $this->actingAs($admin)->getJson('/api/admin/elab/experiments')->assertStatus(200);
+        $this->actingAs($teacher)->getJson('/api/elab/experiments')->assertStatus(200);
+
+        // 6. Admin reopens E-Lab for students -> student regains immediate 200 access
+        $this->actingAs($admin)->patchJson('/api/admin/elab/settings/student-access', [
+            'student_access_enabled' => true,
+        ])->assertStatus(200)
+          ->assertJsonPath('student_access_enabled', true);
+
+        $this->actingAs($student)->getJson('/api/eleve/elab/sandbox')->assertStatus(200);
+        $this->actingAs($student)->getJson('/api/elab/experiments')->assertStatus(200);
+    }
 }
