@@ -10,6 +10,7 @@ use App\Models\Degree;
 use App\Models\Group;
 use App\Services\Academy\AcademyAccessService;
 use App\Services\Academy\AcademyGamificationService;
+use App\Services\Academy\AcademyHelpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,8 @@ class AcademyLiveController extends Controller
 {
     public function __construct(
         protected AcademyAccessService $accessService,
-        protected AcademyGamificationService $gamification
+        protected AcademyGamificationService $gamification,
+        protected AcademyHelpService $helpService
     ) {}
 
     /**
@@ -31,7 +33,8 @@ class AcademyLiveController extends Controller
     {
         $session->load([
             'track:id,title,slug,language,color',
-            'tasks' => fn ($q) => $q->orderBy('order_index')->orderBy('id'),
+            'debugGuides',
+            'tasks' => fn ($q) => $q->withCount('hints')->orderBy('order_index')->orderBy('id'),
             'accessRules',
         ]);
 
@@ -82,10 +85,16 @@ class AcademyLiveController extends Controller
                 : $submissionsQuery->whereIn('student_id', $eligibleIds)->get();
         }
 
-        $formatSub = function (AcademyTaskSubmission $sub): array {
+        // Single aggregated SQL query for `hints_used_count` across all submissions (zero N+1)
+        $subStudentIds = $submissions->pluck('student_id')->unique()->map(fn ($id) => (int) $id)->all();
+        $hintsUsedMap  = $this->helpService->hintsUsedCountsMap($taskIds, $subStudentIds);
+
+        $formatSub = function (AcademyTaskSubmission $sub) use ($hintsUsedMap): array {
             $st = $sub->student;
             $groupName = $st?->groups?->firstWhere('id', $st->group_id)?->name
                 ?? $st?->groups?->first()?->name;
+
+            $hintKey = "{$sub->student_id}:{$sub->academy_task_id}";
 
             return [
                 'id'               => $sub->id,
@@ -101,6 +110,7 @@ class AcademyLiveController extends Controller
                 'submission_text'  => $sub->submission_text,
                 'teacher_feedback' => $sub->teacher_feedback,
                 'xp_awarded'       => (int) $sub->xp_awarded,
+                'hints_used_count' => $hintsUsedMap[$hintKey] ?? 0,
                 'submitted_at'     => optional($sub->submitted_at)->toIso8601String(),
                 'submitted_time'   => optional($sub->submitted_at)->format('H:i:s'),
                 'reviewed_at'      => optional($sub->reviewed_at)->toIso8601String(),
@@ -139,6 +149,19 @@ class AcademyLiveController extends Controller
         $degrees = Degree::orderBy('name')->get(['id', 'name', 'slug']);
         $groups  = Group::orderBy('degree_id')->orderBy('name')->get(['id', 'degree_id', 'name', 'slug']);
 
+        // Help access state for the current teacher scope (Debug Center + per-task Hints toggles)
+        $helpAccessState = $this->helpService->resolveScopeHelpAccess(
+            $session->id,
+            $taskIds,
+            $degreeId,
+            $groupId
+        );
+
+        $taskHintsCountMap = [];
+        foreach ($session->tasks as $t) {
+            $taskHintsCountMap[(string) $t->id] = (int) ($t->hints_count ?? 0);
+        }
+
         return response()->json([
             'session' => [
                 'id'               => $session->id,
@@ -152,6 +175,12 @@ class AcademyLiveController extends Controller
                 'student_memo'     => $session->student_memo,
                 'tasks'            => $session->tasks->values(),
                 'scope_status'     => $scopeStatus,
+            ],
+            'help_access' => [
+                'debug_center_open'  => $helpAccessState['debug_center_open'],
+                'debug_guides_count' => $session->debugGuides->count(),
+                'task_hints_open'    => $helpAccessState['task_hints_open'],
+                'task_hints_count'   => $taskHintsCountMap,
             ],
             'scope' => [
                 'degree_id'               => $degreeId,

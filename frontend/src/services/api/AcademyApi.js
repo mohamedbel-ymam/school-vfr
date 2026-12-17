@@ -39,6 +39,18 @@ export const academyApi = {
   reviewSubmission: (submissionId, payload) =>
     axiosClient.post(`/academy/teacher/submissions/${submissionId}/review`, payload),
 
+  // -------- Teacher Help Center & Progressive Hints (XP) --------
+  getSessionHelpResources: (sessionId) =>
+    axiosClient.get(`/academy/teacher/sessions/${sessionId}/help-resources`),
+  createHelpResource: (payload) =>
+    axiosClient.post("/academy/teacher/help-resources", payload),
+  updateHelpResource: (resourceId, payload) =>
+    axiosClient.put(`/academy/teacher/help-resources/${resourceId}`, payload),
+  deleteHelpResource: (resourceId) =>
+    axiosClient.delete(`/academy/teacher/help-resources/${resourceId}`),
+  toggleHelpAccess: (payload) =>
+    axiosClient.post("/academy/help-access/toggle", payload),
+
   // -------- Student Practice Space (Phase 2 — Approved Informatique students only) --------
   studentAccess: () => axiosClient.get("/academy/student/access"),
   studentTracks: () => axiosClient.get("/academy/student/tracks"),
@@ -47,4 +59,6 @@ export const academyApi = {
     axiosClient.post(`/academy/student/sessions/${sessionId}/riddle`, { answer }),
   studentSubmitTask: (taskId, submission_text) =>
     axiosClient.post(`/academy/student/tasks/${taskId}/submit`, { submission_text }),
+  unlockHelpResource: (resourceId) =>
+    axiosClient.post(`/academy/help/${resourceId}/unlock`),
 };

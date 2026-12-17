@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Crown,
+  Lightbulb,
   MessageSquare,
   Send,
   Trophy,
@@ -134,6 +135,15 @@ export default function ValidationQueueTab({
                         <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-xs font-black text-amber-700 dark:text-amber-300">
                           <Trophy className="h-3 w-3" /> +{sub.task_xp} XP
                         </span>
+                        {Number(sub.hints_used_count || 0) > 0 && (
+                          <span
+                            title="Nombre d'indices débloqués en XP par l'élève sur cette tâche"
+                            className="inline-flex items-center gap-1 rounded-lg border border-violet-300/80 bg-violet-500/10 px-2 py-0.5 text-[11px] font-bold text-violet-700 dark:border-violet-700/70 dark:text-violet-300"
+                          >
+                            <Lightbulb className="h-3 w-3" /> {sub.hints_used_count}{" "}
+                            {Number(sub.hints_used_count) > 1 ? "aides" : "aide"}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -265,7 +275,14 @@ export default function ValidationQueueTab({
                     {sub.status === "validated" ? `+${sub.xp_awarded} XP ✅` : "À corriger"}
                   </span>
                 </div>
-                <div className="text-[11px] text-muted-foreground truncate">{sub.task_title}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] text-muted-foreground truncate">{sub.task_title}</div>
+                  {Number(sub.hints_used_count || 0) > 0 && (
+                    <span className="shrink-0 inline-flex items-center gap-0.5 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+                      <Lightbulb className="h-2.5 w-2.5" /> {sub.hints_used_count}
+                    </span>
+                  )}
+                </div>
                 {sub.teacher_feedback && (
                   <div className="text-[11px] italic text-muted-foreground">« {sub.teacher_feedback} »</div>
                 )}

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { X, Save, Brain, Presentation, BookOpen } from "lucide-react";
+import { X, Save, Brain, Presentation, BookOpen, LifeBuoy } from "lucide-react";
 import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
+import AcademyHelpEditorSection from "./AcademyHelpEditorSection";
 
 export default function AcademySessionEditorModal({ trackId, session, open, onClose, onSaved }) {
   const [tab, setTab] = useState("general");
@@ -168,6 +169,7 @@ export default function AcademySessionEditorModal({ trackId, session, open, onCl
             { id: "riddle", label: "Énigme Logique (5 min)", Icon: Brain },
             { id: "guide", label: "Support Prof Privé (15 min)", Icon: Presentation },
             { id: "memo", label: "Fiche Mémo Élève", Icon: BookOpen },
+            { id: "debug", label: "Aides & Débogage (XP)", Icon: LifeBuoy },
           ].map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -350,6 +352,20 @@ export default function AcademySessionEditorModal({ trackId, session, open, onCl
                 className="w-full rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs"
               />
             </div>
+          )}
+
+          {tab === "debug" && (
+            session?.id ? (
+              <AcademyHelpEditorSection
+                type="debug_guide"
+                sessionId={session.id}
+                onChanged={onSaved}
+              />
+            ) : (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                Enregistrez d'abord cette séance pour pouvoir lui associer des guides de débogage à XP.
+              </div>
+            )
           )}
         </div>
 

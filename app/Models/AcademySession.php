@@ -52,4 +52,20 @@ class AcademySession extends Model
     {
         return $this->hasMany(AcademyRiddleAttempt::class, 'academy_session_id');
     }
+
+    public function helpResources(): HasMany
+    {
+        return $this->hasMany(AcademyHelpResource::class, 'academy_session_id')
+            ->orderBy('order_index')
+            ->orderBy('level')
+            ->orderBy('id');
+    }
+
+    public function debugGuides(): HasMany
+    {
+        return $this->hasMany(AcademyHelpResource::class, 'academy_session_id')
+            ->where('type', AcademyHelpResource::TYPE_DEBUG_GUIDE)
+            ->orderBy('order_index')
+            ->orderBy('id');
+    }
 }

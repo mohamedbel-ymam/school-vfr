@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BookOpen,
   Brain,
+  Bug,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -29,6 +30,8 @@ import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import StudentXpHeader from "./StudentXpHeader";
 import StudentMemoDrawer from "./StudentMemoDrawer";
+import StudentDebugCenterDrawer from "./StudentDebugCenterDrawer";
+import StudentTaskHintsAccordion from "./StudentTaskHintsAccordion";
 import XpCelebrationOverlay from "./XpCelebrationOverlay";
 
 const TIER_CONFIG = [
@@ -80,6 +83,7 @@ export default function StudentAcademyPage() {
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionData, setSessionData] = useState(null);
   const [memoOpen, setMemoOpen] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
 
   // Riddle interaction
   const [riddleAnswer, setRiddleAnswer] = useState("");
@@ -140,6 +144,7 @@ export default function StudentAcademyPage() {
     setShowRiddleHint(false);
     setRiddleFeedback(null);
     setMemoOpen(false);
+    setDebugOpen(false);
     try {
       const res = await academyApi.studentSession(sessionId);
       setSessionData(res.data);
@@ -228,6 +233,41 @@ export default function StudentAcademyPage() {
     }
   };
 
+  const handleHelpUnlocked = useCallback((unlockData) => {
+    const unlockedRes = unlockData?.resource;
+    const nextStats = unlockData?.level_stats;
+
+    if (nextStats) {
+      setOverview((prev) => (prev ? { ...prev, level_stats: nextStats } : prev));
+    }
+
+    setSessionData((prev) => {
+      if (!prev) return prev;
+      const nextSession = { ...prev.session };
+
+      if (unlockedRes?.type === "debug_guide") {
+        nextSession.debug_guides = (nextSession.debug_guides || []).map((g) =>
+          g.id === unlockedRes.id ? unlockedRes : g
+        );
+      } else if (unlockedRes?.type === "task_hint") {
+        nextSession.tasks = (nextSession.tasks || []).map((t) =>
+          t.id === unlockedRes.academy_session_task_id
+            ? {
+                ...t,
+                hints: (t.hints || []).map((h) => (h.id === unlockedRes.id ? unlockedRes : h)),
+              }
+            : t
+        );
+      }
+
+      return {
+        ...prev,
+        level_stats: nextStats || prev.level_stats,
+        session: nextSession,
+      };
+    });
+  }, []);
+
   const levelStats = sessionData?.level_stats || overview?.level_stats;
   const tracks = overview?.tracks || [];
   const activeTrack = useMemo(
@@ -309,18 +349,45 @@ export default function StudentAcademyPage() {
               </div>
             </div>
 
-            {s.student_memo && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setMemoOpen(true)}
-                className="rounded-xl border-sky-300 bg-sky-50/70 text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
-              >
-                <BookOpen className="mr-1.5 h-4 w-4" />
-                Ouvrir Fiche Mémo
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {s.student_memo && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setMemoOpen(true)}
+                  className="rounded-xl border-sky-300 bg-sky-50/70 text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                >
+                  <BookOpen className="mr-1.5 h-4 w-4" />
+                  Fiche Mémo (Gratuit)
+                </Button>
+              )}
+
+              {s.debug_center_open ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDebugOpen(true)}
+                  className="rounded-xl border-amber-400 bg-amber-50/80 text-amber-900 hover:bg-amber-100 font-bold dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <Bug className="mr-1.5 h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  Centre de Débogage ({(s.debug_guides || []).length})
+                </Button>
+              ) : s.has_debug_guides ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled
+                  title="Le professeur ouvrira le Centre de Débogage si besoin en classe"
+                  className="rounded-xl opacity-60 cursor-not-allowed"
+                >
+                  <Lock className="mr-1.5 h-3.5 w-3.5" />
+                  Débogage (Verrouillé par le prof)
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -599,6 +666,13 @@ export default function StudentAcademyPage() {
                           </div>
                         )}
 
+                        {/* Progressive XP Hints Accordion ("Besoin d'aide ?") */}
+                        <StudentTaskHintsAccordion
+                          task={task}
+                          studentXp={Number(levelStats?.xp_points || 0)}
+                          onUnlocked={handleHelpUnlocked}
+                        />
+
                         {/* Highlighted Teacher Feedback */}
                         {sub?.teacher_feedback && (
                           <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-400/70 bg-amber-100/70 p-3 text-xs sm:text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
@@ -706,6 +780,17 @@ export default function StudentAcademyPage() {
           sessionTitle={s.title}
           orderIndex={s.order_index}
           content={s.student_memo}
+        />
+
+        {/* Slide-Over Debug Center Drawer (XP-unlocked guides, gated by teacher) */}
+        <StudentDebugCenterDrawer
+          open={debugOpen}
+          onClose={() => setDebugOpen(false)}
+          sessionTitle={s.title}
+          orderIndex={s.order_index}
+          guides={s.debug_guides || []}
+          studentXp={Number(levelStats?.xp_points || 0)}
+          onUnlocked={handleHelpUnlocked}
         />
       </div>
     );

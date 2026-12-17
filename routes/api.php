@@ -39,6 +39,7 @@ use App\Http\Controllers\Api\Dashboard\ParentDashboardSummaryController;
 use App\Http\Controllers\Api\Dashboard\StudentDashboardSummaryController;
 use App\Http\Controllers\Api\Dashboard\TeacherDashboardSummaryController;
 use App\Http\Controllers\Api\AttendanceReadController;
+use App\Http\Controllers\Api\Academy\AcademyHelpController;
 use App\Http\Controllers\Api\Academy\AcademyLiveController;
 use App\Http\Controllers\Api\Academy\AcademyStudentController;
 use App\Http\Controllers\Api\Academy\AcademyTeacherController;
@@ -554,6 +555,12 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             // Phase 2 : Mode Séance en classe (Projecteur Énigme/Podium, Support Prof 15m, File de validation)
             Route::get('sessions/{session}/live',              [AcademyLiveController::class, 'live']);
             Route::post('submissions/{submission}/review',     [AcademyLiveController::class, 'reviewSubmission']);
+
+            // Centre de Débogage & Indices à XP (CRUD Professeur)
+            Route::get('sessions/{session}/help-resources',    [AcademyHelpController::class, 'indexForSession']);
+            Route::post('help-resources',                      [AcademyHelpController::class, 'store']);
+            Route::put('help-resources/{resource}',            [AcademyHelpController::class, 'update']);
+            Route::delete('help-resources/{resource}',         [AcademyHelpController::class, 'destroy']);
         });
 
     /* ------------- Académie Pratique & Gamifiée (Phase 2 : Vue Élève — Informatique validés uniquement) ------------- */
@@ -566,6 +573,14 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::post('sessions/{session}/riddle',   [AcademyStudentController::class, 'submitRiddle']);
             Route::post('tasks/{task}/submit',         [AcademyStudentController::class, 'submitTask']);
         });
+
+    // Contrôle Professeur : ouvrir/verrouiller le Centre de Débogage ou les indices d'une tâche (groupe/classe/élève)
+    Route::post('academy/help-access/toggle', [AcademyHelpController::class, 'toggleAccess'])
+        ->middleware('role:teacher|admin|superadmin');
+
+    // Déblocage atomique d'une ressource d'aide (Guide de débogage ou Indice progressif contre XP)
+    Route::post('academy/help/{resource}/unlock', [AcademyHelpController::class, 'unlock'])
+        ->middleware('role:student');
 
     /* ------------- Espace Informatique (Strict Isolation) ------------- */
     Route::get('informatique/access', InfoAccessController::class);

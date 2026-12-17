@@ -47,4 +47,21 @@ class AcademySessionTask extends Model
     {
         return $this->hasMany(AcademyTaskSubmission::class, 'academy_task_id');
     }
+
+    public function helpResources(): HasMany
+    {
+        return $this->hasMany(AcademyHelpResource::class, 'academy_session_task_id')
+            ->orderBy('level')
+            ->orderBy('order_index')
+            ->orderBy('id');
+    }
+
+    public function hints(): HasMany
+    {
+        return $this->hasMany(AcademyHelpResource::class, 'academy_session_task_id')
+            ->where('type', AcademyHelpResource::TYPE_TASK_HINT)
+            ->orderBy('level')
+            ->orderBy('order_index')
+            ->orderBy('id');
+    }
 }

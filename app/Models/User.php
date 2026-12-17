@@ -144,6 +144,12 @@ class User extends Authenticatable
         return $this->hasMany(InfoSessionEnrollment::class, 'user_id');
     }
 
+    // Academy XP-unlocked debugging guides & progressive task hints
+    public function academyHelpUnlocks()
+    {
+        return $this->hasMany(AcademyStudentHelpUnlock::class, 'user_id');
+    }
+
     /* -----------------------------------------------------------------
      | Accessors (SAFE — relationLoaded guarded to prevent N+1 queries)
      |-----------------------------------------------------------------*/

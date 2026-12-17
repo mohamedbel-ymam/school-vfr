@@ -4,7 +4,13 @@ import {
   ArrowLeft,
   Brain,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
+  LifeBuoy,
+  Lightbulb,
   Loader2,
+  Lock,
+  LockOpen,
   Presentation,
   Radio,
   RefreshCw,
@@ -40,6 +46,9 @@ export default function AcademyLiveSessionPage() {
   const [loading, setLoading] = useState(true);
   const [liveData, setLiveData] = useState(null);
   const [togglingLock, setTogglingLock] = useState(false);
+  const [togglingDebugCenter, setTogglingDebugCenter] = useState(false);
+  const [togglingTaskHintId, setTogglingTaskHintId] = useState(null);
+  const [showTaskHintsBar, setShowTaskHintsBar] = useState(false);
 
   // Timers kept at shell level so switching tabs never resets running classroom timers!
   const [riddleTotalSec, setRiddleTotalSec] = useState(300);
@@ -132,6 +141,12 @@ export default function AcademyLiveSessionPage() {
   const session = liveData?.session;
   const podium = liveData?.podium || { top3: [], all_solvers: [], solved_count: 0 };
   const queue = liveData?.queue || { pending_count: 0, pending: [], recent_reviewed: [] };
+  const helpAccess = liveData?.help_access || {
+    debug_center_open: false,
+    debug_guides_count: 0,
+    task_hints_open: {},
+    task_hints_count: {},
+  };
 
   // Optimistic instant lock switch
   const handleToggleLock = async () => {
@@ -165,6 +180,122 @@ export default function AcademyLiveSessionPage() {
       toast.error(err.response?.data?.message || "Erreur lors de la mise à jour.");
     } finally {
       setTogglingLock(false);
+    }
+  };
+
+  // Optimistic 1-click toggle: Open/Close Session Debug Center for selected Group or Class
+  const handleToggleDebugCenter = async () => {
+    const scopeType = groupId ? "group" : "degree";
+    const targetId = groupId ? Number(groupId) : Number(degreeId);
+    if (!targetId || !session) {
+      toast.error("Sélectionnez d'abord une classe ou un groupe pour ouvrir le Centre de Débogage.");
+      return;
+    }
+
+    const prevOpen = Boolean(helpAccess.debug_center_open);
+    const nextOpen = !prevOpen;
+
+    setLiveData((prev) =>
+      prev
+        ? {
+            ...prev,
+            help_access: {
+              ...(prev.help_access || {}),
+              debug_center_open: nextOpen,
+            },
+          }
+        : prev
+    );
+    setTogglingDebugCenter(true);
+
+    try {
+      const res = await academyApi.toggleHelpAccess({
+        scope_type: scopeType,
+        target_id: targetId,
+        academy_session_id: session.id,
+        is_open: nextOpen,
+      });
+      toast.success(res.data?.message || (nextOpen ? "Centre de Débogage ouvert." : "Centre de Débogage verrouillé."));
+      await fetchLive(true);
+    } catch (err) {
+      setLiveData((prev) =>
+        prev
+          ? {
+              ...prev,
+              help_access: {
+                ...(prev.help_access || {}),
+                debug_center_open: prevOpen,
+              },
+            }
+          : prev
+      );
+      toast.error(err.response?.data?.message || "Impossible de modifier l'accès au Centre de Débogage.");
+    } finally {
+      setTogglingDebugCenter(false);
+    }
+  };
+
+  // Optimistic 1-click toggle: Open/Close Progressive Hints for a specific Task
+  const handleToggleTaskHints = async (task) => {
+    const scopeType = groupId ? "group" : "degree";
+    const targetId = groupId ? Number(groupId) : Number(degreeId);
+    if (!targetId || !task) {
+      toast.error("Sélectionnez d'abord une classe ou un groupe pour ouvrir les indices de cette tâche.");
+      return;
+    }
+
+    const key = String(task.id);
+    const prevOpen = Boolean(helpAccess.task_hints_open?.[key]);
+    const nextOpen = !prevOpen;
+
+    setLiveData((prev) =>
+      prev
+        ? {
+            ...prev,
+            help_access: {
+              ...(prev.help_access || {}),
+              task_hints_open: {
+                ...(prev.help_access?.task_hints_open || {}),
+                [key]: nextOpen,
+              },
+            },
+          }
+        : prev
+    );
+    setTogglingTaskHintId(task.id);
+
+    try {
+      const res = await academyApi.toggleHelpAccess({
+        scope_type: scopeType,
+        target_id: targetId,
+        academy_session_task_id: task.id,
+        is_open: nextOpen,
+      });
+      toast.success(
+        res.data?.message ||
+          (nextOpen
+            ? `Indices ouverts pour « ${task.title} ».`
+            : `Indices verrouillés pour « ${task.title} ».`)
+      );
+      await fetchLive(true);
+    } catch (err) {
+      setLiveData((prev) =>
+        prev
+          ? {
+              ...prev,
+              help_access: {
+                ...(prev.help_access || {}),
+                task_hints_open: {
+                  ...(prev.help_access?.task_hints_open || {}),
+                  [key]: prevOpen,
+                },
+              },
+            }
+          : prev
+      );
+      toast.error(err.response?.data?.message || "Impossible de modifier l'accès aux indices.");
+    } finally {
+      setTogglingTaskHintId(null);
     }
   };
 
@@ -295,11 +426,44 @@ export default function AcademyLiveSessionPage() {
             </select>
 
             {(degreeId || groupId) && (
-              <SessionLockSwitch
-                unlocked={session.scope_status === "unlocked"}
-                loading={togglingLock}
-                onToggle={handleToggleLock}
-              />
+              <>
+                <SessionLockSwitch
+                  unlocked={session.scope_status === "unlocked"}
+                  loading={togglingLock}
+                  onToggle={handleToggleLock}
+                />
+
+                {/* 1-click Teacher Toggle: Open/Close Session Debug Center */}
+                <button
+                  type="button"
+                  disabled={togglingDebugCenter}
+                  onClick={handleToggleDebugCenter}
+                  title={
+                    helpAccess.debug_center_open
+                      ? "Cliquer pour refermer le Centre de Débogage pour ce groupe"
+                      : "Cliquer pour ouvrir le Centre de Débogage (guides à XP) pour ce groupe"
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                    helpAccess.debug_center_open
+                      ? "border-emerald-400 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-700 dark:text-emerald-300"
+                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
+                  } ${togglingDebugCenter ? "opacity-60 cursor-wait" : ""}`}
+                >
+                  <LifeBuoy className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Centre de Débogage ({groupId ? "Groupe" : "Classe"})
+                  </span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      helpAccess.debug_center_open
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {helpAccess.debug_center_open ? "Ouvert" : "Fermé"}
+                  </span>
+                </button>
+              </>
             )}
 
             <Button
@@ -314,6 +478,110 @@ export default function AcademyLiveSessionPage() {
             </Button>
           </div>
         </div>
+
+        {/* Per-Task Progressive Hints Teacher Control Strip */}
+        {Array.isArray(session.tasks) && session.tasks.length > 0 && (() => {
+          const openTasksCount = session.tasks.filter(
+            (t) => Boolean(helpAccess.task_hints_open?.[String(t.id)])
+          ).length;
+          const totalHintsCount = session.tasks.reduce(
+            (acc, t) => acc + Number(helpAccess.task_hints_count?.[String(t.id)] || 0),
+            0
+          );
+          const hasScope = Boolean(degreeId || groupId);
+
+          return (
+            <div className="rounded-2xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowTaskHintsBar((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 text-left"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                  <Lightbulb className="h-4 w-4 text-amber-500 shrink-0" />
+                  <span>Contrôle des indices par tâche ({groupId ? "Groupe" : degreeId ? "Classe" : "Sélectionnez un groupe"})</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      openTasksCount > 0
+                        ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {openTasksCount}/{session.tasks.length} ouvert(s)
+                  </span>
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    · {totalHintsCount} indice(s) configuré(s) · {helpAccess.debug_guides_count || 0} guide(s) débogage
+                  </span>
+                </div>
+                {showTaskHintsBar ? (
+                  <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                )}
+              </button>
+
+              {showTaskHintsBar && (
+                <div className="mt-3 pt-2.5 border-t border-border/60 space-y-2">
+                  {!hasScope && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      Sélectionnez une classe ou un groupe en haut à droite pour ouvrir/fermer les indices d'une tâche précise.
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+                    {session.tasks.map((task) => {
+                      const key = String(task.id);
+                      const isOpen = Boolean(helpAccess.task_hints_open?.[key]);
+                      const hintCount = Number(helpAccess.task_hints_count?.[key] || 0);
+                      const isBusy = togglingTaskHintId === task.id;
+
+                      return (
+                        <div
+                          key={task.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 bg-background transition ${
+                            isOpen
+                              ? "border-amber-400/80 dark:border-amber-600/70"
+                              : "border-border/80"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-foreground">
+                              {task.title}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              Palier {task.tier} · {hintCount} indice{hintCount > 1 ? "s" : ""}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!hasScope || isBusy}
+                            onClick={() => handleToggleTaskHints(task)}
+                            className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition ${
+                              !hasScope
+                                ? "border-border bg-muted/40 text-muted-foreground opacity-50 cursor-not-allowed"
+                                : isOpen
+                                ? "border-emerald-400 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:border-emerald-700 dark:text-emerald-300"
+                                : "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
+                            }`}
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : isOpen ? (
+                              <LockOpen className="h-3 w-3" />
+                            ) : (
+                              <Lock className="h-3 w-3" />
+                            )}
+                            <span>💡 Indices : {isOpen ? "Ouverts" : "Fermés"}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* 3 Ultra-Efficient Classroom Phase Tabs */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border/60">

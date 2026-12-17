@@ -307,7 +307,8 @@ class AcademyAccessService
 
         $sessions = $track->sessions()
             ->with([
-                'tasks' => fn ($q) => $q->orderBy('order_index')->orderBy('id'),
+                'debugGuides',
+                'tasks' => fn ($q) => $q->with('hints')->orderBy('order_index')->orderBy('id'),
                 'accessRules',
             ])
             ->get();
@@ -385,6 +386,8 @@ class AcademyAccessService
                 'student_overrides_count' => $overridesCount,
                 'tasks_count'             => $session->tasks->count(),
                 'tasks_count_by_tier'     => $tierCounts,
+                'debug_guides_count'      => $session->debugGuides->count(),
+                'debug_guides'            => $session->debugGuides->values(),
                 'tasks'                   => $session->tasks->values(),
             ];
         })->values();

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Academy;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademyHelpAccess;
 use App\Models\AcademyRiddleAttempt;
 use App\Models\AcademySession;
 use App\Models\AcademySessionTask;
@@ -11,6 +12,7 @@ use App\Models\AcademyTrack;
 use App\Models\User;
 use App\Services\Academy\AcademyAccessService;
 use App\Services\Academy\AcademyGamificationService;
+use App\Services\Academy\AcademyHelpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +20,8 @@ class AcademyStudentController extends Controller
 {
     public function __construct(
         protected AcademyAccessService $accessService,
-        protected AcademyGamificationService $gamification
+        protected AcademyGamificationService $gamification,
+        protected AcademyHelpService $helpService
     ) {}
 
     /**
@@ -180,8 +183,52 @@ class AcademyStudentController extends Controller
 
         $session->load([
             'track:id,title,slug,language,color',
-            'tasks' => fn ($q) => $q->where('is_active', true)->orderBy('order_index')->orderBy('id'),
+            'debugGuides',
+            'tasks' => fn ($q) => $q->where('is_active', true)
+                ->with('hints')
+                ->orderBy('order_index')
+                ->orderBy('id'),
         ]);
+
+        // Preload student group IDs + help access gates (default CLOSED until teacher opens!)
+        $studentGroupIds = collect([$student->group_id])
+            ->merge($student->groups()->pluck('groups.id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $debugCenterOpen = $this->helpService->isDebugCenterOpenForStudent(
+            $student,
+            $session->id,
+            $studentGroupIds
+        );
+
+        $taskIds = $session->tasks->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $taskHelpAccessByTask = empty($taskIds)
+            ? collect()
+            : AcademyHelpAccess::query()
+                ->whereIn('academy_session_task_id', $taskIds)
+                ->get()
+                ->groupBy('academy_session_task_id');
+
+        // Preload all help resource unlock states for this student in ONE query (strict F12 anti-cheat)
+        $allHelpIds = $session->debugGuides->pluck('id')
+            ->merge($session->tasks->flatMap(fn (AcademySessionTask $t) => $t->hints->pluck('id')))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $unlockedHelpMap = $this->helpService->unlockedMapForStudent($student->id, $allHelpIds);
+
+        // If teacher has NOT opened Debug Center -> return empty list (never leak guides!)
+        $debugGuidesPayload = $debugCenterOpen
+            ? $session->debugGuides
+                ->map(fn ($res) => $this->helpService->formatForStudent($res, $unlockedHelpMap))
+                ->values()
+            : collect();
 
         // Riddle state for this student (NEVER expose accepted_answers!)
         $solvedAttempt = AcademyRiddleAttempt::query()
@@ -214,7 +261,6 @@ class AcademyStudentController extends Controller
         }
 
         // Student's submissions for this session's tasks
-        $taskIds = $session->tasks->pluck('id')->all();
         $submissions = AcademyTaskSubmission::query()
             ->where('student_id', $student->id)
             ->whereIn('academy_task_id', $taskIds)
@@ -226,7 +272,11 @@ class AcademyStudentController extends Controller
         $validatedCount  = 0;
 
         $tasksPayload = $session->tasks->map(function (AcademySessionTask $t) use (
+            $student,
+            $studentGroupIds,
+            $taskHelpAccessByTask,
             $submissions,
+            $unlockedHelpMap,
             &$earnedSessionXp,
             &$totalSessionXp,
             &$validatedCount
@@ -239,6 +289,20 @@ class AcademyStudentController extends Controller
                 $earnedSessionXp += (int) $sub->xp_awarded;
             }
 
+            $hintsOpen = $this->helpService->isTaskHintsOpenForStudent(
+                $student,
+                (int) $t->id,
+                $studentGroupIds,
+                $taskHelpAccessByTask->get($t->id, collect())
+            );
+
+            // If teacher has NOT opened hints on this task -> return empty list!
+            $hintsPayload = $hintsOpen
+                ? $t->hints
+                    ->map(fn ($res) => $this->helpService->formatForStudent($res, $unlockedHelpMap))
+                    ->values()
+                : collect();
+
             return [
                 'id'           => $t->id,
                 'order_index'  => $t->order_index,
@@ -247,6 +311,9 @@ class AcademyStudentController extends Controller
                 'description'  => $t->description,
                 'xp_reward'    => (int) $t->xp_reward,
                 'starter_hint' => $t->starter_hint,
+                'has_hints'    => $t->hints->isNotEmpty(),
+                'hints_open'   => $hintsOpen,
+                'hints'        => $hintsPayload,
                 'submission'   => $sub ? [
                     'id'               => $sub->id,
                     'status'           => $sub->status,
@@ -261,14 +328,17 @@ class AcademyStudentController extends Controller
 
         return response()->json([
             'session' => [
-                'id'               => $session->id,
-                'track'            => $session->track,
-                'order_index'      => $session->order_index,
-                'title'            => $session->title,
-                'duration_minutes' => $session->duration_minutes,
-                'logic_riddle'     => $sanitizedRiddle,
-                'student_memo'     => $session->student_memo,
-                'tasks'            => $tasksPayload,
+                'id'                => $session->id,
+                'track'             => $session->track,
+                'order_index'       => $session->order_index,
+                'title'             => $session->title,
+                'duration_minutes'  => $session->duration_minutes,
+                'logic_riddle'      => $sanitizedRiddle,
+                'student_memo'      => $session->student_memo,
+                'has_debug_guides'  => $session->debugGuides->isNotEmpty(),
+                'debug_center_open' => $debugCenterOpen,
+                'debug_guides'      => $debugGuidesPayload,
+                'tasks'             => $tasksPayload,
                 // NOTE: `teacher_guide` is strictly NEVER included here!
             ],
             'progress' => [

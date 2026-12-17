@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { X, Plus, Trash2, Pencil, Flame, Zap, CheckCircle2, Trophy, Save } from "lucide-react";
+import { X, Plus, Trash2, Pencil, Flame, Zap, CheckCircle2, Trophy, Save, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
+import AcademyHelpEditorSection from "./AcademyHelpEditorSection";
 
 const TIERS = [
   {
@@ -182,6 +183,14 @@ export default function AcademyTaskEditorModal({ session, open, onClose, onChang
                               <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
                                 <Trophy className="h-3 w-3" /> +{task.xp_reward} XP
                               </span>
+                              {Array.isArray(task.hints) && task.hints.length > 0 && (
+                                <span
+                                  title={`${task.hints.length} indice(s) progressif(s) configuré(s)`}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300"
+                                >
+                                  <Lightbulb className="h-2.5 w-2.5" /> {task.hints.length}
+                                </span>
+                              )}
                               <span className="text-xs font-semibold">{task.title}</span>
                             </div>
                             <p className="text-xs text-muted-foreground whitespace-pre-line line-clamp-2">
@@ -220,8 +229,9 @@ export default function AcademyTaskEditorModal({ session, open, onClose, onChang
             )}
           </div>
 
-          {/* Right: Add/Edit task form */}
-          <form onSubmit={handleSubmit} className="lg:col-span-5 space-y-3 rounded-xl border border-border bg-muted/20 p-4 h-fit">
+          {/* Right: Add/Edit task form + Progressive XP Hints section */}
+          <div className="lg:col-span-5 space-y-4 h-fit">
+          <form onSubmit={handleSubmit} className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold">
                 {form.id ? "Modifier la tâche" : "Nouvelle tâche pratique"}
@@ -315,6 +325,27 @@ export default function AcademyTaskEditorModal({ session, open, onClose, onChang
               {saving ? "Enregistrement..." : form.id ? "Enregistrer les modifications" : "Ajouter la tâche"}
             </Button>
           </form>
+
+          {/* Progressive XP Hints Manager for the selected task */}
+          <div className="rounded-xl border border-border bg-muted/15 p-4 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold">
+              <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+              Aides & Indices progressifs (XP)
+            </div>
+            {form.id ? (
+              <AcademyHelpEditorSection
+                type="task_hint"
+                sessionId={session.id}
+                taskId={form.id}
+                onChanged={onChanged}
+              />
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                Cliquez sur l'icône ✏️ d'une tâche existante (ou créez-la d'abord) pour configurer ses indices progressifs à XP (Niveau 1, 2, 3).
+              </p>
+            )}
+          </div>
+          </div>
         </div>
       </div>
     </div>
