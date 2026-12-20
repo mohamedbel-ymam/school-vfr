@@ -70,8 +70,8 @@ CSS,
                 'order_index'    => 3,
                 'starter_code'   => <<<'PY'
 # Éditeur Python 3
-nom = "Takwa"
-print(f"Bonjour {nom} ! Prêt pour ta quête de l'Académie ?")
+nom = ""
+print(f"Bonjour ! Prêt pour ta quête de l'Académie ?")
 PY,
             ],
         ];
