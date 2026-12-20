@@ -10,11 +10,11 @@
       "order_index": 1,
       "title": "P1 : Découverte de Python & VS Code",
       "logic_riddle": {
-        "title": "Les 2 portes",
-        "question": "Tu es face à 2 portes : l'une mène au trésor, l'autre à un piège. Devant chaque porte il y a un gardien : l'un dit toujours la vérité, l'autre ment toujours, mais tu ne sais pas qui est qui. Tu ne peux poser qu'UNE question. Si tu demandes à un gardien 'Quelle porte l'autre gardien me dirait-il de prendre pour le trésor ?', dois-tu prendre la porte qu'il te désigne ou l'AUTRE ?",
-        "hint": "Teste les deux cas : si tu parles au menteur, ou si tu parles à celui qui dit vrai.",
-        "accepted_answers": ["l'autre", "autre", "l autre", "la porte opposee", "la porte opposée"],
-        "explanation": "Dans les deux cas, le gardien te désignera la porte du piège ! Il suffit donc de prendre l'autre porte.",
+        "title": "Le robot livreur",
+        "question": "Un robot démarre sur la case 0. Il exécute ces instructions dans l'ordre exact : avancer de 5 cases, reculer de 2 cases, doubler le numéro de sa case actuelle, puis reculer de 1 case. Sur quelle case arrive-t-il ?",
+        "hint": "Fais chaque calcul étape par étape sans sauter d'instruction.",
+        "accepted_answers": ["5", "case 5", "cinq"],
+        "explanation": "0 + 5 = 5, puis 5 - 2 = 3, puis 3 × 2 = 6, puis 6 - 1 = 5. Un ordinateur exécute toujours les instructions ligne par ligne dans l'ordre.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -39,11 +39,11 @@
       "order_index": 2,
       "title": "P2 : Variables, Types & Opérateurs",
       "logic_riddle": {
-        "title": "Les 8 billes",
-        "question": "Tu as 8 billes identiques, mais l'une d'elles est légèrement plus lourde que les autres. Tu disposes d'une balance à deux plateaux. Quel est le nombre MINIMUM de pesées nécessaires pour être sûr à 100% de trouver la bille la plus lourde ?",
-        "hint": "Ne divise pas les billes en 4 et 4... essaie en 3 groupes !",
-        "accepted_answers": ["2", "2 pesees", "2 pesées", "deux"],
-        "explanation": "2 pesées suffisent : on pèse 3 billes contre 3 billes. Si c'est égal, la lourde est parmi les 2 restantes (1 pesée). Sinon, on prend le groupe de 3 le plus lourd et on pèse 1 contre 1.",
+        "title": "La sauvegarde automatique",
+        "question": "Il est exactement 14h00. Un serveur lance une sauvegarde automatique dans 50 heures. À quelle heure (format 24h, ex: 18h) aura lieu cette sauvegarde ?",
+        "hint": "Enlève des journées complètes de 24 heures à 50 heures pour voir combien d'heures il reste.",
+        "accepted_answers": ["16", "16h", "16h00", "16:00"],
+        "explanation": "50 heures = 2 jours complets (48h) + 2 heures. 14h + 2h = 16h. En informatique, on calcule ce reste directement avec l'opérateur modulo (%).",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -68,11 +68,11 @@
       "order_index": 3,
       "title": "P3 : Conditions (if, elif, else)",
       "logic_riddle": {
-        "title": "Les 3 amis",
-        "question": "Ali, Sara et Youssef ont chacun une couleur préférée différente : Rouge, Bleu ou Vert. Ali n'aime pas le Rouge. Sara adore le Vert. Quelle est la couleur préférée de Youssef ?",
-        "hint": "Élimine les couleurs une par une en commençant par Sara.",
-        "accepted_answers": ["rouge", "le rouge"],
-        "explanation": "Sara = Vert. Il reste Rouge et Bleu. Comme Ali n'aime pas le Rouge, Ali = Bleu. Donc Youssef = Rouge.",
+        "title": "Le badge de la salle serveur",
+        "question": "Pour entrer dans la salle serveur, il faut : (avoir un badge Admin) OU (avoir un badge Prof ET qu'il soit avant 18h). Il est 19h30. Karim a un badge Prof, Sara a un badge Admin, Youssef n'a pas de badge. Combien de personnes peuvent entrer ?",
+        "hint": "Teste la règle pour chaque personne séparément en faisant attention à l'heure (19h30).",
+        "accepted_answers": ["1", "une", "1 personne", "sara"],
+        "explanation": "1 seule personne (Sara) : son badge Admin suffit. Karim est bloqué car il est après 18h (le ET échoue), et Youssef n'a pas de badge.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -97,11 +97,11 @@
       "order_index": 4,
       "title": "P4 : Boucles (for & while)",
       "logic_riddle": {
-        "title": "Le nénuphar magique (Variante)",
-        "question": "Une bactérie se divise en 2 toutes les minutes. On met 1 bactérie dans un bocal à 12h00. À 13h00, le bocal est plein. Si on avait mis 2 bactéries dès le départ à 12h00, à quelle heure le bocal aurait-il été plein ?",
-        "hint": "Avec 2 bactéries au départ, tu gagnes combien de minutes par rapport à 1 bactérie ?",
-        "accepted_answers": ["12h59", "12:59"],
-        "explanation": "Mettre 2 bactéries au départ revient simplement à sauter la toute première minute ! Le bocal sera donc plein 1 minute plus tôt, à 12h59.",
+        "title": "La recherche rapide",
+        "question": "Tu cherches un nombre secret entre 1 et 1000. À chaque essai, tu proposes le milieu de l'intervalle et on te dit 'Plus grand' ou 'Plus petit', ce qui divise par 2 le nombre de possibilités. Au maximum, combien d'essais te faut-il pour être sûr de trouver le nombre ?",
+        "hint": "Divise 1000 par 2, puis encore par 2... jusqu'à arriver à 1.",
+        "accepted_answers": ["10", "10 essais", "dix"],
+        "explanation": "10 essais suffisent car 2^10 = 1024 > 1000 (1000 -> 500 -> 250 -> 125 -> 63 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1). C'est le principe de la recherche dichotomique.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -126,11 +126,11 @@
       "order_index": 5,
       "title": "P5 : Listes (Bases & Méthodes)",
       "logic_riddle": {
-        "title": "Le train",
-        "question": "Un train électrique roule vers le nord à 100 km/h. Le vent souffle vers l'est à 30 km/h. Dans quelle direction part la fumée ?",
-        "hint": "Relis bien les 3 premiers mots de l'énigme...",
-        "accepted_answers": ["aucune", "pas de fumee", "pas de fumée", "y a pas de fumee", "il n'y a pas de fumée"],
-        "explanation": "C'est un train électrique : il ne produit pas de fumée !",
+        "title": "Le décalage dans la file",
+        "question": "Dans une file de 5 élèves [Ali, Sara, Youssef, Lina, Omar] numérotés de 0 à 4, on retire l'élève à la position 1, puis on ajoute Nadia tout à la fin. Quel est maintenant le prénom de l'élève à la position 2 ?",
+        "hint": "N'oublie pas que la numérotation commence à 0, et que tous les suivants avancent d'un cran quand on retire quelqu'un.",
+        "accepted_answers": ["lina"],
+        "explanation": "Après le retrait de Sara (position 1), la file devient [Ali (0), Youssef (1), Lina (2), Omar (3), Nadia (4)]. C'est donc Lina qui est en position 2.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -155,11 +155,11 @@
       "order_index": 6,
       "title": "P6 : Fonctions & Méthodes de Texte",
       "logic_riddle": {
-        "title": "L'énigme des chaussettes",
-        "question": "Dans un tiroir plongé dans le noir total, il y a 10 chaussettes noires et 10 chaussettes blanches mélangées. Combien de chaussettes dois-tu prendre AU MINIMUM pour être certain d'avoir au moins une paire de la même couleur ?",
-        "hint": "Ne pense pas au nombre total, pense au nombre de couleurs différentes.",
-        "accepted_answers": ["3", "trois", "3 chaussettes"],
-        "explanation": "Avec 3 chaussettes, au pire tu prends 1 noire et 1 blanche, donc la 3e complétera forcément une paire !",
+        "title": "La machine à transformer",
+        "question": "Une machine prend un mot en entrée, inverse l'ordre de ses lettres, puis supprime la première et la dernière lettre du résultat. Si on lui donne le mot 'PYTHON', quel texte renvoie-t-elle ?",
+        "hint": "Commence par écrire PYTHON à l'envers, puis barre les deux extrémités.",
+        "accepted_answers": ["ohty", "OHTY"],
+        "explanation": "'PYTHON' inversé donne 'NOHTYP'. En retirant le 'N' au début et le 'P' à la fin, on obtient 'OHTY'. C'est exactement le rôle d'une fonction : Entrée -> Traitement -> Sortie.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -184,11 +184,11 @@
       "order_index": 7,
       "title": "P7 : Dictionnaires & Listes de Dictionnaires",
       "logic_riddle": {
-        "title": "Le nénuphar inversé (Le code)",
-        "question": "Si 5 machines mettent 5 minutes pour fabriquer 5 objets, combien de minutes mettent 100 machines pour fabriquer 100 objets ?",
-        "hint": "Combien de minutes met UNE seule machine pour fabriquer UN seul objet ?",
-        "accepted_answers": ["5", "5 minutes", "cinq"],
-        "explanation": "Chaque machine travaille en parallèle et met 5 minutes pour faire 1 objet. Donc 100 machines font 100 objets en 5 minutes !",
+        "title": "L'inventaire express",
+        "question": "Un magasin a 3 produits : Farine (prix: 12 DH, stock: 5), Sucre (prix: 10 DH, stock: 0), Huile (prix: 20 DH, stock: 3). Un client achète tout le stock disponible des produits à moins de 15 DH. Combien paie-t-il au total (en DH) ?",
+        "hint": "Vérifie d'abord quels produits coûtent moins de 15 DH, puis multiplie leur prix par leur stock.",
+        "accepted_answers": ["60", "60 dh", "60dh"],
+        "explanation": "Farine (< 15 DH) : 12 × 5 = 60 DH. Sucre (< 15 DH) : stock 0 = 0 DH. Huile : 20 DH (ignorée). Total = 60 DH.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -213,11 +213,11 @@
       "order_index": 8,
       "title": "P8 : Persistance des Données — Format JSON",
       "logic_riddle": {
-        "title": "L'hôtel complet",
-        "question": "Qu'est-ce qui a des villes mais pas de maisons, des montagnes mais pas d'arbres, et de l'eau mais pas de poissons ?",
-        "hint": "Tu l'utilises souvent sur ton téléphone pour te repérer.",
-        "accepted_answers": ["carte", "une carte", "map", "google maps", "plan"],
-        "explanation": "Une carte (géographique) !",
+        "title": "La coupure de courant",
+        "question": "Un jeu sauvegarde le score sur le disque uniquement à la fin de chaque niveau. Ali démarre avec 100 points déjà sauvegardés. Il gagne 40 points au niveau 2 (terminé), puis gagne 30 points au niveau 3, mais son PC s'éteint brutalement avant la fin du niveau 3. Quel score retrouve-t-il en rallumant le jeu ?",
+        "hint": "Quels points étaient enregistrés sur le disque dur et lesquels étaient seulement en mémoire vive (RAM) ?",
+        "accepted_answers": ["140", "140 points"],
+        "explanation": "140 points (100 + 40). Les 30 points du niveau 3 étaient uniquement en RAM et ont disparu lors de la coupure ! D'où l'intérêt de sauvegarder en JSON.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -242,11 +242,11 @@
       "order_index": 9,
       "title": "P9 : Robustesse — Gestion des Exceptions (try / except)",
       "logic_riddle": {
-        "title": "La pièce de monnaie",
-        "question": "Un homme est né en 1995 et est mort en 1995, pourtant il avait 25 ans au moment de sa mort. Comment est-ce possible ?",
-        "hint": "1995 n'est pas forcément une année...",
-        "accepted_answers": ["chambre", "numero de chambre", "numéro de chambre", "chambre 1995", "hopital", "hôpital"],
-        "explanation": "1995 était le numéro de sa chambre d'hôpital !",
+        "title": "Le crash du distributeur",
+        "question": "Un programme calcule la moyenne d'une classe en faisant : somme_notes / nombre_eleves. Un utilisateur distrait tape '0' comme nombre d'élèves lors du premier test, puis tape 'dix' en lettres lors du deuxième test. Sur ces 2 tests, combien font planter un programme non protégé ?",
+        "hint": "Peut-on diviser par 0 ? Peut-on diviser par un mot ?",
+        "accepted_answers": ["2", "deux", "les deux", "les 2"],
+        "explanation": "Les 2 ! Le premier déclenche une ZeroDivisionError et le second une ValueError. C'est pour éviter ces crashs qu'on utilise try / except.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -271,11 +271,11 @@
       "order_index": 10,
       "title": "P10 : Architecture Professionnelle — La Modularité",
       "logic_riddle": {
-        "title": "Les 3 médecins",
-        "question": "Un médecin a un frère qui est avocat. Pourtant, l'avocat n'a pas de frère. Comment est-ce possible ?",
-        "hint": "Ne fais pas de supposition sur le genre du médecin.",
-        "accepted_answers": ["femme", "une femme", "sa soeur", "soeur", "sœur", "c'est une femme", "le medecin est une femme"],
-        "explanation": "Le médecin est une femme (c'est la sœur de l'avocat) !",
+        "title": "Le chantier modulaire",
+        "question": "Pour livrer une application, il faut coder 3 modules : A (Moteur : 2h), B (Interface : 3h, indépendant de A) et C (Connexion A+B : 1h, qui ne peut démarrer qu'une fois A et B terminés). Si deux développeurs travaillent en parallèle, quel est le temps MINIMUM (en heures) pour tout finir ?",
+        "hint": "Pendant qu'un développeur fait A, l'autre peut faire B en même temps.",
+        "accepted_answers": ["4", "4h", "4 heures", "quatre"],
+        "explanation": "4 heures ! A (2h) et B (3h) tournent en parallèle (donc 3h au total pour les deux), puis on ajoute 1h pour C. Séparer un projet en modules permet de travailler plus vite et plus proprement.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -300,11 +300,11 @@
       "order_index": 11,
       "title": "P11 : Interface Web Statique — HTML/CSS",
       "logic_riddle": {
-        "title": "L'énigme de l'horloge",
-        "question": "Si tu es dans une pièce avec une seule allumette, et devant toi il y a une bougie, une lampe à huile et un poêle à bois, qu'allumes-tu EN PREMIER ?",
-        "hint": "Comment fais-tu pour allumer quoi que ce soit ?",
-        "accepted_answers": ["allumette", "l'allumette", "l allumette", "une allumette"],
-        "explanation": "L'allumette ! Sans l'allumer en premier, tu ne peux rien allumer d'autre.",
+        "title": "Les boîtes imbriquées",
+        "question": "Une grande boîte contient 3 boîtes moyennes. Chaque boîte moyenne contient 2 petites boîtes. Combien y a-t-il de boîtes AU TOTAL (en comptant la grande, les moyennes et les petites) ?",
+        "hint": "Additionne les 3 niveaux : 1 grande + les moyennes + toutes les petites.",
+        "accepted_answers": ["10", "10 boites", "10 boîtes", "dix"],
+        "explanation": "1 grande + 3 moyennes + (3 × 2 = 6 petites) = 10 boîtes au total. Une page HTML fonctionne exactement pareil : des balises imbriquées les unes dans les autres.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -329,11 +329,11 @@
       "order_index": 12,
       "title": "P12 : Le Serveur Web — Introduction à Flask",
       "logic_riddle": {
-        "title": "Les 4 frères",
-        "question": "Le père de Youssef a 4 fils : Nord, Sud, Est... Comment s'appelle le quatrième fils ?",
-        "hint": "Relis les 4 premiers mots de l'énigme !",
-        "accepted_answers": ["youssef"],
-        "explanation": "Youssef ! C'est le père de Youssef.",
+        "title": "L'aller-retour réseau",
+        "question": "Un navigateur envoie une requête à un serveur Flask (20 ms de trajet sur le réseau). Le serveur met 50 ms pour préparer la page HTML, puis la renvoie au navigateur (20 ms de trajet). Combien de millisecondes s'écoulent entre le clic de l'utilisateur et la réception de la page ?",
+        "hint": "Additionne l'aller, le temps de travail du serveur et le retour.",
+        "accepted_answers": ["90", "90 ms", "90ms"],
+        "explanation": "20 ms (aller) + 50 ms (serveur) + 20 ms (retour) = 90 ms. C'est le cycle complet Client -> Serveur -> Client.",
         "xp_reward": 30
       },
       "teacher_guide": {
@@ -358,11 +358,11 @@
       "order_index": 13,
       "title": "P13 : Formulaires POST, Jinja & Projet Final",
       "logic_riddle": {
-        "title": "L'énigme finale du développeur",
-        "question": "Plus on m'enlève, plus je deviens grand. Qui suis-je ?",
-        "hint": "Pense à ce que tu fais dans le sol avec une pelle.",
-        "accepted_answers": ["trou", "un trou", "le trou"],
-        "explanation": "Un trou ! Plus on enlève de la terre, plus le trou est grand.",
+        "title": "Le piège du clic impatient",
+        "question": "Un inventaire web contient 10 produits. L'utilisateur clique sur '+1 produit' (requête POST), mais comme la page met 2 secondes à répondre, il reclique 2 fois de plus par impatience. Si le serveur exécute toutes les requêtes reçues sans protection, combien de produits y aura-t-il au final ?",
+        "hint": "Compte le premier clic + les 2 clics supplémentaires.",
+        "accepted_answers": ["13", "13 produits"],
+        "explanation": "13 produits (10 + 1 + 2). C'est un vrai bug célèbre du web : sans redirection après un POST (ou désactivation du bouton), chaque clic renvoie la donnée !",
         "xp_reward": 30
       },
       "teacher_guide": {
