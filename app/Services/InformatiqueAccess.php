@@ -18,8 +18,8 @@ class InformatiqueAccess
         return Subject::query()
             ->where(function ($q) {
                 $q->whereRaw('LOWER(name) LIKE ?', ['%informatique%'])
-                  ->orWhereRaw('LOWER(name) LIKE ?', ['%computer%'])
-                  ->orWhereRaw('LOWER(code) IN (?, ?, ?, ?, ?)', ['info', 'inf', 'nsi', 'snt', 'cs']);
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%computer%'])
+                    ->orWhereRaw('LOWER(code) IN (?, ?, ?, ?, ?)', ['info', 'inf', 'nsi', 'snt', 'cs']);
             })
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
@@ -27,7 +27,8 @@ class InformatiqueAccess
     }
 
     /**
-     * IDs of classes (degrees) enrolled in Informatique via timetables, monthly plans, or degree name/slug.
+     * IDs of classes (degrees) that contain Informatique-enabled students or Informatique timetable slots.
+     * Used only for teacher class dropdowns (NOT to auto-grant access to non-enrolled students).
      *
      * @return array<int>
      */
@@ -53,23 +54,43 @@ class InformatiqueAccess
                 );
         }
 
-        $ids = $ids->merge(
-            DB::table('degrees')
-                ->whereRaw('LOWER(name) LIKE ?', ['%informatique%'])
-                ->orWhereRaw('LOWER(slug) LIKE ?', ['%informatique%'])
-                ->pluck('id')
-        );
+        $ids = $ids
+            ->merge(
+                DB::table('users')
+                    ->where('has_informatique_access', true)
+                    ->whereNotNull('degree_id')
+                    ->pluck('degree_id')
+            )
+            ->merge(
+                DB::table('degrees')
+                    ->whereRaw('LOWER(name) LIKE ?', ['%informatique%'])
+                    ->orWhereRaw('LOWER(slug) LIKE ?', ['%informatique%'])
+                    ->pluck('id')
+            );
 
         return $ids->map(fn ($id) => (int) $id)->filter(fn ($id) => $id > 0)->unique()->values()->all();
     }
 
     /**
-     * Teacher strictly assigned to the Informatique subject/department.
+     * Teacher strictly authorized for Informatique (Espace Informatique + Académie Pratique):
+     * - Must have role `teacher` (and not admin)
+     * - Must either have `users.has_informatique_access = true`, OR be linked to an Informatique subject
+     *   via `subject_id`, `timetables`, or `monthly_subject_plans`.
+     * All other teachers (Math, Physics, Languages, etc.) strictly return false.
      */
     public static function isInformatiqueTeacher(?User $user): bool
     {
         if (!$user || !$user->isTeacher() || $user->isAdminOrSuperAdmin()) {
             return false;
+        }
+
+        if (!array_key_exists('has_informatique_access', $user->getAttributes())) {
+            $hasFlag = (bool) User::query()->whereKey($user->id)->value('has_informatique_access');
+            $user->setAttribute('has_informatique_access', $hasFlag);
+        }
+
+        if ((bool) ($user->has_informatique_access ?? false)) {
+            return true;
         }
 
         $subjectIds = self::subjectIds();
@@ -97,23 +118,41 @@ class InformatiqueAccess
     }
 
     /**
-     * Student strictly belonging to a class (degree) enrolled in Informatique.
+     * Student strictly authorized for Informatique (Espace Informatique + Académie Pratique):
+     * - Must have role `student`
+     * - Must be approved (`is_approved = true`)
+     * - Must have explicit `has_informatique_access = true`
+     *   (automatically granted when an Informatique enrollment is approved, or toggled by Admin/Info Teacher).
+     * Whole-class membership alone NEVER grants access to non-enrolled students.
      */
     public static function isInformatiqueStudent(?User $user): bool
     {
-        if (!$user || !$user->isStudent() || !$user->degree_id) {
+        if (!$user || !$user->isStudent() || !$user->is_approved) {
             return false;
         }
 
-        return in_array((int) $user->degree_id, self::enrolledClassIds(), true);
+        if (!array_key_exists('has_informatique_access', $user->getAttributes())) {
+            $hasFlag = (bool) User::query()->whereKey($user->id)->value('has_informatique_access');
+            $user->setAttribute('has_informatique_access', $hasFlag);
+        }
+
+        return (bool) ($user->has_informatique_access ?? false);
     }
 
     /**
-     * Admin / SuperAdmin has strict READ-ONLY oversight.
+     * Admin / SuperAdmin oversight & management access.
      */
     public static function isAdminOversight(?User $user): bool
     {
         return (bool) ($user && $user->isAdminOrSuperAdmin());
+    }
+
+    /**
+     * Unified boolean used by `/api/me`, `EnsureInformatiqueAccess`, and React guards/menus.
+     */
+    public static function canAccess(?User $user): bool
+    {
+        return self::roleFor($user) !== null;
     }
 
     /**
@@ -152,6 +191,8 @@ class InformatiqueAccess
 
     /**
      * Normalized Informatique access role for UI & middleware.
+     *
+     * @return 'teacher'|'student'|'admin_readonly'|null
      */
     public static function roleFor(?User $user): ?string
     {
@@ -164,6 +205,7 @@ class InformatiqueAccess
         if (self::isAdminOversight($user)) {
             return 'admin_readonly';
         }
+
         return null;
     }
 }

@@ -34,7 +34,8 @@ import {
  */
 export function StudentAdministrationSidebar({ className, collapsed = false }) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const canAccessInformatique = user?.can_access_informatique === true;
   const [elabRestricted, setElabRestricted] = useState(false);
 
   useEffect(() => {
@@ -126,11 +127,13 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
           ))}
         </ul>
 
-        {/* Espace Informatique (visible uniquement aux classes d'Informatique) */}
-        <div className="mt-2 px-1 space-y-1">
-          <SidebarInformatiqueLink collapsed={collapsed} />
-          <SidebarAcademyLink collapsed={collapsed} />
-        </div>
+        {/* Espace Informatique & Académie Pratique (masqués totalement si can_access_informatique !== true) */}
+        {canAccessInformatique && (
+          <div className="mt-2 px-1 space-y-1">
+            <SidebarInformatiqueLink collapsed={collapsed} />
+            <SidebarAcademyLink collapsed={collapsed} />
+          </div>
+        )}
 
         {/* Notifications */}
         <div className="mt-2 px-1">

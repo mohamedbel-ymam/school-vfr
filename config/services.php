@@ -75,4 +75,12 @@ return [
         ],
     ],
 
+    'piston' => [
+        'url'                => env('PISTON_API_URL', 'https://emkc.org/api/v2/piston'),
+        'api_key'            => env('PISTON_API_KEY'),
+        'timeout'            => (int) env('PISTON_TIMEOUT', 12),
+        'compile_timeout_ms' => (int) env('PISTON_COMPILE_TIMEOUT_MS', 10000),
+        'run_timeout_ms'     => (int) env('PISTON_RUN_TIMEOUT_MS', 5000),
+    ],
+
 ];

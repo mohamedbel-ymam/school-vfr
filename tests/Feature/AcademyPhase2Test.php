@@ -42,7 +42,10 @@ class AcademyPhase2Test extends TestCase
             'max_capacity' => 12,
         ]);
 
-        $this->teacher = User::factory()->create(['email' => 'prof.live@takwa.com']);
+        $this->teacher = User::factory()->create([
+            'email'                   => 'prof.live@takwa.com',
+            'has_informatique_access' => true,
+        ]);
         $this->teacher->syncRoleEverywhere('teacher');
 
         $this->student1 = $this->createApprovedInfoStudent('Youssef', 'Alami', 'youssef.alami@takwa.com');

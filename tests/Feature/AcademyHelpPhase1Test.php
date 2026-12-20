@@ -43,7 +43,10 @@ class AcademyHelpPhase1Test extends TestCase
             'max_capacity' => 12,
         ]);
 
-        $this->teacher = User::factory()->create(['email' => 'prof.help@takwa.com']);
+        $this->teacher = User::factory()->create([
+            'email'                   => 'prof.help@takwa.com',
+            'has_informatique_access' => true,
+        ]);
         $this->teacher->syncRoleEverywhere('teacher');
 
         // Approved Informatique student starting with 30 XP

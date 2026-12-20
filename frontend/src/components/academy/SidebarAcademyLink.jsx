@@ -2,16 +2,20 @@ import React, { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Gamepad2, Lock, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "../../context/AuthContext.jsx";
 import { academyApi } from "../../services/api/AcademyApi";
 
 /**
- * Renders the "Académie Pratique" sidebar link ONLY for students who are
- * enrolled AND approved in the Informatique space.
+ * Renders the "Académie Pratique" sidebar link ONLY for students who have
+ * `user.can_access_informatique === true`.
  */
 export default function SidebarAcademyLink({ collapsed = false }) {
-  const [status, setStatus] = useState({ loaded: false, eligible: false, restricted: false, xp: 0 });
+  const { user } = useAuth();
+  const canAccess = user?.can_access_informatique === true;
+  const [status, setStatus] = useState({ loaded: false, restricted: false, xp: 0 });
 
   useEffect(() => {
+    if (!canAccess) return undefined;
     let alive = true;
     academyApi
       .studentAccess()
@@ -20,22 +24,21 @@ export default function SidebarAcademyLink({ collapsed = false }) {
         const d = res.data || {};
         setStatus({
           loaded: true,
-          eligible: Boolean(d.eligible),
           restricted: Boolean(d.restricted),
           xp: Number(d.level_stats?.xp_points || 0),
         });
       })
       .catch(() => {
         if (alive) {
-          setStatus({ loaded: true, eligible: false, restricted: false, xp: 0 });
+          setStatus({ loaded: true, restricted: false, xp: 0 });
         }
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [canAccess]);
 
-  if (!status.loaded || !status.eligible) {
+  if (!canAccess) {
     return null;
   }
 
@@ -58,6 +61,7 @@ export default function SidebarAcademyLink({ collapsed = false }) {
       <Gamepad2 className="h-4 w-4 shrink-0 text-indigo-500" />
       {!collapsed && <span className="truncate flex-1 font-medium">Académie Pratique</span>}
       {!collapsed &&
+        status.loaded &&
         (status.restricted ? (
           <span className="inline-flex items-center gap-0.5 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 dark:text-red-300">
             <Lock className="h-2.5 w-2.5" /> Restreint

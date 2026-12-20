@@ -79,15 +79,19 @@ class InformatiqueModuleTest extends TestCase
         $this->parent->assignRole('parent');
 
         $this->infoStudent = User::factory()->create([
-            'role'              => 'student',
-            'degree_id'         => $this->infoClass->id,
-            'student_parent_id' => $this->parent->id,
+            'role'                    => 'student',
+            'degree_id'               => $this->infoClass->id,
+            'student_parent_id'       => $this->parent->id,
+            'is_approved'             => true,
+            'has_informatique_access' => true,
         ]);
         $this->infoStudent->assignRole('student');
 
         $this->nonInfoStudent = User::factory()->create([
-            'role'      => 'student',
-            'degree_id' => $this->nonInfoClass->id,
+            'role'                    => 'student',
+            'degree_id'               => $this->infoClass->id, // Even same class: must be blocked without has_informatique_access!
+            'is_approved'             => true,
+            'has_informatique_access' => false,
         ]);
         $this->nonInfoStudent->assignRole('student');
     }
@@ -221,5 +225,84 @@ class InformatiqueModuleTest extends TestCase
             'submitted_code' => ['python' => 'print(120)'],
             'passed_tests'   => true,
         ])->assertStatus(409);
+    }
+
+    public function test_unified_informatique_access_blocks_other_teachers_on_academy_exposes_me_flag_and_supports_toggles(): void
+    {
+        // 1. `/api/me` exposes `can_access_informatique` accurately for every role
+        $this->actingAs($this->admin)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', true);
+
+        $this->actingAs($this->infoTeacher)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', true);
+
+        $this->actingAs($this->infoStudent)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', true);
+
+        $this->actingAs($this->mathTeacher)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', false);
+
+        $this->actingAs($this->nonInfoStudent)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', false);
+
+        $this->actingAs($this->parent)->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', false);
+
+        // 2. Math teacher is strictly blocked (403) from ALL Academy teacher routes & help toggles
+        $this->actingAs($this->mathTeacher)->getJson('/api/academy/teacher/context')->assertStatus(403);
+        $this->actingAs($this->mathTeacher)->getJson('/api/academy/teacher/tracks')->assertStatus(403);
+        $this->actingAs($this->mathTeacher)->postJson('/api/academy/help-access/toggle', [
+            'scope_type' => 'degree',
+            'target_id'  => $this->infoClass->id,
+            'is_open'    => true,
+        ])->assertStatus(403);
+        $this->actingAs($this->mathTeacher)->getJson('/api/informatique/access/manage')->assertStatus(403);
+
+        // Info teacher & Admin CAN access Academy teacher routes
+        $this->actingAs($this->infoTeacher)->getJson('/api/academy/teacher/context')->assertOk();
+        $this->actingAs($this->admin)->getJson('/api/academy/teacher/context')->assertOk();
+
+        // 3. Non-info student is blocked on BOTH Espace Informatique and Académie Pratique
+        $this->actingAs($this->nonInfoStudent)->getJson('/api/informatique/lessons')->assertStatus(403);
+        $this->actingAs($this->nonInfoStudent)->getJson('/api/academy/student/tracks')->assertStatus(403);
+
+        // 4. Info teacher toggles `has_informatique_access = true` on nonInfoStudent -> unlocks BOTH modules
+        $this->actingAs($this->infoTeacher)
+            ->patchJson("/api/informatique/access/users/{$this->nonInfoStudent->id}", [
+                'has_informatique_access' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.can_access_informatique', true);
+
+        $this->actingAs($this->nonInfoStudent->fresh())->getJson('/api/informatique/lessons')->assertOk();
+        $this->actingAs($this->nonInfoStudent->fresh())->getJson('/api/academy/student/tracks')->assertOk();
+        $this->actingAs($this->nonInfoStudent->fresh())->getJson('/api/me')
+            ->assertJsonPath('data.can_access_informatique', true);
+
+        // 5. Group-level toggle revokes access for all students in a group in 1 click
+        $group = \App\Models\Group::create([
+            'degree_id'    => $this->infoClass->id,
+            'name'         => 'Info Groupe Toggle',
+            'slug'         => 'info-groupe-toggle',
+            'max_capacity' => 12,
+        ]);
+        $this->nonInfoStudent->forceFill(['group_id' => $group->id])->save();
+        $group->students()->attach($this->nonInfoStudent->id, ['role' => 'student']);
+
+        $this->actingAs($this->admin)
+            ->patchJson("/api/informatique/access/groups/{$group->id}", [
+                'has_informatique_access' => false,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.updated_count', 1);
+
+        $this->actingAs($this->nonInfoStudent->fresh())->getJson('/api/informatique/lessons')->assertStatus(403);
+        $this->actingAs($this->nonInfoStudent->fresh())->getJson('/api/academy/student/tracks')->assertStatus(403);
     }
 }

@@ -30,14 +30,17 @@ import {
  */
 export function TeacherAdministrationSidebar({ className, collapsed = false }) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const canAccessInformatique = user?.can_access_informatique === true;
 
   const items = [
     { label: "Tableau de bord", to: "/enseignant/tableau de bord", icon: House },
     { label: "Absences",       to: "/enseignant/attendance",       icon: BookCheck },
     { label: "Emploi du temps", to: "/enseignant/emploi du temps", icon: CalendarDays },
     { label: "E-Lab Sciences",  to: "/enseignant/elab",            icon: FlaskConical },
-    { label: "Académie Pratique", to: "/enseignant/academie",      icon: Gamepad2 },
+    ...(canAccessInformatique
+      ? [{ label: "Académie Pratique", to: "/enseignant/academie", icon: Gamepad2 }]
+      : []),
     { label: "Devoirs",         to: "/enseignant/devoirs",         icon: ClipboardList },
     { label: "Examens",         to: "/enseignant/tests",           icon: BookOpen },
     { label: "Notes",           to: "/enseignant/notes",           icon: BarChart2 },
@@ -100,10 +103,12 @@ export function TeacherAdministrationSidebar({ className, collapsed = false }) {
           ))}
         </ul>
 
-        {/* Espace Informatique (visible uniquement aux enseignants d'Informatique) */}
-        <div className="mt-2 px-1">
-          <SidebarInformatiqueLink collapsed={collapsed} />
-        </div>
+        {/* Espace Informatique (masqué totalement si can_access_informatique !== true) */}
+        {canAccessInformatique && (
+          <div className="mt-2 px-1">
+            <SidebarInformatiqueLink collapsed={collapsed} />
+          </div>
+        )}
 
         {/* Notifications */}
         <div className="mt-2 px-1">

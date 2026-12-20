@@ -39,6 +39,18 @@ class InfoSessionEnrollment extends Model
         'reviewed_at'        => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $enrollment): void {
+            if ($enrollment->status === self::STATUS_APPROVED && $enrollment->user_id) {
+                User::query()
+                    ->whereKey($enrollment->user_id)
+                    ->where('has_informatique_access', false)
+                    ->update(['has_informatique_access' => true]);
+            }
+        });
+    }
+
     public function allowedStudent(): BelongsTo
     {
         return $this->belongsTo(AllowedStudent::class, 'allowed_student_id');

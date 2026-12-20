@@ -3,6 +3,34 @@ import { axiosClient } from "../../api/axios";
 export const InformatiqueApi = {
   checkAccess: () => axiosClient.get("/informatique/access"),
 
+  // Admin & Informatique Teacher access manager (`has_informatique_access`)
+  getAccessManager: (params = {}) =>
+    axiosClient.get("/informatique/access/manage", { params }),
+  toggleUserAccess: (userId, hasAccess) =>
+    axiosClient.patch(`/informatique/access/users/${userId}`, {
+      has_informatique_access: Boolean(hasAccess),
+    }),
+  toggleGroupAccess: (groupId, hasAccess) =>
+    axiosClient.patch(`/informatique/access/groups/${groupId}`, {
+      has_informatique_access: Boolean(hasAccess),
+    }),
+
+  // Dynamic programming languages & Piston remote execution proxy
+  listLanguages: (params = {}) =>
+    axiosClient.get("/informatique/languages", { params }),
+  createLanguage: (payload) =>
+    axiosClient.post("/informatique/languages", payload),
+  updateLanguage: (languageId, payload) =>
+    axiosClient.put(`/informatique/languages/${languageId}`, payload),
+  toggleLanguage: (languageId, isActive) =>
+    axiosClient.patch(`/informatique/languages/${languageId}/toggle`, {
+      is_active: Boolean(isActive),
+    }),
+  deleteLanguage: (languageId) =>
+    axiosClient.delete(`/informatique/languages/${languageId}`),
+  executeCode: (payload) =>
+    axiosClient.post("/informatique/execute", payload),
+
   listLessons: (params = {}) => axiosClient.get("/informatique/lessons", { params }),
   getLesson: (lessonId) => axiosClient.get(`/informatique/lessons/${lessonId}`),
 

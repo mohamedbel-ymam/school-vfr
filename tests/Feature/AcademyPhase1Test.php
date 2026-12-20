@@ -55,7 +55,10 @@ class AcademyPhase1Test extends TestCase
         $this->admin = User::factory()->create(['email' => 'admin.acad@takwa.com']);
         $this->admin->syncRoleEverywhere('admin');
 
-        $this->teacher = User::factory()->create(['email' => 'prof.acad@takwa.com']);
+        $this->teacher = User::factory()->create([
+            'email'                   => 'prof.acad@takwa.com',
+            'has_informatique_access' => true,
+        ]);
         $this->teacher->syncRoleEverywhere('teacher');
 
         // 1. Approved Informatique student (ELIGIBLE)

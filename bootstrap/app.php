@@ -33,12 +33,13 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureFrontendRequestsAreStateful::class,
         ]);
 
-        // Spatie, Espace Informatique & E-Lab feature gate
+        // Spatie, Espace Informatique, Académie & E-Lab feature gates
         $middleware->alias([
             'role'                => RoleMiddleware::class,
             'permission'          => PermissionMiddleware::class,
             'role_or_permission'  => RoleOrPermissionMiddleware::class,
             'informatique'        => \App\Http\Middleware\InformatiqueAccessMiddleware::class,
+            'informatique.access' => \App\Http\Middleware\EnsureInformatiqueAccess::class,
             'elab.student_access' => \App\Http\Middleware\EnsureElabStudentAccess::class,
         ]);
     })

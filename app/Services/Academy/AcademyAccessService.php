@@ -7,48 +7,35 @@ use App\Models\AcademySessionAccess;
 use App\Models\AcademyTrack;
 use App\Models\Degree;
 use App\Models\Group;
-use App\Models\InfoSessionEnrollment;
 use App\Models\User;
+use App\Services\InformatiqueAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AcademyAccessService
 {
     /**
      * Strict student eligibility check:
-     * Access to the Academy is reserved EXCLUSIVELY for students enrolled AND approved
-     * in the Informatique space (`users.is_approved = true` + approved `info_session_enrollments`).
+     * Access to the Academy & Espace Informatique is reserved EXCLUSIVELY for approved students
+     * with `has_informatique_access = true` (granted on Informatique enrollment approval or by Admin/Info Teacher).
      */
     public function isEligibleStudent(?User $user): bool
     {
-        if (!$user || !$user->isStudent() || !$user->is_approved) {
-            return false;
-        }
-
-        return InfoSessionEnrollment::query()
-            ->where('user_id', $user->id)
-            ->where('status', InfoSessionEnrollment::STATUS_APPROVED)
-            ->exists();
+        return InformatiqueAccess::isInformatiqueStudent($user);
     }
 
     /**
-     * Query builder returning ONLY students enrolled and validated in the Informatique space.
+     * Query builder returning ONLY approved students with active Informatique access.
      */
     public function eligibleStudentsQuery(?int $degreeId = null, ?int $groupId = null): Builder
     {
         $query = User::query()
             ->where('users.is_approved', true)
+            ->where('users.has_informatique_access', true)
             ->where(function (Builder $q) {
                 $q->where('users.role', 'student')
                     ->orWhereHas('roles', fn ($r) => $r->where('name', 'student'));
-            })
-            ->whereExists(function ($sub) {
-                $sub->select(DB::raw(1))
-                    ->from('info_session_enrollments')
-                    ->whereColumn('info_session_enrollments.user_id', 'users.id')
-                    ->where('info_session_enrollments.status', InfoSessionEnrollment::STATUS_APPROVED);
             });
 
         if ($degreeId !== null && $degreeId > 0) {

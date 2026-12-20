@@ -197,14 +197,15 @@ class InfoEnrollmentService
                 $parentCreated = true;
             }
 
-            // Activate student account & link parent
+            // Activate student account, grant Informatique access & link parent
             $student->forceFill([
-                'degree_id'         => $locked->degree_id,
-                'student_parent_id' => $parentUser->id,
-                'is_approved'       => true,
-                'approval_status'   => 'approved',
-                'approved_at'       => now(),
-                'approved_by'       => $admin->id,
+                'degree_id'               => $locked->degree_id,
+                'student_parent_id'       => $parentUser->id,
+                'is_approved'             => true,
+                'approval_status'         => 'approved',
+                'has_informatique_access' => true,
+                'approved_at'             => now(),
+                'approved_by'             => $admin->id,
             ])->save();
 
             $student->syncRoleEverywhere('student');
@@ -350,21 +351,22 @@ class InfoEnrollmentService
                 }
             }
 
-            // Create active student account immediately
+            // Create active student account immediately with Informatique access enabled
             $student = new User();
             $student->forceFill([
-                'firstname'         => $firstName,
-                'lastname'          => $lastName,
-                'email'             => $email,
-                'phone'             => $phone,
-                'password'          => Hash::make($plainPassword),
-                'degree_id'         => $degreeId,
-                'student_parent_id' => $parentUser?->id,
-                'role'              => 'student',
-                'is_approved'       => true,
-                'approval_status'   => 'approved',
-                'approved_at'       => now(),
-                'approved_by'       => $admin->id,
+                'firstname'               => $firstName,
+                'lastname'                => $lastName,
+                'email'                   => $email,
+                'phone'                   => $phone,
+                'password'                => Hash::make($plainPassword),
+                'degree_id'               => $degreeId,
+                'student_parent_id'       => $parentUser?->id,
+                'role'                    => 'student',
+                'is_approved'             => true,
+                'approval_status'         => 'approved',
+                'has_informatique_access' => true,
+                'approved_at'             => now(),
+                'approved_by'             => $admin->id,
             ])->save();
             $student->syncRoleEverywhere('student');
 

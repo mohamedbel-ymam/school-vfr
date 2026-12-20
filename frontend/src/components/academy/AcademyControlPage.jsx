@@ -30,6 +30,7 @@ import AcademySessionEditorModal from "./AcademySessionEditorModal";
 import AcademyStudentDrawer from "./AcademyStudentDrawer";
 import SessionLockSwitch from "./teacher/SessionLockSwitch";
 import StudentQuickPanel from "./teacher/StudentQuickPanel";
+import InformatiqueAccessManagerModal from "../informatique/InformatiqueAccessManagerModal";
 
 export default function AcademyControlPage() {
   const navigate = useNavigate();
@@ -68,6 +69,7 @@ export default function AcademyControlPage() {
 
   const [taskModalSessionId, setTaskModalSessionId] = useState(null);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
+  const [accessModalOpen, setAccessModalOpen] = useState(false);
 
   const loadContext = useCallback(async (preserveSelection = false) => {
     try {
@@ -294,10 +296,15 @@ export default function AcademyControlPage() {
                 {unlockedInScopeCount}/{sessions.length} ouverte(s)
               </span>
             </div>
-            <div className="flex items-center gap-2 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200">
+            <button
+              type="button"
+              onClick={() => setAccessModalOpen(true)}
+              title="Gérer les accès Informatique & Académie par groupe, élève ou enseignant"
+              className="flex items-center gap-2 rounded-2xl border border-sky-400/40 bg-sky-500/20 hover:bg-sky-500/30 px-3.5 py-2 text-xs font-bold text-sky-100 transition cursor-pointer"
+            >
               <ShieldCheck className="h-4 w-4 text-sky-300" />
-              <span>{totalEligible} validé(s) Info</span>
-            </div>
+              <span>Accès Info ({totalEligible})</span>
+            </button>
             <Button
               type="button"
               size="sm"
@@ -730,6 +737,15 @@ export default function AcademyControlPage() {
         open={Boolean(selectedStudent)}
         onClose={() => setSelectedStudentId(null)}
         onChanged={() => loadMatrix(true)}
+      />
+
+      <InformatiqueAccessManagerModal
+        open={accessModalOpen}
+        onClose={() => setAccessModalOpen(false)}
+        onUpdated={async () => {
+          await loadContext(true);
+          await loadMatrix(true);
+        }}
       />
     </div>
   );

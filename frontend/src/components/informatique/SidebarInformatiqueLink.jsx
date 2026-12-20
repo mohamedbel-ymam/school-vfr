@@ -1,35 +1,26 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { NavLink } from "react-router-dom";
 import { Terminal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import InformatiqueApi from "../../services/api/InformatiqueApi";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 /**
- * Renders the "Espace Informatique" sidebar link ONLY for authorized users:
+ * Renders the "Espace Informatique" sidebar link ONLY when `user.can_access_informatique === true`:
  * - Informatique teachers -> /informatique/enseignant
  * - Enrolled Informatique students -> /informatique/eleve
- * - Admins (read-only oversight) -> /informatique/enseignant
+ * - Admins -> /informatique/enseignant
  */
 export default function SidebarInformatiqueLink({ collapsed = false }) {
-  const [access, setAccess] = useState(null);
+  const { user } = useAuth();
 
-  useEffect(() => {
-    let alive = true;
-    InformatiqueApi.checkAccess()
-      .then((res) => {
-        if (alive) setAccess(res?.data || { allowed: false });
-      })
-      .catch(() => {
-        if (alive) setAccess({ allowed: false });
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  if (user?.can_access_informatique !== true) {
+    return null;
+  }
 
-  if (!access?.allowed) return null;
-
-  const to = access.role === "student" ? "/informatique/eleve" : "/informatique/enseignant";
+  const to =
+    user?.informatique_role === "student" || user?.role === "student"
+      ? "/informatique/eleve"
+      : "/informatique/enseignant";
 
   return (
     <NavLink

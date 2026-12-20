@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\InformatiqueAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -60,8 +61,13 @@ class AuthController extends Controller
             'subject:id,name,code',
         ]);
 
+        $infoRole = InformatiqueAccess::roleFor($user);
+
         return response()->json([
-            'data' => $user,
+            'data' => array_merge($user->toArray(), [
+                'can_access_informatique' => $infoRole !== null,
+                'informatique_role'       => $infoRole,
+            ]),
         ]);
     }
 

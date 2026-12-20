@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\Academy\AcademyStudentController;
 use App\Http\Controllers\Api\Academy\AcademyTeacherController;
 use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\Info\InfoAccessController;
+use App\Http\Controllers\Api\Info\InfoLanguageController;
 use App\Http\Controllers\Api\Info\InfoLessonController;
 use App\Http\Controllers\Api\Info\InfoSubmissionController;
 use App\Http\Controllers\Api\InfoSession\AdminInfoSessionController;
@@ -524,9 +525,9 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::get('elab/children/{child}/labs', [ParentLabController::class, 'childLabs']);
     });
 
-    /* ------------- Académie Pratique & Gamifiée (Phase 1 : Contrôle Professeur) ------------- */
+    /* ------------- Académie Pratique & Gamifiée (Phase 1 : Contrôle Professeur — Info & Admin UNIQUEMENT) ------------- */
     Route::prefix('academy/teacher')
-        ->middleware('role:teacher|admin|superadmin')
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
         ->group(function () {
             Route::get('context', [AcademyTeacherController::class, 'context']);
 
@@ -567,35 +568,63 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     Route::prefix('academy/student')
         ->middleware('role:student')
         ->group(function () {
-            Route::get('access',                       [AcademyStudentController::class, 'access']);
-            Route::get('tracks',                       [AcademyStudentController::class, 'tracks']);
-            Route::get('sessions/{session}',           [AcademyStudentController::class, 'showSession']);
-            Route::post('sessions/{session}/riddle',   [AcademyStudentController::class, 'submitRiddle']);
-            Route::post('tasks/{task}/submit',         [AcademyStudentController::class, 'submitTask']);
+            Route::get('access', [AcademyStudentController::class, 'access']);
+
+            Route::middleware('informatique.access:academy_student')->group(function () {
+                Route::get('tracks',                       [AcademyStudentController::class, 'tracks']);
+                Route::get('sessions/{session}',           [AcademyStudentController::class, 'showSession']);
+                Route::post('sessions/{session}/riddle',   [AcademyStudentController::class, 'submitRiddle']);
+                Route::post('tasks/{task}/submit',         [AcademyStudentController::class, 'submitTask']);
+            });
         });
 
     // Contrôle Professeur : ouvrir/verrouiller le Centre de Débogage ou les indices d'une tâche (groupe/classe/élève)
     Route::post('academy/help-access/toggle', [AcademyHelpController::class, 'toggleAccess'])
-        ->middleware('role:teacher|admin|superadmin');
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher']);
 
     // Déblocage atomique d'une ressource d'aide (Guide de débogage ou Indice progressif contre XP)
     Route::post('academy/help/{resource}/unlock', [AcademyHelpController::class, 'unlock'])
-        ->middleware('role:student');
+        ->middleware(['role:student', 'informatique.access:academy_student']);
 
-    /* ------------- Espace Informatique (Strict Isolation) ------------- */
+    /* ------------- Espace Informatique (Strict Isolation — EnsureInformatiqueAccess) ------------- */
     Route::get('informatique/access', InfoAccessController::class);
 
-    Route::prefix('informatique')->middleware('informatique')->group(function () {
+    // Gestion de l'accès `has_informatique_access` par élève, enseignant ou groupe (Admin + Prof d'Informatique)
+    Route::prefix('informatique/access')
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
+        ->group(function () {
+            Route::get('manage',           [InfoAccessController::class, 'manage']);
+            Route::patch('users/{user}',   [InfoAccessController::class, 'toggleUser']);
+            Route::patch('groups/{group}', [InfoAccessController::class, 'toggleGroup']);
+        });
+
+    // Langages dynamiques de l'éditeur & proxy d'exécution sécurisé (Piston)
+    Route::get('informatique/languages', [InfoLanguageController::class, 'index'])
+        ->middleware('informatique.access:any');
+
+    Route::post('informatique/execute', [InfoLanguageController::class, 'execute'])
+        ->middleware(['informatique.access:any', 'throttle:30,1']);
+
+    Route::prefix('informatique/languages')
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
+        ->group(function () {
+            Route::post('/',                    [InfoLanguageController::class, 'store']);
+            Route::put('{language}',            [InfoLanguageController::class, 'update']);
+            Route::patch('{language}/toggle',   [InfoLanguageController::class, 'toggle']);
+            Route::delete('{language}',         [InfoLanguageController::class, 'destroy']);
+        });
+
+    Route::prefix('informatique')->middleware('informatique.access:info_any')->group(function () {
         // Shared read endpoints (Info Teacher, Enrolled Info Student, Admin Read-Only)
-        Route::get('lessons',        [InfoLessonController::class, 'index']);
+        Route::get('lessons',          [InfoLessonController::class, 'index']);
         Route::get('lessons/{lesson}', [InfoLessonController::class, 'show']);
 
         // Student-only submission endpoint
         Route::post('exercises/{exercise}/submit', [InfoSubmissionController::class, 'submit'])
-            ->middleware('informatique:student');
+            ->middleware('informatique.access:info_student');
 
         // Teacher management & grading endpoints (Admin gets GET read-only oversight via middleware)
-        Route::middleware('informatique:teacher')->group(function () {
+        Route::middleware('informatique.access:info_teacher')->group(function () {
             Route::get('classes',                              [InfoLessonController::class, 'classes']);
             Route::post('lessons',                             [InfoLessonController::class, 'store']);
             Route::put('lessons/{lesson}',                     [InfoLessonController::class, 'update']);

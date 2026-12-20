@@ -55,3 +55,21 @@ export function RequireRole({ roles }) {
     <Navigate to="/unauthorized" replace />
   );
 }
+
+/**
+ * Strict route guard for Espace Informatique & Académie Pratique.
+ * Redirects any non-authorized user (other students, other subject teachers, parents, etc.)
+ * directly back to their main dashboard (`startPathForUser(user)`).
+ */
+export function InformatiqueRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) return null;
+  if (!user) return <Navigate to={LOGIN_ROUTE} replace />;
+
+  if (user.can_access_informatique !== true) {
+    return <Navigate to={startPathForUser(user)} replace />;
+  }
+
+  return children ?? <Outlet />;
+}

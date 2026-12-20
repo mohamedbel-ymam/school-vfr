@@ -16,6 +16,7 @@ import {
   Eye,
   Loader2,
   Award,
+  Settings2,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -27,6 +28,7 @@ import CodeEditor from "./CodeEditor";
 import HtmlCssSandbox from "./sandbox/HtmlCssSandbox";
 import { runPythonInSandbox } from "./sandbox/pyodideRunner";
 import { DashboardSkeleton, EmptyState } from "../dashboard/DashboardPrimitives";
+import InformatiqueLanguagesModal from "./InformatiqueLanguagesModal";
 
 const LANG_OPTIONS = [
   { value: "python", label: "Python 3" },
@@ -41,6 +43,7 @@ export default function InformatiqueTeacherPage() {
   const [lessons, setLessons] = useState([]);
   const [classes, setClasses] = useState([]);
   const [activeTab, setActiveTab] = useState("lessons"); // 'lessons' | 'review'
+  const [languagesModalOpen, setLanguagesModalOpen] = useState(false);
 
   // Lesson creation form
   const [showLessonForm, setShowLessonForm] = useState(false);
@@ -320,6 +323,16 @@ export default function InformatiqueTeacherPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="rounded-xl font-bold"
+            onClick={() => setLanguagesModalOpen(true)}
+          >
+            <Settings2 className="h-3.5 w-3.5 mr-1.5" />
+            Gérer les langages
+          </Button>
           <Button asChild variant="secondary" size="sm" className="rounded-xl">
             <Link to="/informatique/eleve">
               <Play className="h-3.5 w-3.5 mr-1.5" />
@@ -795,6 +808,11 @@ export default function InformatiqueTeacherPage() {
           )}
         </div>
       )}
+
+      <InformatiqueLanguagesModal
+        open={languagesModalOpen}
+        onClose={() => setLanguagesModalOpen(false)}
+      />
     </div>
   );
 }

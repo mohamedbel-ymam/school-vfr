@@ -57,13 +57,14 @@ class User extends Authenticatable
     ];
 
     protected $casts = [
-        'email_verified_at'  => 'datetime',
-        'password'           => 'hashed',
-        'avatar_reviewed_at' => 'datetime',
-        'is_approved'        => 'boolean',
-        'approved_at'        => 'datetime',
-        'academy_xp_points'  => 'integer',
-        'academy_restricted' => 'boolean',
+        'email_verified_at'       => 'datetime',
+        'password'                => 'hashed',
+        'avatar_reviewed_at'      => 'datetime',
+        'is_approved'             => 'boolean',
+        'approved_at'             => 'datetime',
+        'academy_xp_points'       => 'integer',
+        'academy_restricted'      => 'boolean',
+        'has_informatique_access' => 'boolean',
     ];
 
     /**

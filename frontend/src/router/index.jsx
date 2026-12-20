@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
-import { RequireAuth, RequireRole, GuestOnly } from "./guards";
+import { RequireAuth, RequireRole, GuestOnly, InformatiqueRoute } from "./guards";
 
 /* ===================== LAYOUTS (LIGHTWEIGHT SHELLS) ===================== */
 import Layout from "@/layouts/Layout.jsx";
@@ -179,7 +179,12 @@ export const router = createBrowserRouter([
               { path: "notes", element: withSuspense(StudentNotesPage) },
               { path: "discipline", element: withSuspense(StudentDisciplinePage) },
               { path: "elab", element: withSuspense(ElabHubPage) },
-              { path: "academie", element: withSuspense(StudentAcademyPage) },
+              {
+                element: <InformatiqueRoute />,
+                children: [
+                  { path: "academie", element: withSuspense(StudentAcademyPage) },
+                ],
+              },
               {
                 path: "elab/sandbox/:slug",
                 element: (
@@ -241,8 +246,13 @@ export const router = createBrowserRouter([
               { path: "attendance", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "attendance/:degreeId", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "elab", element: withSuspense(ElabHubPage) },
-              { path: "academie", element: withSuspense(AcademyControlPage) },
-              { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
+              {
+                element: <InformatiqueRoute />,
+                children: [
+                  { path: "academie", element: withSuspense(AcademyControlPage) },
+                  { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
+                ],
+              },
               {
                 path: "elab/sandbox/:slug",
                 element: (
@@ -306,8 +316,13 @@ export const router = createBrowserRouter([
               { path: "notes/resultats/:degreeId", element: withSuspense(AdminGradesResultsDegree) },
               { path: "discipline", element: withSuspense(AdminDisciplineDashboard) },
               { path: "elab", element: withSuspense(ElabHubPage) },
-              { path: "academie", element: withSuspense(AcademyControlPage) },
-              { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
+              {
+                element: <InformatiqueRoute />,
+                children: [
+                  { path: "academie", element: withSuspense(AcademyControlPage) },
+                  { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
+                ],
+              },
               {
                 path: "elab/sandbox/:slug",
                 element: (
@@ -377,15 +392,20 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       {
-        element: <RequireRole roles={["student", "teacher", "admin"]} />,
+        element: <InformatiqueRoute />,
         children: [
-          { path: "/informatique/eleve", element: withSuspense(InformatiqueStudentPage) },
-        ],
-      },
-      {
-        element: <RequireRole roles={["teacher", "admin"]} />,
-        children: [
-          { path: "/informatique/enseignant", element: withSuspense(InformatiqueTeacherPage) },
+          {
+            element: <RequireRole roles={["student", "teacher", "admin"]} />,
+            children: [
+              { path: "/informatique/eleve", element: withSuspense(InformatiqueStudentPage) },
+            ],
+          },
+          {
+            element: <RequireRole roles={["teacher", "admin"]} />,
+            children: [
+              { path: "/informatique/enseignant", element: withSuspense(InformatiqueTeacherPage) },
+            ],
+          },
         ],
       },
     ],
