@@ -24,7 +24,7 @@ class InformatiqueLanguagesSeeder extends Seeder
 <html lang="fr">
 <body>
   <div class="carte">
-    <h1>Bonjour Takwa !</h1>
+    <h1>Bon retour !</h1>
     <p>Écris ton code HTML ici puis clique sur « Exécuter » pour voir l'aperçu.</p>
   </div>
 </body>
