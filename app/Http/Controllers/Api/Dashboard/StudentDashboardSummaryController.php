@@ -3,16 +3,18 @@
 namespace App\Http\Controllers\Api\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\AttendanceRecord;
 use App\Models\Document;
-use App\Models\Experiment;
-use App\Models\ExperimentAttempt;
 use App\Models\Grade;
 use App\Models\Homework;
+use App\Models\LabExperiment;
+use App\Models\LabSubmission;
 use App\Models\StudentRating;
 use App\Models\TestAssignment;
 use App\Models\TestAttempt;
 use App\Models\Timetable;
+use App\Services\InformatiqueAccess;
 use Illuminate\Http\Request;
 
 class StudentDashboardSummaryController extends Controller
@@ -24,8 +26,9 @@ class StudentDashboardSummaryController extends Controller
 
         $student->loadMissing(['degree:id,name,slug', 'groups:id,name,slug']);
 
-        $degreeId = $student->degree_id;
-        $groupIds = collect([$student->group_id])
+        $currentMonday = now()->startOfWeek()->toDateString();
+        $degreeId      = $student->degree_id;
+        $groupIds      = collect([$student->group_id])
             ->merge($student->groups->pluck('id'))
             ->filter()
             ->map(fn ($id) => (int) $id)
@@ -33,7 +36,7 @@ class StudentDashboardSummaryController extends Controller
             ->values()
             ->all();
 
-        // 1. Grades & trend (strictly student's own grades)
+        // 1. Real grades & trend (strictly student's own grades)
         $grades = Grade::query()
             ->where('student_id', $student->id)
             ->where('max_score', '>', 0)
@@ -45,14 +48,14 @@ class StudentDashboardSummaryController extends Controller
             $pct  = round(((float) $g->score / (float) $g->max_score) * 100, 1);
             $on20 = round(((float) $g->score / (float) $g->max_score) * 20, 2);
             return [
-                'id'           => $g->id,
-                'label'        => $g->title ?: ($g->subject?->name ?? 'Éval'),
-                'subject'      => $g->subject?->name ?? 'Matière',
-                'date'         => optional($g->graded_at ?? $g->created_at)->format('d/m'),
-                'score'        => (float) $g->score,
-                'max_score'    => (float) $g->max_score,
-                'score_on_20'  => $on20,
-                'percent'      => $pct,
+                'id'          => $g->id,
+                'label'       => $g->title ?: ($g->subject?->name ?? 'Éval'),
+                'subject'     => $g->subject?->name ?? 'Matière',
+                'date'        => optional($g->graded_at ?? $g->created_at)->format('d/m'),
+                'score'       => (float) $g->score,
+                'max_score'   => (float) $g->max_score,
+                'score_on_20' => $on20,
+                'percent'     => $pct,
             ];
         });
 
@@ -72,7 +75,7 @@ class StudentDashboardSummaryController extends Controller
             ? round((float) $grades->avg(fn ($g) => ((float) $g->score / (float) $g->max_score) * 20), 2)
             : null;
 
-        // 2. Attendance (last 30 days, strictly student's own records)
+        // 2. Real attendance (last 30 days) — NULL when no sessions marked (never fake 100%)
         $since30d = now()->subDays(30)->toDateString();
         $attRow = AttendanceRecord::query()
             ->join('attendance_sessions as s', 's.id', '=', 'attendance_records.attendance_session_id')
@@ -90,24 +93,51 @@ class StudentDashboardSummaryController extends Controller
         $attPresent  = (int) ($attRow->presences ?? 0);
         $attAbsences = (int) ($attRow->absences ?? 0);
         $attJust     = (int) ($attRow->justified ?? 0);
-        $attRate     = $attTotal > 0 ? round(($attPresent / $attTotal) * 100, 1) : 100.0;
+        $attRate     = $attTotal > 0 ? round(($attPresent / $attTotal) * 100, 1) : null;
 
-        // 3. Discipline average stars
+        // 3. Real teacher evaluations / stars (student_ratings)
+        $ratings = StudentRating::query()
+            ->where('student_id', $student->id)
+            ->with(['rater:id,firstname,lastname,subject_id', 'rater.subject:id,name'])
+            ->orderByDesc('rated_at')
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get();
+
         $avgStars = StudentRating::query()
             ->where('student_id', $student->id)
             ->avg('stars');
 
-        // 4. E-Lab gamified progress (strictly student's own attempts)
-        $totalPublicLabs = Experiment::query()->where('is_public', true)->count();
+        $recentRatings = $ratings->map(fn ($r) => [
+            'id'           => $r->id,
+            'stars'        => (int) $r->stars,
+            'comment'      => $r->comment,
+            'author'       => trim(($r->rater?->firstname ?? '') . ' ' . ($r->rater?->lastname ?? '')) ?: 'Enseignant',
+            'subject_name' => $r->rater_role === 'admin' ? 'Direction' : ($r->rater?->subject?->name ?? 'Évaluation'),
+            'date'         => optional($r->rated_at ?? $r->created_at)->toDateString(),
+        ])->values();
 
-        $completedLabIds = ExperimentAttempt::query()
-            ->where('user_id', $student->id)
-            ->whereNotNull('ended_at')
-            ->distinct()
-            ->pluck('experiment_id');
+        // 4. Real E-Lab & Informatique Academy access/progress (zero invented XP!)
+        $elabEnabled = AppSetting::isElabStudentAccessEnabled();
+        $canAccessInformatique = InformatiqueAccess::canAccess($student);
+
+        $totalActiveLabs = $elabEnabled
+            ? LabExperiment::query()->where('is_active', true)->count()
+            : 0;
+
+        $completedLabIds = $elabEnabled
+            ? LabSubmission::query()
+                ->join('lab_assignments as la', 'la.id', '=', 'lab_submissions.assignment_id')
+                ->where('lab_submissions.student_id', $student->id)
+                ->whereIn('lab_submissions.status', ['submitted', 'graded'])
+                ->distinct()
+                ->pluck('la.experiment_id')
+            : collect();
 
         $completedLabsCount = $completedLabIds->count();
-        $totalLabAttempts   = ExperimentAttempt::query()->where('user_id', $student->id)->count();
+        $totalLabSubmissions = $elabEnabled
+            ? LabSubmission::query()->where('student_id', $student->id)->count()
+            : 0;
 
         $completedTestsCount = TestAttempt::query()
             ->where('student_id', $student->id)
@@ -115,25 +145,7 @@ class StudentDashboardSummaryController extends Controller
             ->where('is_valid', true)
             ->count();
 
-        // Gamified XP & Level calculation
-        $xp = ($completedLabsCount * 150)
-            + ($completedTestsCount * 100)
-            + ($attPresent * 15)
-            + (int) round(($overallAvgOn20 ?? 0) * 20);
-
-        $level = max(1, (int) floor($xp / 300) + 1);
-        $levelStartXp = ($level - 1) * 300;
-        $nextLevelXp  = $level * 300;
-        $levelProgressPct = min(100, (int) round((($xp - $levelStartXp) / 300) * 100));
-
-        $rankTitle = match (true) {
-            $level >= 8 => 'Maître des Sciences',
-            $level >= 5 => 'Chercheur Confirmé',
-            $level >= 3 => 'Explorateur Actif',
-            default     => 'Apprenti Curieux',
-        };
-
-        // 5. Upcoming assignments & active tests (strictly scoped to student's degree / assignments)
+        // 5. Real upcoming assignments, recent documents & active tests
         $upcomingHomeworks = $degreeId
             ? Homework::query()
                 ->where('degree_id', $degreeId)
@@ -167,11 +179,12 @@ class StudentDashboardSummaryController extends Controller
             ])
             ->values();
 
-        // 6. Interactive weekly timetable (strictly student's degree + group/global slots)
+        // 6. Real weekly timetable (current week + recurring slots only, private group isolation)
         $timetableSlots = collect();
         if ($degreeId) {
             $ttQuery = Timetable::query()
                 ->where('degree_id', $degreeId)
+                ->where(fn ($q) => $q->whereNull('week_start')->orWhereDate('week_start', $currentMonday))
                 ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name']);
 
             if (!empty($groupIds)) {
@@ -197,58 +210,66 @@ class StudentDashboardSummaryController extends Controller
                 ->values();
         }
 
-        // 7. Recommended E-Lab experiments
-        $recommendedLabs = Experiment::query()
-            ->where('is_public', true)
-            ->orderByDesc('id')
-            ->limit(6)
-            ->get(['id', 'slug', 'title', 'subject', 'level_tags'])
-            ->map(fn ($exp) => [
-                'id'         => $exp->id,
-                'slug'       => $exp->slug,
-                'title'      => $exp->title,
-                'subject'    => $exp->subject,
-                'level_tags' => $exp->level_tags ?? [],
-                'completed'  => $completedLabIds->contains($exp->id),
-            ])
-            ->values();
+        // 7. Recommended E-Lab experiments (strictly active LabExperiments & only when student E-Lab is open)
+        $recommendedLabs = $elabEnabled
+            ? LabExperiment::query()
+                ->where('is_active', true)
+                ->orderBy('subject')
+                ->orderBy('title')
+                ->limit(6)
+                ->get(['id', 'slug', 'title', 'subject', 'difficulty_level'])
+                ->map(fn ($exp) => [
+                    'id'         => $exp->id,
+                    'slug'       => $exp->slug,
+                    'title'      => $exp->title,
+                    'subject'    => $exp->subject,
+                    'difficulty' => $exp->difficulty_level,
+                    'completed'  => $completedLabIds->contains($exp->id),
+                ])
+                ->values()
+            : collect();
 
         return response()->json([
             'data' => [
                 'student' => [
-                    'id'                => $student->id,
-                    'full_name'         => $student->full_name,
-                    'degree'            => $student->degree ? [
+                    'id'                      => $student->id,
+                    'full_name'               => $student->full_name,
+                    'degree'                  => $student->degree ? [
                         'id'   => $student->degree->id,
                         'name' => $student->degree->name,
                         'slug' => $student->degree->slug,
                     ] : null,
-                    'avatar_public_url' => $student->avatar_public_url,
+                    'avatar_public_url'       => $student->avatar_public_url,
+                    'can_access_informatique' => $canAccessInformatique,
+                    'academy_xp_points'       => $canAccessInformatique ? (int) ($student->academy_xp_points ?? 0) : null,
                 ],
-                'gamification' => [
-                    'xp'                 => $xp,
-                    'level'              => $level,
-                    'rank_title'         => $rankTitle,
-                    'next_level_xp'      => $nextLevelXp,
-                    'level_progress_pct' => $levelProgressPct,
-                    'completed_labs'     => $completedLabsCount,
-                    'total_labs'         => $totalPublicLabs,
-                    'lab_attempts'       => $totalLabAttempts,
-                    'completed_tests'    => $completedTestsCount,
+                'features' => [
+                    'elab_enabled'            => $elabEnabled,
+                    'can_access_informatique' => $canAccessInformatique,
+                ],
+                'elab_progress' => [
+                    'completed_labs'  => $completedLabsCount,
+                    'total_labs'      => $totalActiveLabs,
+                    'lab_submissions' => $totalLabSubmissions,
                 ],
                 'kpis' => [
-                    'avg_on_20'       => $overallAvgOn20,
-                    'grades_count'    => $grades->count(),
-                    'attendance_rate' => $attRate,
-                    'presences_30d'   => $attPresent,
-                    'absences_30d'    => $attAbsences,
-                    'justified_30d'   => $attJust,
-                    'avg_stars'       => $avgStars !== null ? round((float) $avgStars, 1) : null,
-                    'upcoming_hw'     => $upcomingHomeworks->count(),
-                    'active_tests'    => $assignedTests->count(),
+                    'avg_on_20'               => $overallAvgOn20,
+                    'grades_count'            => $grades->count(),
+                    'attendance_rate'         => $attRate,
+                    'attendance_marked_count' => $attTotal,
+                    'presences_30d'           => $attPresent,
+                    'absences_30d'            => $attAbsences,
+                    'justified_30d'           => $attJust,
+                    'avg_stars'               => $avgStars !== null ? round((float) $avgStars, 1) : null,
+                    'upcoming_hw'             => $upcomingHomeworks->count(),
+                    'documents_count'         => $recentDocuments->count(),
+                    'active_tests'            => $assignedTests->count(),
+                    'completed_tests'         => $completedTestsCount,
+                    'weekly_lessons_count'    => $timetableSlots->count(),
                 ],
                 'grade_trend'        => $gradeTrend,
                 'subject_averages'   => $subjectAverages,
+                'recent_ratings'     => $recentRatings,
                 'upcoming_homeworks' => $upcomingHomeworks,
                 'recent_documents'   => $recentDocuments,
                 'assigned_tests'     => $assignedTests,

@@ -6,14 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Degree;
 use App\Models\Document;
-use App\Models\Experiment;
 use App\Models\Grade;
+use App\Models\Group;
 use App\Models\Homework;
+use App\Models\LabExperiment;
 use App\Models\Test;
+use App\Models\Timetable;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AdminDashboardSummaryController extends Controller
 {
@@ -22,14 +23,23 @@ class AdminDashboardSummaryController extends Controller
         $user = $request->user();
         abort_unless($user && $user->isAdminOrSuperAdmin(), 403, 'Accès réservé aux administrateurs.');
 
-        $since30d = now()->subDays(30)->toDateString();
-        $since14d = now()->subDays(13)->startOfDay();
+        $since30d      = now()->subDays(30)->toDateString();
+        $since14d      = now()->subDays(13)->startOfDay();
+        $currentMonday = now()->startOfWeek()->toDateString();
 
-        // 1. User counts by role (single aggregated query)
+        // 1. Real user counts by role
         $roleCounts = User::query()
             ->selectRaw('LOWER(COALESCE(role, "")) as role_key, COUNT(*) as total')
             ->groupBy('role_key')
             ->pluck('total', 'role_key');
+
+        $pendingStudentsCount = User::query()
+            ->where('role', 'student')
+            ->where(function ($q) {
+                $q->where('is_approved', false)
+                    ->orWhere('approval_status', 'pending');
+            })
+            ->count();
 
         $studentsCount  = (int) ($roleCounts['student'] ?? 0);
         $teachersCount  = (int) ($roleCounts['teacher'] ?? 0);
@@ -37,14 +47,18 @@ class AdminDashboardSummaryController extends Controller
         $boursiersCount = (int) ($roleCounts['boursier'] ?? 0);
 
         $degreesCount = Degree::query()->count();
+        $groupsCount  = Group::query()->count();
         $docsCount    = Document::query()->count();
         $upcomingHw   = Homework::query()
             ->where(fn ($q) => $q->whereNull('due_at')->orWhere('due_at', '>=', now()))
             ->count();
         $activeTests  = Test::query()->where('is_active', true)->count();
-        $labsCount    = Experiment::query()->where('is_public', true)->count();
+        $labsCount    = LabExperiment::query()->where('is_active', true)->count();
+        $weeklyTimetablesCount = Timetable::query()
+            ->where(fn ($q) => $q->whereNull('week_start')->orWhereDate('week_start', $currentMonday))
+            ->count();
 
-        // 2. School-wide attendance rate (last 30 days)
+        // 2. School-wide attendance rate (last 30 days) — NULL when no attendance recorded (never fake 100%)
         $attTotals = AttendanceRecord::query()
             ->join('attendance_sessions as s', 's.id', '=', 'attendance_records.attendance_session_id')
             ->where('s.session_date', '>=', $since30d)
@@ -58,9 +72,9 @@ class AdminDashboardSummaryController extends Controller
 
         $totalMarked = (int) ($attTotals->total_marked ?? 0);
         $presentCnt  = (int) ($attTotals->present_cnt ?? 0);
-        $schoolAttendanceRate = $totalMarked > 0 ? round(($presentCnt / $totalMarked) * 100, 1) : 100.0;
+        $schoolAttendanceRate = $totalMarked > 0 ? round(($presentCnt / $totalMarked) * 100, 1) : null;
 
-        // School-wide average grade (%) — float-safe across MySQL and SQLite
+        // School-wide average grade (%)
         $avgGradeRaw = Grade::query()
             ->where('max_score', '>', 0)
             ->selectRaw('ROUND(AVG((score * 100.0) / max_score), 1) as avg_pct')
@@ -75,6 +89,12 @@ class AdminDashboardSummaryController extends Controller
 
         $studentsByDegree = User::query()
             ->where('role', 'student')
+            ->whereNotNull('degree_id')
+            ->selectRaw('degree_id, COUNT(*) as cnt')
+            ->groupBy('degree_id')
+            ->pluck('cnt', 'degree_id');
+
+        $groupsByDegree = Group::query()
             ->whereNotNull('degree_id')
             ->selectRaw('degree_id, COUNT(*) as cnt')
             ->groupBy('degree_id')
@@ -114,6 +134,7 @@ class AdminDashboardSummaryController extends Controller
 
         $classAnalytics = $degrees->map(function ($deg) use (
             $studentsByDegree,
+            $groupsByDegree,
             $gradesByDegree,
             $attendanceByDegree,
             $docsByDegree,
@@ -125,16 +146,18 @@ class AdminDashboardSummaryController extends Controller
             $attPres   = (int) ($attStat->present_cnt ?? 0);
 
             return [
-                'id'                => $deg->id,
-                'name'              => $deg->name,
-                'slug'              => $deg->slug,
-                'students_count'    => (int) ($studentsByDegree[$deg->id] ?? 0),
-                'avg_grade_percent' => $gradeStat?->avg_pct !== null ? (float) $gradeStat->avg_pct : null,
-                'grades_count'      => (int) ($gradeStat->grades_count ?? 0),
-                'attendance_rate'   => $attTotal > 0 ? round(($attPres / $attTotal) * 100, 1) : 100.0,
-                'absences_30d'      => (int) ($attStat->absent_cnt ?? 0),
-                'documents_count'   => (int) ($docsByDegree[$deg->id] ?? 0),
-                'homeworks_count'   => (int) ($hwByDegree[$deg->id] ?? 0),
+                'id'                      => $deg->id,
+                'name'                    => $deg->name,
+                'slug'                    => $deg->slug,
+                'students_count'          => (int) ($studentsByDegree[$deg->id] ?? 0),
+                'groups_count'            => (int) ($groupsByDegree[$deg->id] ?? 0),
+                'avg_grade_percent'       => $gradeStat?->avg_pct !== null ? (float) $gradeStat->avg_pct : null,
+                'grades_count'            => (int) ($gradeStat->grades_count ?? 0),
+                'attendance_rate'         => $attTotal > 0 ? round(($attPres / $attTotal) * 100, 1) : null,
+                'attendance_marked_count' => $attTotal,
+                'absences_30d'            => (int) ($attStat->absent_cnt ?? 0),
+                'documents_count'         => (int) ($docsByDegree[$deg->id] ?? 0),
+                'homeworks_count'         => (int) ($hwByDegree[$deg->id] ?? 0),
             ];
         })->values();
 
@@ -167,7 +190,9 @@ class AdminDashboardSummaryController extends Controller
             'grades'    => (int) ($gradeDays[$d] ?? 0),
         ])->values();
 
-        // 5. Attendance risk watchlist (top 6 students with unexcused absences in last 30 days)
+        $hasActivityTrend = $activityTrend->sum(fn ($r) => $r['documents'] + $r['homeworks'] + $r['grades']) > 0;
+
+        // 5. Attendance risk watchlist (real unexcused/justified absences in last 30 days)
         $riskRows = AttendanceRecord::query()
             ->join('attendance_sessions as s', 's.id', '=', 'attendance_records.attendance_session_id')
             ->join('users as u', 'u.id', '=', 'attendance_records.student_id')
@@ -197,7 +222,7 @@ class AdminDashboardSummaryController extends Controller
             ])
             ->values();
 
-        // 6. System activity log (recent documents, homeworks, users, tests)
+        // 6. System activity log (real recent records)
         $activityLog = collect()
             ->merge(
                 User::query()->latest('created_at')->limit(4)->get(['id', 'firstname', 'lastname', 'role', 'created_at'])
@@ -246,24 +271,29 @@ class AdminDashboardSummaryController extends Controller
         return response()->json([
             'data' => [
                 'kpis' => [
-                    'students_count'   => $studentsCount,
-                    'teachers_count'   => $teachersCount,
-                    'parents_count'    => $parentsCount,
-                    'boursiers_count'  => $boursiersCount,
-                    'degrees_count'    => $degreesCount,
-                    'documents_count'  => $docsCount,
-                    'upcoming_hw'      => $upcomingHw,
-                    'active_tests'     => $activeTests,
-                    'labs_count'       => $labsCount,
-                    'attendance_rate'  => $schoolAttendanceRate,
-                    'absences_30d'     => (int) ($attTotals->absent_cnt ?? 0),
-                    'justified_30d'    => (int) ($attTotals->justified_cnt ?? 0),
-                    'avg_grade_pct'    => $avgGradeRaw !== null ? (float) $avgGradeRaw : null,
+                    'students_count'          => $studentsCount,
+                    'pending_students_count'  => $pendingStudentsCount,
+                    'teachers_count'          => $teachersCount,
+                    'parents_count'           => $parentsCount,
+                    'boursiers_count'         => $boursiersCount,
+                    'degrees_count'           => $degreesCount,
+                    'groups_count'            => $groupsCount,
+                    'weekly_timetables_count' => $weeklyTimetablesCount,
+                    'documents_count'         => $docsCount,
+                    'upcoming_hw'             => $upcomingHw,
+                    'active_tests'            => $activeTests,
+                    'labs_count'              => $labsCount,
+                    'attendance_rate'         => $schoolAttendanceRate,
+                    'attendance_marked_count' => $totalMarked,
+                    'absences_30d'            => (int) ($attTotals->absent_cnt ?? 0),
+                    'justified_30d'           => (int) ($attTotals->justified_cnt ?? 0),
+                    'avg_grade_pct'           => $avgGradeRaw !== null ? (float) $avgGradeRaw : null,
                 ],
-                'class_analytics'     => $classAnalytics,
-                'activity_trend'      => $activityTrend,
-                'attendance_watchlist'=> $riskRows,
-                'activity_log'        => $activityLog,
+                'class_analytics'      => $classAnalytics,
+                'activity_trend'       => $activityTrend,
+                'has_activity_trend'   => $hasActivityTrend,
+                'attendance_watchlist' => $riskRows,
+                'activity_log'         => $activityLog,
             ],
         ]);
     }

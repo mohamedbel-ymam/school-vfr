@@ -6,22 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceSession;
 use App\Models\Degree;
 use App\Models\Document;
-use App\Models\Experiment;
 use App\Models\Grade;
 use App\Models\Homework;
+use App\Models\LabExperiment;
 use App\Models\Test;
 use App\Models\Timetable;
 use App\Models\User;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Http\Request;
 
 class TeacherDashboardSummaryController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, ElabSubjectScopeService $elabScope)
     {
         $user = $request->user();
         abort_unless($user && $user->hasAnyRoleSafe(['teacher', 'admin', 'superadmin']), 403, 'Accès réservé aux enseignants.');
 
         $user->loadMissing('subject:id,name,code');
+
+        $currentMonday = now()->startOfWeek()->toDateString();
 
         // 1. Assigned degrees strictly scoped to this teacher
         $assignedIds = $user->isAdminOrSuperAdmin()
@@ -44,20 +47,29 @@ class TeacherDashboardSummaryController extends Controller
                 ->pluck('cnt', 'degree_id')
             : collect();
 
+        $slotsByDegree = Timetable::query()
+            ->where('teacher_id', $user->id)
+            ->where(fn ($q) => $q->whereNull('week_start')->orWhereDate('week_start', $currentMonday))
+            ->selectRaw('degree_id, COUNT(*) as cnt')
+            ->groupBy('degree_id')
+            ->pluck('cnt', 'degree_id');
+
         $classes = $assignedDegrees->map(fn ($deg) => [
             'id'             => $deg->id,
             'name'           => $deg->name,
             'slug'           => $deg->slug,
             'students_count' => (int) ($studentsByDegree[$deg->id] ?? 0),
+            'weekly_slots'   => (int) ($slotsByDegree[$deg->id] ?? 0),
         ])->values();
 
-        // 2. Today's class schedule (ISO day 1=Mon..7=Sun) strictly for this teacher
+        // 2. Today's class schedule (ISO day 1=Mon..7=Sun) strictly for current week or recurring slots
         $todayIso = (int) now()->dayOfWeekIso;
         $todayDate = now()->toDateString();
 
         $todaySessions = Timetable::query()
             ->where('teacher_id', $user->id)
             ->where('day_of_week', $todayIso)
+            ->where(fn ($q) => $q->whereNull('week_start')->orWhereDate('week_start', $currentMonday))
             ->with(['degree:id,name,slug', 'subject:id,name', 'room:id,name', 'group:id,name'])
             ->orderByRaw('CASE WHEN start_time IS NULL THEN 1 ELSE 0 END')
             ->orderBy('start_time')
@@ -72,19 +84,20 @@ class TeacherDashboardSummaryController extends Controller
             ->all();
 
         $todaySchedule = $todaySessions->map(fn ($tt) => [
-            'id'                 => $tt->id,
-            'degree_id'          => $tt->degree_id,
-            'degree_name'        => $tt->degree?->name ?? 'Classe',
-            'subject_name'       => $tt->subject?->name ?? ($user->subject?->name ?? 'Cours'),
-            'room_name'          => $tt->room?->name,
-            'group_name'         => $tt->group?->name,
-            'start_time'         => $tt->start ?? ($tt->start_time ? substr($tt->start_time, 0, 5) : null),
-            'end_time'           => $tt->end ?? ($tt->end_time ? substr($tt->end_time, 0, 5) : null),
-            'attendance_marked'  => in_array($tt->degree_id, $markedTodayDegreeIds, true),
+            'id'                => $tt->id,
+            'degree_id'         => $tt->degree_id,
+            'degree_name'       => $tt->degree?->name ?? 'Classe',
+            'subject_name'      => $tt->subject?->name ?? ($user->subject?->name ?? 'Cours'),
+            'room_name'         => $tt->room?->name,
+            'group_name'        => $tt->group?->name,
+            'start_time'        => $tt->start ?? ($tt->start_time ? substr($tt->start_time, 0, 5) : null),
+            'end_time'          => $tt->end ?? ($tt->end_time ? substr($tt->end_time, 0, 5) : null),
+            'attendance_marked' => in_array($tt->degree_id, $markedTodayDegreeIds, true),
         ])->values();
 
         $weeklySlotsCount = Timetable::query()
             ->where('teacher_id', $user->id)
+            ->where(fn ($q) => $q->whereNull('week_start')->orWhereDate('week_start', $currentMonday))
             ->count();
 
         // 3. Grade distribution (on /20 scale) strictly for grades owned/entered by this teacher
@@ -96,11 +109,11 @@ class TeacherDashboardSummaryController extends Controller
             ->get(['grades.score', 'grades.max_score', 'u.degree_id', 'd.name as degree_name']);
 
         $buckets = [
-            ['band' => '< 10',   'count' => 0, 'color' => '#ef4444'],
-            ['band' => '10–12',  'count' => 0, 'color' => '#f59e0b'],
-            ['band' => '12–14',  'count' => 0, 'color' => '#3b82f6'],
-            ['band' => '14–16',  'count' => 0, 'color' => '#10b981'],
-            ['band' => '16–20',  'count' => 0, 'color' => '#6366f1'],
+            ['band' => '< 10',  'count' => 0, 'color' => '#ef4444'],
+            ['band' => '10–12', 'count' => 0, 'color' => '#f59e0b'],
+            ['band' => '12–14', 'count' => 0, 'color' => '#3b82f6'],
+            ['band' => '14–16', 'count' => 0, 'color' => '#10b981'],
+            ['band' => '16–20', 'count' => 0, 'color' => '#6366f1'],
         ];
 
         $classGradeSums = [];
@@ -162,23 +175,29 @@ class TeacherDashboardSummaryController extends Controller
         $hwsCount   = Homework::query()->where('teacher_id', $user->id)->count();
         $testsCount = Test::query()->where('teacher_id', $user->id)->count();
 
-        // 5. E-Lab activities (prefer matching subject code, fallback to all public labs)
-        $subjectMap = [
-            'PC'   => 'pc',
-            'MATH' => 'math',
-            'SVT'  => 'bio_geo',
-        ];
-        $subjCode = strtoupper((string) ($user->subject?->code ?? ''));
-        $labSubject = $subjectMap[$subjCode] ?? null;
+        // 5. E-Lab activities strictly scoped to this teacher's authorized disciplines
+        $elabMeta = $elabScope->metadataFor($user);
+        $hasElabAccess = (bool) ($elabMeta['has_full_access'] || !empty($elabMeta['allowed_subjects']));
 
-        $labsQuery = Experiment::query()->where('is_public', true);
-        if ($labSubject) {
-            $labsQuery->orderByRaw('CASE WHEN subject = ? THEN 0 ELSE 1 END', [$labSubject]);
+        $elabActivities = collect();
+        if ($hasElabAccess) {
+            $labsQuery = LabExperiment::query()->where('is_active', true);
+            $elabScope->applyExperimentScope($labsQuery, $user);
+
+            $elabActivities = $labsQuery
+                ->orderBy('subject')
+                ->orderBy('title')
+                ->limit(6)
+                ->get(['id', 'slug', 'title', 'subject', 'difficulty_level'])
+                ->map(fn ($exp) => [
+                    'id'         => $exp->id,
+                    'slug'       => $exp->slug,
+                    'title'      => $exp->title,
+                    'subject'    => $exp->subject,
+                    'difficulty' => $exp->difficulty_level,
+                ])
+                ->values();
         }
-        $elabActivities = $labsQuery
-            ->orderByDesc('id')
-            ->limit(6)
-            ->get(['id', 'slug', 'title', 'subject', 'level_tags']);
 
         return response()->json([
             'data' => [
@@ -200,6 +219,7 @@ class TeacherDashboardSummaryController extends Controller
                 'class_averages'     => $classAverages,
                 'upcoming_homeworks' => $upcomingHomeworks,
                 'recent_documents'   => $recentDocuments,
+                'has_elab_access'    => $hasElabAccess,
                 'elab_activities'    => $elabActivities,
             ],
         ]);

@@ -15,11 +15,13 @@ import {
   Activity,
   RefreshCw,
   UserPlus,
-  QrCode,
+  ScanLine,
   Layers,
   Award,
   FlaskConical,
   ArrowRight,
+  Monitor,
+  UsersRound,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -116,6 +118,7 @@ export default function AdminDashboard() {
   const kpis = data?.kpis ?? {};
   const classAnalytics = data?.class_analytics ?? [];
   const activityTrend = data?.activity_trend ?? [];
+  const hasActivityTrend = Boolean(data?.has_activity_trend);
   const watchlist = data?.attendance_watchlist ?? [];
   const activityLog = data?.activity_log ?? [];
 
@@ -125,11 +128,11 @@ export default function AdminDashboard() {
       : user?.name || "Direction";
 
   const quickActions = [
-    { label: "Élèves", desc: "Gérer les inscriptions", to: "/admin/manage-élèves", icon: Users, accent: "text-indigo-600 bg-indigo-500/10" },
-    { label: "Enseignants", desc: "Corps professoral", to: "/admin/manage-enseignants", icon: GraduationCap, accent: "text-emerald-600 bg-emerald-500/10" },
-    { label: "Emplois du temps", desc: "Planifier les cours", to: "/admin/manage-timetables", icon: CalendarDays, accent: "text-sky-600 bg-sky-500/10" },
-    { label: "Scanner présences", desc: "Fiches OMR & PDF", to: "/admin/presences/scanner", icon: QrCode, accent: "text-violet-600 bg-violet-500/10" },
-    { label: "Notes & résultats", desc: "Suivi académique", to: "/admin/notes", icon: TrendingUp, accent: "text-amber-600 bg-amber-500/10" },
+    { label: "Élèves", desc: "Comptes & dossiers", to: "/admin/manage-élèves", icon: Users, accent: "text-indigo-600 bg-indigo-500/10" },
+    { label: "Groupes internes", desc: "Glisser-déposer par niveau", to: "/admin/manage-groups", icon: UsersRound, accent: "text-emerald-600 bg-emerald-500/10" },
+    { label: "Emplois du temps", desc: "Classes & groupes", to: "/admin/manage-timetables", icon: CalendarDays, accent: "text-sky-600 bg-sky-500/10" },
+    { label: "Séances Info", desc: "Code 1 min & inscriptions", to: "/admin/seances-informatique", icon: Monitor, accent: "text-violet-600 bg-violet-500/10" },
+    { label: "Scan Intelligent", desc: "Absences, notes & fiches", to: "/admin/smart-scan", icon: ScanLine, accent: "text-amber-600 bg-amber-500/10" },
     { label: "Diffuser alerte", desc: "Notifications ciblées", to: "/admin/notifications", icon: Bell, accent: "text-rose-600 bg-rose-500/10" },
   ];
 
@@ -138,6 +141,13 @@ export default function AdminDashboard() {
     avg_grade_percent: { label: "Performance", unit: "%", max: 100 },
     attendance_rate: { label: "Assiduité", unit: "%", max: 100 },
   }[classMetric];
+
+  const hasMetricData =
+    classMetric === "students_count"
+      ? classAnalytics.some((c) => (c.students_count ?? 0) > 0)
+      : classAnalytics.some((c) => c[classMetric] != null);
+
+  const hasAttendanceRecords = (kpis.attendance_marked_count ?? 0) > 0;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -156,7 +166,7 @@ export default function AdminDashboard() {
               Bonjour, {adminName}
             </h1>
             <p className="text-sm text-slate-300 max-w-2xl">
-              Vue consolidée des effectifs, performances par niveau, présences et activité pédagogique de l'établissement.
+              Indicateurs en temps réel de votre établissement : effectifs, groupes, emplois du temps, présences et résultats.
             </p>
           </div>
 
@@ -188,36 +198,69 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      {/* PENDING APPROVALS ALERT (only shown when real pending enrollments exist) */}
+      {(kpis.pending_students_count ?? 0) > 0 && (
+        <div className="rounded-2xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="text-sm">
+              <span className="font-semibold text-foreground">
+                {kpis.pending_students_count} inscription{kpis.pending_students_count > 1 ? "s" : ""} étudiante{kpis.pending_students_count > 1 ? "s" : ""} en attente de validation
+              </span>
+              <span className="text-muted-foreground ml-1.5">
+                — Vérifiez et approuvez les nouveaux comptes depuis la console Séances Informatique.
+              </span>
+            </div>
+          </div>
+          <Button asChild size="sm" variant="outline" className="rounded-xl shrink-0">
+            <Link to="/admin/seances-informatique">
+              Valider maintenant <ArrowRight className="h-3.5 w-3.5 ml-1" />
+            </Link>
+          </Button>
+        </div>
+      )}
+
       {/* KPI GRID */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
           label="Élèves inscrits"
           value={kpis.students_count ?? 0}
-          subtext={`${kpis.degrees_count ?? 0} classes actives • ${kpis.parents_count ?? 0} parents`}
+          subtext={`${kpis.degrees_count ?? 0} niveaux • ${kpis.groups_count ?? 0} groupes • ${kpis.parents_count ?? 0} parents`}
           icon={Users}
           accent="indigo"
+          badge={(kpis.pending_students_count ?? 0) > 0 ? `${kpis.pending_students_count} en attente` : undefined}
           to="/admin/manage-élèves"
         />
         <KpiCard
           label="Taux d'assiduité (30j)"
-          value={`${kpis.attendance_rate ?? 100}%`}
-          subtext={`${kpis.absences_30d ?? 0} abs. non justifiées • ${kpis.justified_30d ?? 0} justifiées`}
+          value={kpis.attendance_rate != null ? `${kpis.attendance_rate}%` : "—"}
+          subtext={
+            hasAttendanceRecords
+              ? `${kpis.absences_30d ?? 0} abs. non just. • ${kpis.justified_30d ?? 0} justifiées`
+              : "Aucun appel enregistré sur 30 jours"
+          }
           icon={ShieldCheck}
-          accent={(kpis.attendance_rate ?? 100) >= 90 ? "emerald" : "amber"}
+          accent={
+            kpis.attendance_rate == null
+              ? "sky"
+              : kpis.attendance_rate >= 90
+              ? "emerald"
+              : "amber"
+          }
           to="/admin/presences"
         />
         <KpiCard
-          label="Performance académique"
+          label="Moyenne académique"
           value={kpis.avg_grade_pct != null ? `${kpis.avg_grade_pct}%` : "—"}
-          subtext={`${kpis.active_tests ?? 0} examens actifs • ${kpis.labs_count ?? 0} E-Labs`}
+          subtext={`${kpis.active_tests ?? 0} examens actifs • ${kpis.labs_count ?? 0} E-Labs actifs`}
           icon={TrendingUp}
           accent="sky"
           to="/admin/notes"
         />
         <KpiCard
-          label="Corps enseignant & contenu"
+          label="Enseignants & planning"
           value={kpis.teachers_count ?? 0}
-          subtext={`${kpis.documents_count ?? 0} documents • ${kpis.upcoming_hw ?? 0} devoirs à venir`}
+          subtext={`${kpis.weekly_timetables_count ?? 0} séances/sem. • ${kpis.documents_count ?? 0} docs • ${kpis.upcoming_hw ?? 0} devoirs`}
           icon={GraduationCap}
           accent="violet"
           to="/admin/manage-enseignants"
@@ -228,8 +271,8 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <SectionCard
           className="xl:col-span-7"
-          title="Occupation & performance par classe"
-          subtitle="Effectifs, réussite moyenne et taux d'assiduité par niveau"
+          title="Occupation & performance par niveau"
+          subtitle="Effectifs réels, moyenne des notes et assiduité par classe"
           icon={Layers}
           accent="indigo"
           action={
@@ -258,22 +301,37 @@ export default function AdminDashboard() {
           {classAnalytics.length === 0 ? (
             <EmptyState
               icon={Layers}
-              title="Aucune classe configurée"
-              description="Créez des niveaux pour suivre les effectifs et performances."
+              title="Aucun niveau configuré"
+              description="Créez des niveaux et des groupes pour suivre vos classes."
               action={
                 <Button asChild size="sm" variant="outline">
-                  <Link to="/admin/groupes">Gérer les groupes</Link>
+                  <Link to="/admin/manage-groups">Gérer les groupes</Link>
                 </Button>
               }
+            />
+          ) : !hasMetricData ? (
+            <EmptyState
+              icon={Layers}
+              title={
+                classMetric === "avg_grade_percent"
+                  ? "Aucune note enregistrée"
+                  : classMetric === "attendance_rate"
+                  ? "Aucun appel enregistré (30 derniers jours)"
+                  : "Aucun élève affecté à un niveau"
+              }
+              description="Les statistiques par niveau s'afficheront automatiquement dès que des données réelles seront saisies."
+              compact
             />
           ) : (
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={classAnalytics.map((c) => ({
-                    ...c,
-                    val: c[classMetric] ?? 0,
-                  }))}
+                  data={classAnalytics
+                    .filter((c) => classMetric === "students_count" || c[classMetric] != null)
+                    .map((c) => ({
+                      ...c,
+                      val: c[classMetric] ?? 0,
+                    }))}
                   margin={{ top: 8, right: 12, left: -12, bottom: 12 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/60" />
@@ -291,9 +349,7 @@ export default function AdminDashboard() {
                     domain={metricConfig.max ? [0, metricConfig.max] : [0, "auto"]}
                     className="text-muted-foreground"
                   />
-                  <Tooltip
-                    content={<ChartTooltip suffix={metricConfig.unit} />}
-                  />
+                  <Tooltip content={<ChartTooltip suffix={metricConfig.unit} />} />
                   <Bar
                     dataKey="val"
                     name={metricConfig.label}
@@ -301,10 +357,7 @@ export default function AdminDashboard() {
                     maxBarSize={44}
                   >
                     {classAnalytics.map((entry, idx) => (
-                      <Cell
-                        key={entry.id}
-                        fill={BAR_COLORS[idx % BAR_COLORS.length]}
-                      />
+                      <Cell key={entry.id} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -320,8 +373,13 @@ export default function AdminDashboard() {
           icon={Activity}
           accent="emerald"
         >
-          {activityTrend.length === 0 ? (
-            <EmptyState icon={Activity} title="Aucune activité récente" compact />
+          {!hasActivityTrend ? (
+            <EmptyState
+              icon={Activity}
+              title="Aucune publication sur les 14 derniers jours"
+              description="La courbe s'actualisera automatiquement dès qu'une note, un devoir ou un document sera ajouté."
+              compact
+            />
           ) : (
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -340,30 +398,9 @@ export default function AdminDashboard() {
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Area
-                    type="monotone"
-                    dataKey="grades"
-                    name="Notes"
-                    stroke="#6366f1"
-                    strokeWidth={2}
-                    fill="url(#adminGradesFill)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="homeworks"
-                    name="Devoirs"
-                    stroke="#10b981"
-                    strokeWidth={2}
-                    fill="url(#adminHwFill)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="documents"
-                    name="Documents"
-                    stroke="#f59e0b"
-                    strokeWidth={2}
-                    fill="transparent"
-                  />
+                  <Area type="monotone" dataKey="grades" name="Notes" stroke="#6366f1" strokeWidth={2} fill="url(#adminGradesFill)" />
+                  <Area type="monotone" dataKey="homeworks" name="Devoirs" stroke="#10b981" strokeWidth={2} fill="url(#adminHwFill)" />
+                  <Area type="monotone" dataKey="documents" name="Documents" stroke="#f59e0b" strokeWidth={2} fill="transparent" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -420,11 +457,18 @@ export default function AdminDashboard() {
             </Button>
           }
         >
-          {watchlist.length === 0 ? (
+          {!hasAttendanceRecords ? (
             <EmptyState
               icon={ShieldCheck}
-              title="Assiduité exemplaire"
-              description="Aucune alerte d'absence répétée sur les 30 derniers jours."
+              title="Aucun appel enregistré"
+              description="Les absences saisies sur les 30 derniers jours apparaîtront automatiquement ici."
+              compact
+            />
+          ) : watchlist.length === 0 ? (
+            <EmptyState
+              icon={ShieldCheck}
+              title="Aucune absence signalée"
+              description={`Sur ${kpis.attendance_marked_count} pointages effectués ces 30 derniers jours, aucune absence n'a été relevée.`}
               compact
             />
           ) : (
@@ -457,7 +501,7 @@ export default function AdminDashboard() {
         <SectionCard
           className="lg:col-span-7"
           title="Journal d'activité du système"
-          subtitle="Derniers événements enregistrés sur la plateforme"
+          subtitle="Derniers événements enregistrés en base de données"
           icon={Activity}
           accent="violet"
           action={

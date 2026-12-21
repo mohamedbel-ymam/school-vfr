@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ArrowRight,
   GraduationCap,
+  FileText,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -48,6 +49,7 @@ const DAYS = [
   { val: 4, short: "Jeu", full: "Jeudi" },
   { val: 5, short: "Ven", full: "Vendredi" },
   { val: 6, short: "Sam", full: "Samedi" },
+  { val: 7, short: "Dim", full: "Dimanche" },
 ];
 
 const ALERT_BADGE = {
@@ -81,7 +83,7 @@ export default function ParentDashboard() {
   const [gradeTab, setGradeTab] = useState("trend");
 
   const jsDay = new Date().getDay();
-  const [activeDay, setActiveDay] = useState(jsDay >= 1 && jsDay <= 6 ? jsDay : 1);
+  const [activeDay, setActiveDay] = useState(jsDay === 0 ? 7 : jsDay);
 
   const loadSummary = useCallback(async (childId, isSwitch = false) => {
     if (isSwitch) setSwitching(true);
@@ -123,6 +125,9 @@ export default function ParentDashboard() {
   const feedback = data?.feedback ?? [];
   const timetable = data?.timetable ?? [];
   const homeworks = data?.homeworks ?? [];
+  const recentDocuments = data?.recent_documents ?? [];
+
+  const hasAttendanceRecords = (attendance?.total_marked ?? 0) > 0;
 
   const parentName =
     user?.firstname && user?.lastname
@@ -141,13 +146,16 @@ export default function ParentDashboard() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-amber-200 border border-white/15">
               <Users className="h-3.5 w-3.5" />
-              <span>Espace Famille • {children.length} enfant{children.length > 1 ? "s" : ""} suivi{children.length > 1 ? "s" : ""}</span>
+              <span>
+                Espace Famille • {children.length} enfant{children.length > 1 ? "s" : ""} suivi
+                {children.length > 1 ? "s" : ""}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Bonjour, {parentName}
             </h1>
             <p className="text-sm text-white/80 max-w-2xl">
-              Suivez l'assiduité, la progression scolaire et les retours des enseignants pour chacun de vos enfants.
+              Suivez en temps réel l&apos;assiduité, les notes, les devoirs et les appréciations des enseignants pour chacun de vos enfants.
             </p>
           </div>
 
@@ -221,29 +229,37 @@ export default function ParentDashboard() {
         />
       ) : (
         <div className={`space-y-6 transition-opacity duration-200 ${switching ? "opacity-60" : "opacity-100"}`}>
-          {/* CHILD KPI CARDS */}
+          {/* CHILD KPI CARDS (100% real data) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <KpiCard
               label="Moyenne générale"
               value={grades.avg_on_20 != null ? `${grades.avg_on_20}/20` : "—"}
-              subtext={`${grades.count ?? 0} notes enregistrées`}
+              subtext={`${grades.count ?? 0} note(s) enregistrée(s)`}
               icon={TrendingUp}
               accent="indigo"
             />
             <KpiCard
               label="Taux d'assiduité (30j)"
-              value={`${attendance?.rate ?? 100}%`}
-              subtext={`${attendance?.presences ?? 0} présences • ${attendance?.retards ?? 0} retards`}
+              value={attendance?.rate != null ? `${attendance.rate}%` : "—"}
+              subtext={
+                hasAttendanceRecords
+                  ? `${attendance?.presences ?? 0} présences • ${attendance?.retards ?? 0} retards`
+                  : "Aucun appel enregistré (30j)"
+              }
               icon={ShieldCheck}
               accent={
-                attendance?.risk_level === "danger"
+                !hasAttendanceRecords
+                  ? "sky"
+                  : attendance?.risk_level === "danger"
                   ? "rose"
                   : attendance?.risk_level === "attention"
                   ? "amber"
                   : "emerald"
               }
               badge={
-                attendance?.risk_level === "danger"
+                !hasAttendanceRecords
+                  ? undefined
+                  : attendance?.risk_level === "danger"
                   ? "Alerte"
                   : attendance?.risk_level === "attention"
                   ? "Vigilance"
@@ -252,10 +268,20 @@ export default function ParentDashboard() {
             />
             <KpiCard
               label="Absences (30j)"
-              value={attendance?.absences ?? 0}
-              subtext={`${attendance?.justified ?? 0} justifiée(s)`}
+              value={hasAttendanceRecords ? (attendance?.absences ?? 0) : "—"}
+              subtext={
+                hasAttendanceRecords
+                  ? `${attendance?.justified ?? 0} justifiée(s)`
+                  : "En attente des appels"
+              }
               icon={AlertTriangle}
-              accent={(attendance?.absences ?? 0) > 0 ? "rose" : "emerald"}
+              accent={
+                !hasAttendanceRecords
+                  ? "sky"
+                  : (attendance?.absences ?? 0) > 0
+                  ? "rose"
+                  : "emerald"
+              }
             />
             <KpiCard
               label="Note de comportement"
@@ -305,7 +331,7 @@ export default function ParentDashboard() {
                 <EmptyState
                   icon={TrendingUp}
                   title="Aucune note publiée pour le moment"
-                  description="Les résultats d'évaluations apparaîtront automatiquement dès leur saisie."
+                  description="Les résultats d'évaluations apparaîtront automatiquement dès leur saisie par les enseignants."
                   compact
                 />
               ) : gradeTab === "trend" ? (
@@ -351,16 +377,23 @@ export default function ParentDashboard() {
             {/* ATTENDANCE ALERTS */}
             <SectionCard
               className="xl:col-span-5"
-              title="Alertes d'assiduité (30 jours)"
+              title="Suivi d'assiduité (30 jours)"
               subtitle="Absences et retards signalés récemment"
               icon={AlertTriangle}
               accent={attendance?.alerts?.length ? "rose" : "emerald"}
             >
-              {!attendance?.alerts?.length ? (
+              {!hasAttendanceRecords ? (
+                <EmptyState
+                  icon={Clock}
+                  title="Aucun appel enregistré"
+                  description="Aucune séance de présence n'a encore été pointée sur les 30 derniers jours."
+                  compact
+                />
+              ) : !attendance?.alerts?.length ? (
                 <EmptyState
                   icon={CheckCircle2}
                   title="Aucune absence ni retard"
-                  description={`${selectedChild.full_name} affiche une assiduité irréprochable sur les 30 derniers jours.`}
+                  description={`${selectedChild.full_name} compte ${attendance.presences} présence(s) enregistrée(s) sans aucune absence sur 30 jours.`}
                   compact
                 />
               ) : (
@@ -391,7 +424,7 @@ export default function ParentDashboard() {
             </SectionCard>
           </div>
 
-          {/* TEACHER FEEDBACK + TIMETABLE & HOMEWORKS */}
+          {/* TEACHER FEEDBACK + TIMETABLE, HOMEWORKS & DOCUMENTS */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <SectionCard
               className="lg:col-span-6"
@@ -447,7 +480,7 @@ export default function ParentDashboard() {
 
             <SectionCard
               className="lg:col-span-6"
-              title="Emploi du temps & devoirs"
+              title="Emploi du temps, devoirs & supports"
               subtitle={selectedChild.degree_name}
               icon={Calendar}
               accent="sky"
@@ -465,7 +498,7 @@ export default function ParentDashboard() {
                     key={d.val}
                     type="button"
                     onClick={() => setActiveDay(d.val)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
                       activeDay === d.val
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "bg-muted text-muted-foreground hover:text-foreground"
@@ -499,7 +532,8 @@ export default function ParentDashboard() {
                         </p>
                       </div>
                       <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 shrink-0">
-                        {l.start_time || "--:--"}{l.end_time ? ` - ${l.end_time}` : ""}
+                        {l.start_time || "--:--"}
+                        {l.end_time ? ` - ${l.end_time}` : ""}
                       </span>
                     </div>
                   ))}
@@ -521,6 +555,27 @@ export default function ParentDashboard() {
                       </span>
                       <span className="text-muted-foreground shrink-0">
                         {hw.due_at ? new Date(hw.due_at).toLocaleDateString("fr-FR") : "À faire"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {recentDocuments.length > 0 && (
+                <div className="pt-3 mt-3 border-t border-border/60 space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5" /> Derniers supports de cours
+                  </p>
+                  {recentDocuments.slice(0, 3).map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex items-center justify-between gap-2 text-xs rounded-lg bg-muted/30 px-3 py-1.5"
+                    >
+                      <span className="font-medium text-foreground truncate">
+                        {doc.title}
+                      </span>
+                      <span className="text-muted-foreground shrink-0">
+                        {doc.subject_name || "Cours"}
                       </span>
                     </div>
                   ))}

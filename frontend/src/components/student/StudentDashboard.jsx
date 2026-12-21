@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   FlaskConical,
-  Trophy,
   Star,
   Calendar,
   TrendingUp,
@@ -15,7 +14,10 @@ import {
   ArrowRight,
   Clock,
   FileText,
-  Zap,
+  Code2,
+  MessageSquareQuote,
+  MapPin,
+  User,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -43,8 +45,6 @@ import {
 } from "../dashboard/DashboardPrimitives";
 import StudentInfoSessionBanner from "./StudentInfoSessionBanner.jsx";
 
-/* ---------------- Existing Degree Slug Preservation ---------------- */
-
 const CANON = new Set([
   "college-3eme",
   "tronc-commun",
@@ -58,7 +58,7 @@ const DEGREE_THEMES = {
   "tronc-commun": "from-indigo-950 via-violet-900 to-slate-900",
   "bac1-se": "from-emerald-950 via-teal-900 to-slate-900",
   "bac1-sm": "from-indigo-950 via-blue-900 to-slate-900",
-  "bac2": "from-violet-950 via-purple-900 to-slate-900",
+  bac2: "from-violet-950 via-purple-900 to-slate-900",
   default: "from-indigo-950 via-slate-900 to-indigo-950",
 };
 
@@ -69,7 +69,21 @@ const DAYS = [
   { val: 4, short: "Jeu", full: "Jeudi" },
   { val: 5, short: "Ven", full: "Vendredi" },
   { val: 6, short: "Sam", full: "Samedi" },
+  { val: 7, short: "Dim", full: "Dimanche" },
 ];
+
+const LAB_SUBJECT_LABELS = {
+  physics: "Physique",
+  chemistry: "Chimie",
+  svt: "SVT",
+  math: "Mathématiques",
+  english: "Anglais",
+  arabic: "Arabe",
+  french: "Français",
+  history_geo: "Histoire-Géo",
+  islamic_education: "Éducation Islamique",
+  philosophy: "Philosophie",
+};
 
 const norm = (v) =>
   String(v ?? "")
@@ -92,6 +106,46 @@ function mapSynonymToCanon(s) {
   return null;
 }
 
+function toMins(hhmm) {
+  if (!hhmm) return null;
+  const m = String(hhmm).match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function findCurrentOrNextLesson(timetable) {
+  if (!Array.isArray(timetable) || timetable.length === 0) return null;
+  const now = new Date();
+  const nowDow = now.getDay() === 0 ? 7 : now.getDay();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+
+  let best = null;
+  let bestDelta = Infinity;
+
+  for (const slot of timetable) {
+    const dow = Number(slot.day_of_week);
+    const sm = toMins(slot.start_time);
+    const em = toMins(slot.end_time);
+    if (!dow || sm == null) continue;
+
+    if (dow === nowDow && em != null && nowMins >= sm && nowMins < em) {
+      return { status: "live", slot, dayLabel: DAYS.find((d) => d.val === dow)?.full || "" };
+    }
+
+    const dayDelta = (dow - nowDow + 7) % 7;
+    const delta = dayDelta * 1440 + (sm - nowMins);
+    if (delta > 0 && delta < bestDelta) {
+      bestDelta = delta;
+      best = {
+        status: "next",
+        slot,
+        dayLabel: dayDelta === 0 ? "Aujourd'hui" : DAYS.find((d) => d.val === dow)?.full || "",
+      };
+    }
+  }
+  return best;
+}
+
 export default function StudentDashboard() {
   const { degree: routeToken } = useParams();
   const navigate = useNavigate();
@@ -101,9 +155,8 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [gradeView, setGradeView] = useState("trend");
 
-  // Default active timetable day to today (Mon=1..Sat=6, fallback Mon on Sunday)
   const jsDay = new Date().getDay();
-  const initialDay = jsDay >= 1 && jsDay <= 6 ? jsDay : 1;
+  const initialDay = jsDay === 0 ? 7 : jsDay;
   const [activeDay, setActiveDay] = useState(initialDay);
 
   const canonicalSlug = useMemo(() => {
@@ -116,7 +169,6 @@ export default function StudentDashboard() {
     );
   }, [user, data]);
 
-  // Preserve canonical degree route URL if matched
   useEffect(() => {
     if (canonicalSlug && routeToken !== canonicalSlug) {
       navigate(`${STUDENT_DASHBOARD_ROUTE}/${encodeURIComponent(canonicalSlug)}`, {
@@ -141,19 +193,28 @@ export default function StudentDashboard() {
     loadSummary();
   }, [loadSummary]);
 
+  const timetable = data?.timetable ?? [];
+  const nextUp = useMemo(() => findCurrentOrNextLesson(timetable), [timetable]);
+
   if (loading && !data) {
     return <DashboardSkeleton kpiCount={4} />;
   }
 
   const student = data?.student ?? {};
-  const gamification = data?.gamification ?? {};
+  const features = data?.features ?? {};
+  const elabProgress = data?.elab_progress ?? {};
   const kpis = data?.kpis ?? {};
   const gradeTrend = data?.grade_trend ?? [];
   const subjectAverages = data?.subject_averages ?? [];
+  const recentRatings = data?.recent_ratings ?? [];
   const upcomingHomeworks = data?.upcoming_homeworks ?? [];
+  const recentDocuments = data?.recent_documents ?? [];
   const assignedTests = data?.assigned_tests ?? [];
-  const timetable = data?.timetable ?? [];
   const recommendedLabs = data?.recommended_labs ?? [];
+
+  const elabEnabled = Boolean(features.elab_enabled);
+  const canAccessInfo = Boolean(features.can_access_informatique);
+  const hasAttendanceRecords = (kpis.attendance_marked_count ?? 0) > 0;
 
   const dayLessons = timetable.filter((t) => Number(t.day_of_week) === activeDay);
   const heroGradient = DEGREE_THEMES[canonicalSlug] || DEGREE_THEMES.default;
@@ -163,7 +224,7 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* GAMIFIED PROGRESS HERO */}
+      {/* REAL-DATA HERO WITH LIVE NEXT CLASS */}
       <div
         className={`relative overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br ${heroGradient} text-white p-6 sm:p-7 shadow-sm`}
       >
@@ -173,69 +234,118 @@ export default function StudentDashboard() {
         <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-[11px] font-semibold text-indigo-100 border border-white/15">
-                <Trophy className="h-3.5 w-3.5 text-amber-300" />
-                Niveau {gamification.level ?? 1} • {gamification.rank_title || "Apprenti Curieux"}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/90">
+              <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1 text-[11px] font-semibold text-white border border-white/15">
                 {degreeLabel}
               </span>
+              <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/85">
+                {new Date().toLocaleDateString("fr-FR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+              </span>
+              {canAccessInfo && student.academy_xp_points != null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-1 text-[11px] font-semibold text-amber-200 border border-amber-300/30">
+                  <Code2 className="h-3.5 w-3.5" />
+                  Académie Info : {student.academy_xp_points} XP
+                </span>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Bon retour, {firstName} !
+              Bonjour, {firstName} !
             </h1>
             <p className="text-sm text-white/80 max-w-xl">
-              Complétez vos ateliers E-Lab, restez régulier en classe et suivez votre progression académique en temps réel.
+              Retrouvez votre emploi du temps, vos devoirs, vos supports de cours et vos résultats en temps réel.
             </p>
 
             <div className="pt-2 flex flex-wrap gap-2">
-              <Button asChild size="sm" className="rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold shadow-sm">
-                <Link to="/élève/elab">
-                  <FlaskConical className="h-4 w-4 mr-1.5" />
-                  Ouvrir l'espace E-Lab
+              <Button asChild size="sm" className="rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-semibold shadow-sm">
+                <Link to="/élève/emploi du temps">
+                  <Calendar className="h-4 w-4 mr-1.5" />
+                  Mon emploi du temps
                 </Link>
               </Button>
+              {canAccessInfo && (
+                <Button asChild size="sm" className="rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold">
+                  <Link to="/élève/academie">
+                    <Code2 className="h-4 w-4 mr-1.5" />
+                    Académie Info
+                  </Link>
+                </Button>
+              )}
+              {elabEnabled && (
+                <Button asChild size="sm" className="rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold">
+                  <Link to="/élève/elab">
+                    <FlaskConical className="h-4 w-4 mr-1.5" />
+                    E-Lab ({elabProgress.completed_labs ?? 0}/{elabProgress.total_labs ?? 0})
+                  </Link>
+                </Button>
+              )}
               <Button asChild size="sm" variant="secondary" className="rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/15">
                 <Link to="/élève/tests">
                   <BookOpen className="h-3.5 w-3.5 mr-1.5" />
-                  Mes examens ({kpis.active_tests ?? 0})
+                  Examens ({kpis.active_tests ?? 0})
                 </Link>
               </Button>
             </div>
           </div>
 
-          {/* XP PROGRESS CARD */}
-          <div className="lg:col-span-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="h-9 w-9 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center">
-                  <Zap className="h-5 w-5" />
+          {/* LIVE NEXT CLASS CARD (100% real timetable data) */}
+          <div className="lg:col-span-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-4 space-y-2.5">
+            {nextUp ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                    {nextUp.status === "live" ? (
+                      <>
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                        Cours en cours
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="h-3.5 w-3.5" />
+                        Prochain cours • {nextUp.dayLabel}
+                      </>
+                    )}
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-white/95">
+                    {nextUp.slot.start_time}
+                    {nextUp.slot.end_time ? `–${nextUp.slot.end_time}` : ""}
+                  </span>
                 </div>
-                <div>
-                  <p className="text-xs text-white/75">Expérience totale</p>
-                  <p className="text-lg font-bold leading-tight">
-                    {gamification.xp ?? 0} XP
-                  </p>
+                <div className="text-lg font-bold leading-snug truncate">
+                  {nextUp.slot.subject_name}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-white/80">
+                  {nextUp.slot.teacher_name && (
+                    <span className="inline-flex items-center gap-1">
+                      <User className="h-3.5 w-3.5" />
+                      {nextUp.slot.teacher_name}
+                    </span>
+                  )}
+                  {nextUp.slot.room_name && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5" />
+                      Salle {nextUp.slot.room_name}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-white/70 flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5" />
+                  Emploi du temps de la semaine
+                </div>
+                <div className="text-sm font-medium text-white/90">
+                  Aucune séance programmée pour cette semaine.
+                </div>
+                <div className="text-xs text-white/70">
+                  Vos cours apparaîtront ici dès que votre emploi du temps sera publié par l&apos;administration.
                 </div>
               </div>
-              <span className="text-xs font-semibold text-amber-200">
-                Objectif : {gamification.next_level_xp ?? 300} XP
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 transition-all duration-500"
-                  style={{ width: `${gamification.level_progress_pct ?? 10}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-white/75">
-                <span>{gamification.completed_labs ?? 0}/{gamification.total_labs ?? 0} E-Labs complétés</span>
-                <span>{gamification.completed_tests ?? 0} examens validés</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
@@ -243,42 +353,52 @@ export default function StudentDashboard() {
       {/* INFORMATIQUE SESSION REMINDER & WEB PUSH BANNER */}
       <StudentInfoSessionBanner />
 
-      {/* KPI GRID */}
+      {/* REAL KPI GRID */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
           label="Moyenne générale"
           value={kpis.avg_on_20 != null ? `${kpis.avg_on_20}/20` : "—"}
-          subtext={`${kpis.grades_count ?? 0} évaluations enregistrées`}
+          subtext={`${kpis.grades_count ?? 0} évaluation(s) enregistrée(s)`}
           icon={TrendingUp}
           accent="indigo"
           to="/élève/notes"
         />
         <KpiCard
           label="Assiduité (30j)"
-          value={`${kpis.attendance_rate ?? 100}%`}
-          subtext={`${kpis.absences_30d ?? 0} abs. non justifiées`}
+          value={kpis.attendance_rate != null ? `${kpis.attendance_rate}%` : "—"}
+          subtext={
+            hasAttendanceRecords
+              ? `${kpis.presences_30d ?? 0} présences • ${kpis.absences_30d ?? 0} abs. non just.`
+              : "Aucun appel enregistré (30j)"
+          }
           icon={ShieldCheck}
-          accent={(kpis.attendance_rate ?? 100) >= 90 ? "emerald" : "amber"}
+          accent={
+            kpis.attendance_rate == null
+              ? "sky"
+              : kpis.attendance_rate >= 90
+              ? "emerald"
+              : "amber"
+          }
         />
         <KpiCard
-          label="Ateliers E-Lab"
-          value={`${gamification.completed_labs ?? 0}/${gamification.total_labs ?? 0}`}
-          subtext={`${gamification.lab_attempts ?? 0} sessions lancées`}
-          icon={FlaskConical}
+          label="Devoirs & Examens"
+          value={(kpis.upcoming_hw ?? 0) + (kpis.active_tests ?? 0)}
+          subtext={`${kpis.upcoming_hw ?? 0} devoir(s) • ${kpis.active_tests ?? 0} examen(s) actif(s)`}
+          icon={ClipboardList}
           accent="violet"
-          to="/élève/elab"
+          to="/élève/devoirs"
         />
         <KpiCard
-          label="Discipline & conduite"
+          label="Évaluations profs"
           value={kpis.avg_stars != null ? `${kpis.avg_stars} ★` : "—"}
-          subtext={`${kpis.upcoming_hw ?? 0} devoirs à rendre`}
+          subtext={`${recentRatings.length} appréciation(s) reçue(s)`}
           icon={Star}
           accent="amber"
           to="/élève/discipline"
         />
       </div>
 
-      {/* GRADE TRENDS + INTERACTIVE TIMETABLE */}
+      {/* GRADE TRENDS + WEEKLY TIMETABLE */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <SectionCard
           className="xl:col-span-7"
@@ -364,7 +484,7 @@ export default function StudentDashboard() {
         <SectionCard
           className="xl:col-span-5"
           title="Mon emploi du temps"
-          subtitle="Sélectionnez un jour pour consulter vos séances"
+          subtitle="Séances de cette semaine — choisissez un jour"
           icon={Calendar}
           accent="sky"
           action={
@@ -381,7 +501,7 @@ export default function StudentDashboard() {
                 key={d.val}
                 type="button"
                 onClick={() => setActiveDay(d.val)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 ${
                   activeDay === d.val
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "bg-muted text-muted-foreground hover:text-foreground"
@@ -396,7 +516,7 @@ export default function StudentDashboard() {
             <EmptyState
               icon={Clock}
               title={`Aucun cours le ${DAYS.find((d) => d.val === activeDay)?.full || "jour choisi"}`}
-              description="Profitez-en pour réviser ou explorer un atelier E-Lab."
+              description="Consultez un autre jour ou ouvrez l'emploi du temps complet."
               compact
             />
           ) : (
@@ -426,83 +546,27 @@ export default function StudentDashboard() {
         </SectionCard>
       </div>
 
-      {/* E-LAB WORKSPACE + UPCOMING ASSIGNMENTS & TESTS */}
+      {/* HOMEWORKS/TESTS + RECENT CLASS DOCUMENTS */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <SectionCard
           className="lg:col-span-6"
-          title="Espace E-Lab Interactif"
-          subtitle="Manipulez des simulations scientifiques et gagnez +150 XP par atelier"
-          icon={FlaskConical}
-          accent="violet"
-          action={
-            <Button asChild size="sm" variant="outline" className="rounded-xl text-xs">
-              <Link to="/lab">
-                Tout explorer <ArrowRight className="h-3.5 w-3.5 ml-1" />
-              </Link>
-            </Button>
-          }
-        >
-          {recommendedLabs.length === 0 ? (
-            <EmptyState
-              icon={FlaskConical}
-              title="Catalogue E-Lab en préparation"
-              description="Vos expériences interactives seront bientôt disponibles ici."
-              compact
-            />
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {recommendedLabs.map((lab) => (
-                <Link
-                  key={lab.id}
-                  to={`/lab/${lab.slug}`}
-                  className="group flex flex-col justify-between gap-2.5 rounded-2xl border border-border/70 bg-muted/20 p-3.5 hover:border-violet-500/40 hover:bg-violet-500/5 transition-all"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-semibold text-foreground group-hover:text-violet-600 dark:group-hover:text-violet-300 line-clamp-2">
-                      {lab.title}
-                    </p>
-                    {lab.completed ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                    ) : (
-                      <Sparkles className="h-4 w-4 text-violet-400 shrink-0 mt-0.5" />
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span className="uppercase font-medium">{lab.subject}</span>
-                    <span className="font-semibold text-violet-600 dark:text-violet-300">
-                      {lab.completed ? "Rejouer →" : "Démarrer →"}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          className="lg:col-span-6"
           title="Devoirs & Examens à venir"
-          subtitle="Restez à jour sur vos échéances"
+          subtitle="Vos échéances en cours"
           icon={ClipboardList}
           accent="amber"
           action={
-            <div className="flex gap-1">
-              <Button asChild variant="ghost" size="sm" className="text-xs">
-                <Link to="/élève/devoirs">Devoirs</Link>
-              </Button>
-              <Button asChild variant="ghost" size="sm" className="text-xs">
-                <Link to="/élève/documents">
-                  <FileText className="h-3.5 w-3.5 mr-1" /> Docs
-                </Link>
-              </Button>
-            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/élève/devoirs">
+                Tout voir <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Link>
+            </Button>
           }
         >
           {upcomingHomeworks.length === 0 && assignedTests.length === 0 ? (
             <EmptyState
               icon={CheckCircle2}
-              title="Tout est à jour !"
-              description="Aucun devoir ni examen en attente pour le moment."
+              title="Aucun devoir ni examen en attente"
+              description="Les devoirs et examens attribués à votre classe s'afficheront ici."
               compact
             />
           ) : (
@@ -542,6 +606,160 @@ export default function StudentDashboard() {
             </div>
           )}
         </SectionCard>
+
+        <SectionCard
+          className="lg:col-span-6"
+          title="Documents & supports récents"
+          subtitle={`Supports de cours partagés pour ${degreeLabel}`}
+          icon={FileText}
+          accent="sky"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/élève/documents">
+                Bibliothèque <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Link>
+            </Button>
+          }
+        >
+          {recentDocuments.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="Aucun document partagé"
+              description="Les fiches de cours et exercices PDF publiés par vos enseignants apparaîtront ici."
+              compact
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {recentDocuments.map((doc) => (
+                <Link
+                  key={doc.id}
+                  to="/élève/documents"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2.5 hover:bg-muted/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{doc.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {doc.subject_name || "Cours"}
+                      {doc.teacher_name ? ` • ${doc.teacher_name}` : ""}
+                    </p>
+                  </div>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    {doc.created_at ? new Date(doc.created_at).toLocaleDateString("fr-FR") : ""}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* TEACHER RATINGS + OPTIONAL E-LAB (ONLY IF ENABLED BY ADMIN) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <SectionCard
+          className={elabEnabled ? "lg:col-span-6" : "lg:col-span-12"}
+          title="Dernières appréciations des professeurs"
+          subtitle="Évaluations comportementales et remarques pédagogiques"
+          icon={MessageSquareQuote}
+          accent="amber"
+          action={
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/élève/discipline">
+                Tout voir <ArrowRight className="h-3.5 w-3.5 ml-1" />
+              </Link>
+            </Button>
+          }
+        >
+          {recentRatings.length === 0 ? (
+            <EmptyState
+              icon={Star}
+              title="Aucune appréciation enregistrée"
+              description="Les évaluations étoiles et commentaires de vos enseignants s'afficheront ici."
+              compact
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {recentRatings.map((r) => (
+                <div
+                  key={r.id}
+                  className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {r.subject_name}
+                      </Badge>
+                      <span className="text-xs font-semibold truncate">{r.author}</span>
+                    </div>
+                    <span className="text-xs font-bold text-amber-500 shrink-0">
+                      {"★".repeat(r.stars)}
+                      <span className="text-muted-foreground/40">
+                        {"★".repeat(Math.max(0, 5 - r.stars))}
+                      </span>
+                    </span>
+                  </div>
+                  {r.comment && (
+                    <p className="text-xs text-muted-foreground leading-relaxed">{r.comment}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+
+        {elabEnabled && (
+          <SectionCard
+            className="lg:col-span-6"
+            title="Espace E-Lab Interactif"
+            subtitle="Simulations scientifiques disponibles pour vos révisions"
+            icon={FlaskConical}
+            accent="violet"
+            action={
+              <Button asChild size="sm" variant="outline" className="rounded-xl text-xs">
+                <Link to="/élève/elab">
+                  Tout explorer <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Link>
+              </Button>
+            }
+          >
+            {recommendedLabs.length === 0 ? (
+              <EmptyState
+                icon={FlaskConical}
+                title="Aucun atelier E-Lab actif"
+                description="Les simulations publiées par vos enseignants apparaîtront ici."
+                compact
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {recommendedLabs.map((lab) => (
+                  <Link
+                    key={lab.id}
+                    to={`/élève/elab/bench/${lab.slug}`}
+                    className="group flex flex-col justify-between gap-2.5 rounded-2xl border border-border/70 bg-muted/20 p-3.5 hover:border-violet-500/40 hover:bg-violet-500/5 transition-all"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-foreground group-hover:text-violet-600 dark:group-hover:text-violet-300 line-clamp-2">
+                        {lab.title}
+                      </p>
+                      {lab.completed ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 text-violet-400 shrink-0 mt-0.5" />
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span className="font-medium">
+                        {LAB_SUBJECT_LABELS[lab.subject] || lab.subject}
+                      </span>
+                      <span className="font-semibold text-violet-600 dark:text-violet-300">
+                        {lab.completed ? "Revoir →" : "Ouvrir →"}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        )}
       </div>
     </div>
   );

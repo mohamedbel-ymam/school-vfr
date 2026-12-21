@@ -5,10 +5,11 @@ namespace Tests\Feature;
 use App\Models\AttendanceRecord;
 use App\Models\AttendanceSession;
 use App\Models\Degree;
-use App\Models\Experiment;
-use App\Models\ExperimentAttempt;
 use App\Models\Grade;
 use App\Models\Homework;
+use App\Models\LabAssignment;
+use App\Models\LabExperiment;
+use App\Models\LabSubmission;
 use App\Models\StudentRating;
 use App\Models\Subject;
 use App\Models\Timetable;
@@ -97,6 +98,9 @@ class DashboardSummaryTest extends TestCase
         ]);
 
         $this->assertEquals(80.0, $res->json('data.kpis.avg_grade_pct'));
+        // Zero attendance records -> attendance_rate MUST be null (never fake 100%)
+        $this->assertNull($res->json('data.kpis.attendance_rate'));
+        $this->assertSame(0, $res->json('data.kpis.attendance_marked_count'));
     }
 
     public function test_teacher_summary_is_strictly_scoped_to_assigned_classes_and_own_grades(): void
@@ -155,7 +159,7 @@ class DashboardSummaryTest extends TestCase
         $this->assertCount(1, $res->json('data.today_schedule'));
     }
 
-    public function test_student_summary_returns_gamified_progress_and_only_own_records(): void
+    public function test_student_summary_returns_real_progress_no_fake_xp_and_only_own_records(): void
     {
         $degree  = Degree::create(['name' => 'Tronc Commun', 'slug' => 'tc-dash']);
         $subject = Subject::create(['name' => 'Maths', 'code' => 'MATH']);
@@ -165,19 +169,33 @@ class DashboardSummaryTest extends TestCase
         $student2 = User::factory()->create(['role' => 'student', 'degree_id' => $degree->id]);
         $student2->assignRole('student');
 
-        $exp = Experiment::create([
-            'slug'      => 'ohm-law-test',
-            'title'     => 'Loi d\'Ohm',
-            'subject'   => 'pc',
-            'is_public' => true,
+        $exp = LabExperiment::create([
+            'slug'               => 'ohm-law-dash-test',
+            'title'              => 'Loi d\'Ohm',
+            'description'        => 'Simulation de la loi d\'Ohm.',
+            'subject'            => 'physics',
+            'difficulty_level'   => 'beginner',
+            'simulation_type'    => 'ohm_law',
+            'default_parameters' => [],
+            'instructions'       => [],
+            'is_active'          => true,
         ]);
 
-        ExperimentAttempt::create([
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $teacher->assignRole('teacher');
+
+        $assignment = LabAssignment::create([
             'experiment_id' => $exp->id,
-            'user_id'       => $student1->id,
-            'mode'          => 'public',
-            'started_at'    => now()->subMinutes(10),
-            'ended_at'      => now(),
+            'teacher_id'    => $teacher->id,
+            'class_id'      => $degree->id,
+            'title'         => 'TP Loi d\'Ohm',
+        ]);
+
+        LabSubmission::create([
+            'assignment_id' => $assignment->id,
+            'student_id'    => $student1->id,
+            'status'        => 'submitted',
+            'submitted_at'  => now(),
         ]);
 
         Grade::create([
@@ -201,8 +219,9 @@ class DashboardSummaryTest extends TestCase
 
         $res = $this->actingAs($student1)->getJson('/api/eleve/dashboard/summary')->assertStatus(200);
 
-        $this->assertEquals(1, $res->json('data.gamification.completed_labs'));
-        $this->assertGreaterThan(0, $res->json('data.gamification.xp'));
+        $this->assertEquals(1, $res->json('data.elab_progress.completed_labs'));
+        $this->assertArrayNotHasKey('gamification', $res->json('data'));
+        $this->assertNull($res->json('data.kpis.attendance_rate'));
         $this->assertEquals(15.0, $res->json('data.kpis.avg_on_20'));
         $this->assertEquals(1, $res->json('data.kpis.grades_count'));
     }

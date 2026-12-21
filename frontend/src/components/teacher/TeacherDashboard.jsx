@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Sparkles,
   CheckCheck,
+  GraduationCap,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -46,9 +47,18 @@ import {
 } from "../dashboard/DashboardPrimitives";
 
 const SUBJECT_LABELS = {
-  pc: "Physique & Chimie",
+  physics: "Physique",
+  chemistry: "Chimie",
+  svt: "SVT",
   math: "Mathématiques",
+  pc: "Physique & Chimie",
   bio_geo: "SVT",
+  english: "Anglais",
+  arabic: "Arabe",
+  french: "Français",
+  history_geo: "Histoire-Géo",
+  islamic_education: "Éducation Islamique",
+  philosophy: "Philosophie",
 };
 
 export default function TeacherDashboard() {
@@ -125,7 +135,6 @@ export default function TeacherDashboard() {
     if (!roster.session?.id) return;
     setMarkingId(studentId);
 
-    // Optimistic update
     const prevStudents = roster.students;
     setRoster((r) => ({
       ...r,
@@ -159,11 +168,17 @@ export default function TeacherDashboard() {
   const classAverages = data?.class_averages ?? [];
   const upcomingHomeworks = data?.upcoming_homeworks ?? [];
   const recentDocuments = data?.recent_documents ?? [];
+  const hasElabAccess = Boolean(data?.has_elab_access);
   const elabActivities = data?.elab_activities ?? [];
 
   const markedCount = roster.students.filter(
     (s) => s.status && s.status !== "not_marked"
   ).length;
+
+  const totalResources =
+    (kpis.documents_count ?? 0) +
+    (kpis.homeworks_count ?? 0) +
+    (kpis.tests_count ?? 0);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -175,13 +190,20 @@ export default function TeacherDashboard() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-emerald-200 border border-white/10">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{subjectName} • {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</span>
+              <span>
+                {subjectName} •{" "}
+                {new Date().toLocaleDateString("fr-FR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Bonjour, Pr. {teacherName}
             </h1>
             <p className="text-sm text-emerald-100/80 max-w-2xl">
-              Consultez vos séances du jour, prenez les présences en un clic, suivez les résultats de vos classes et lancez vos ateliers E-Lab.
+              Consultez vos séances du jour, prenez les présences en un clic et suivez les résultats réels de vos classes.
             </p>
           </div>
 
@@ -202,12 +224,14 @@ export default function TeacherDashboard() {
                 Publier un devoir
               </Link>
             </Button>
-            <Button asChild size="sm" variant="secondary" className="rounded-xl bg-white text-slate-900 hover:bg-slate-100">
-              <Link to="/enseignant/elab">
-                <FlaskConical className="h-3.5 w-3.5 mr-1.5 text-emerald-700" />
-                E-Lab Sciences
-              </Link>
-            </Button>
+            {hasElabAccess && (
+              <Button asChild size="sm" variant="secondary" className="rounded-xl bg-white text-slate-900 hover:bg-slate-100">
+                <Link to="/enseignant/elab">
+                  <FlaskConical className="h-3.5 w-3.5 mr-1.5 text-emerald-700" />
+                  E-Lab
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -217,7 +241,7 @@ export default function TeacherDashboard() {
         <KpiCard
           label="Séances aujourd'hui"
           value={kpis.today_sessions ?? 0}
-          subtext={`${kpis.weekly_slots ?? 0} créneaux cette semaine`}
+          subtext={`${kpis.weekly_slots ?? 0} créneau(x) cette semaine`}
           icon={Calendar}
           accent="emerald"
           to={TEACHER_SCHEDULE_ROUTE}
@@ -233,18 +257,18 @@ export default function TeacherDashboard() {
         <KpiCard
           label="Moyenne des notes"
           value={kpis.avg_on_20 != null ? `${kpis.avg_on_20}/20` : "—"}
-          subtext={`${kpis.grades_count ?? 0} notes saisies`}
+          subtext={`${kpis.grades_count ?? 0} note(s) saisie(s)`}
           icon={BarChart3}
           accent="indigo"
           to="/enseignant/notes"
         />
         <KpiCard
-          label="Ressources & Examens"
-          value={(kpis.documents_count ?? 0) + (kpis.homeworks_count ?? 0)}
-          subtext={`${kpis.homeworks_count ?? 0} devoirs • ${kpis.tests_count ?? 0} examens`}
+          label="Contenu pédagogique"
+          value={totalResources}
+          subtext={`${kpis.documents_count ?? 0} docs • ${kpis.homeworks_count ?? 0} devoirs • ${kpis.tests_count ?? 0} examens`}
           icon={BookOpen}
           accent="amber"
-          to="/enseignant/tests"
+          to="/enseignant/documents"
         />
       </div>
 
@@ -253,7 +277,7 @@ export default function TeacherDashboard() {
         <SectionCard
           className="xl:col-span-5"
           title="Séances d'aujourd'hui"
-          subtitle="Votre emploi du temps du jour"
+          subtitle="Votre emploi du temps du jour (semaine en cours)"
           icon={Clock}
           accent="emerald"
           action={
@@ -295,7 +319,7 @@ export default function TeacherDashboard() {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground truncate">
                         {slot.degree_name}
-                        {slot.group_name ? ` • ${slot.group_name}` : ""}
+                        {slot.group_name ? ` • ${slot.group_name}` : " • Classe entière"}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {slot.subject_name}
@@ -370,11 +394,7 @@ export default function TeacherDashboard() {
               ))}
             </div>
           ) : roster.students.length === 0 ? (
-            <EmptyState
-              icon={Users}
-              title="Aucun élève dans cette classe"
-              compact
-            />
+            <EmptyState icon={Users} title="Aucun élève dans cette classe" compact />
           ) : (
             <div className="max-h-72 overflow-y-auto pr-1 space-y-2">
               {roster.students.map((st) => {
@@ -440,12 +460,12 @@ export default function TeacherDashboard() {
         </SectionCard>
       </div>
 
-      {/* GRADE DISTRIBUTION CHART + E-LAB SHORTCUTS */}
+      {/* GRADE DISTRIBUTION CHART + SCOPED E-LAB OR MY CLASSES SUMMARY */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <SectionCard
           className="xl:col-span-7"
           title="Répartition des notes & moyennes"
-          subtitle="Analyse des évaluations saisies dans vos classes"
+          subtitle="Analyse réelle des évaluations que vous avez saisies"
           icon={BarChart3}
           accent="indigo"
           action={
@@ -475,11 +495,11 @@ export default function TeacherDashboard() {
             </div>
           }
         >
-          {kpis.grades_count === 0 ? (
+          {(kpis.grades_count ?? 0) === 0 ? (
             <EmptyState
               icon={BarChart3}
               title="Aucune note enregistrée"
-              description="Saisissez vos premières évaluations pour visualiser la courbe de répartition."
+              description="Saisissez vos premières évaluations pour visualiser la répartition réelle de vos classes."
               compact
               action={
                 <Button asChild size="sm" variant="outline">
@@ -518,55 +538,97 @@ export default function TeacherDashboard() {
           )}
         </SectionCard>
 
-        {/* E-LAB ACTIVITIES LAUNCHER */}
-        <SectionCard
-          className="xl:col-span-5"
-          title="Raccourcis E-Lab Sciences"
-          subtitle="Lancez une simulation interactive avec vos classes"
-          icon={FlaskConical}
-          accent="violet"
-          action={
-            <Button asChild variant="ghost" size="sm" className="text-xs">
-              <Link to="/lab">
-                Catalogue <ArrowRight className="h-3.5 w-3.5 ml-1" />
-              </Link>
-            </Button>
-          }
-        >
-          {elabActivities.length === 0 ? (
-            <EmptyState
-              icon={FlaskConical}
-              title="Aucun atelier E-Lab publié"
-              description="Le catalogue d'expériences interactives apparaîtra dès publication."
-              compact
-            />
-          ) : (
-            <div className="space-y-2.5">
-              {elabActivities.map((exp) => (
-                <Link
-                  key={exp.id}
-                  to={`/lab/${exp.slug}`}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2.5 hover:border-violet-500/40 hover:bg-violet-500/5 transition-all"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground group-hover:text-violet-600 dark:group-hover:text-violet-300 truncate">
-                      {exp.title}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {SUBJECT_LABELS[exp.subject] || exp.subject}
-                      {Array.isArray(exp.level_tags) && exp.level_tags.length > 0
-                        ? ` • ${exp.level_tags.join(", ")}`
-                        : ""}
-                    </p>
-                  </div>
-                  <Badge variant="secondary" className="shrink-0 text-[11px]">
-                    Lancer
-                  </Badge>
+        {hasElabAccess ? (
+          <SectionCard
+            className="xl:col-span-5"
+            title="Mes ateliers E-Lab"
+            subtitle="Expériences interactives autorisées pour votre matière"
+            icon={FlaskConical}
+            accent="violet"
+            action={
+              <Button asChild variant="ghost" size="sm" className="text-xs">
+                <Link to="/enseignant/elab">
+                  Ouvrir E-Lab <ArrowRight className="h-3.5 w-3.5 ml-1" />
                 </Link>
-              ))}
-            </div>
-          )}
-        </SectionCard>
+              </Button>
+            }
+          >
+            {elabActivities.length === 0 ? (
+              <EmptyState
+                icon={FlaskConical}
+                title="Aucun atelier E-Lab actif"
+                description="Les expériences disponibles pour votre discipline apparaîtront ici."
+                compact
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {elabActivities.map((exp) => (
+                  <Link
+                    key={exp.id}
+                    to={`/enseignant/elab/bench/${exp.slug}`}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2.5 hover:border-violet-500/40 hover:bg-violet-500/5 transition-all"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground group-hover:text-violet-600 dark:group-hover:text-violet-300 truncate">
+                        {exp.title}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {SUBJECT_LABELS[exp.subject] || exp.subject}
+                        {exp.difficulty ? ` • Niveau ${exp.difficulty}` : ""}
+                      </p>
+                    </div>
+                    <Badge variant="secondary" className="shrink-0 text-[11px]">
+                      Ouvrir
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        ) : (
+          <SectionCard
+            className="xl:col-span-5"
+            title="Mes classes assignées"
+            subtitle="Effectifs réels et charge hebdomadaire par niveau"
+            icon={GraduationCap}
+            accent="emerald"
+            action={
+              <Button asChild variant="ghost" size="sm" className="text-xs">
+                <Link to="/enseignant/notes">
+                  Notes <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Link>
+              </Button>
+            }
+          >
+            {classes.length === 0 ? (
+              <EmptyState
+                icon={GraduationCap}
+                title="Aucune classe attribuée"
+                description="Vos classes apparaîtront automatiquement dès qu'elles seront rattachées à votre emploi du temps."
+                compact
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {classes.map((cls) => (
+                  <div
+                    key={cls.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">{cls.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {cls.students_count} élève{cls.students_count > 1 ? "s" : ""} • {cls.weekly_slots ?? 0} séance{(cls.weekly_slots ?? 0) > 1 ? "s" : ""}/sem.
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline" className="h-7 text-xs rounded-lg">
+                      <Link to="/enseignant/discipline">Évaluer</Link>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        )}
       </div>
 
       {/* RECENT HOMEWORKS & DOCUMENTS */}
