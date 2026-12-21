@@ -39,11 +39,16 @@ class TimetableController extends Controller
         }
 
         if ($req->filled('group_id')) {
-            $groupId = (int) $req->query('group_id');
-            $q->where(function ($qq) use ($groupId) {
-                $qq->whereNull('group_id')
-                    ->orWhere('group_id', $groupId);
-            });
+            $rawGroup = strtolower(trim((string) $req->query('group_id')));
+            if ($rawGroup === 'none' || $rawGroup === 'null' || $rawGroup === '0') {
+                $q->whereNull('group_id');
+            } else {
+                $groupId = (int) $rawGroup;
+                $q->where(function ($qq) use ($groupId) {
+                    $qq->whereNull('group_id')
+                        ->orWhere('group_id', $groupId);
+                });
+            }
         }
 
         $q->orderBy('degree_id')
@@ -131,16 +136,22 @@ class TimetableController extends Controller
             ]);
         }
 
-        $groupId = $user->group_id ?? $user->groups()->value('groups.id');
+        $groupIds = collect([$user->group_id])
+            ->merge($user->groups()->pluck('groups.id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
 
         $q = Timetable::query()
-            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name', 'group:id,name,slug'])
+            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name'])
             ->where('degree_id', $degreeId);
 
-        if ($groupId) {
-            $q->where(function ($qq) use ($groupId) {
+        if (!empty($groupIds)) {
+            $q->where(function ($qq) use ($groupIds) {
                 $qq->whereNull('group_id')
-                    ->orWhere('group_id', $groupId);
+                    ->orWhereIn('group_id', $groupIds);
             });
         } else {
             $q->whereNull('group_id');
@@ -216,16 +227,22 @@ class TimetableController extends Controller
             ]);
         }
 
-        $groupId = $child->group_id ?? $child->groups()->value('groups.id');
+        $groupIds = collect([$child->group_id])
+            ->merge($child->groups()->pluck('groups.id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
 
         $q = Timetable::query()
-            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name', 'group:id,name,slug'])
+            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name'])
             ->where('degree_id', $degreeId);
 
-        if ($groupId) {
-            $q->where(function ($qq) use ($groupId) {
+        if (!empty($groupIds)) {
+            $q->where(function ($qq) use ($groupIds) {
                 $qq->whereNull('group_id')
-                    ->orWhere('group_id', $groupId);
+                    ->orWhereIn('group_id', $groupIds);
             });
         } else {
             $q->whereNull('group_id');

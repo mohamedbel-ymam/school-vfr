@@ -214,9 +214,10 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 return app(UserController::class)->index($request, $resolver);
             });
 
-            // Groups
+            // Groups (Admin-only confidential organization)
             Route::apiResource('groups', GroupController::class);
             Route::post('groups/{group}/assign', [GroupController::class, 'assign']);
+            Route::delete('groups/{group}/students/{student}', [GroupController::class, 'unassign']);
 
             // Student avatar review
             Route::get('avatars/pending',             [AvatarReviewController::class, 'pending']);

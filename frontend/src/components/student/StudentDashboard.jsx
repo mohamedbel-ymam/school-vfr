@@ -51,8 +51,6 @@ const CANON = new Set([
   "bac1-se",
   "bac1-sm",
   "bac2",
-  "bac2-gr1",
-  "bac2-gr2",
 ]);
 
 const DEGREE_THEMES = {
@@ -60,8 +58,7 @@ const DEGREE_THEMES = {
   "tronc-commun": "from-indigo-950 via-violet-900 to-slate-900",
   "bac1-se": "from-emerald-950 via-teal-900 to-slate-900",
   "bac1-sm": "from-indigo-950 via-blue-900 to-slate-900",
-  "bac2-gr1": "from-violet-950 via-purple-900 to-slate-900",
-  "bac2-gr2": "from-amber-950 via-orange-900 to-slate-900",
+  "bac2": "from-violet-950 via-purple-900 to-slate-900",
   default: "from-indigo-950 via-slate-900 to-indigo-950",
 };
 
@@ -91,8 +88,6 @@ function mapSynonymToCanon(s) {
   if (n.includes("tronc") || c === "tronccommun" || c === "tc") return "tronc-commun";
   if ((n.includes("bac 1") || c.includes("bac1")) && (n.includes("se") || n.includes("experiment"))) return "bac1-se";
   if ((n.includes("bac 1") || c.includes("bac1")) && (n.includes("sm") || n.includes("math"))) return "bac1-sm";
-  if ((n.includes("bac 2") || c.includes("bac2")) && (n.includes("gr1") || n.includes("groupe 1"))) return "bac2-gr1";
-  if ((n.includes("bac 2") || c.includes("bac2")) && (n.includes("gr2") || n.includes("groupe 2"))) return "bac2-gr2";
   if (n.includes("bac 2") || c.includes("bac2")) return "bac2";
   return null;
 }

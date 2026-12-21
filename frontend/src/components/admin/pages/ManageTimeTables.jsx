@@ -1,5 +1,6 @@
 // src/components/admin/pages/ManageTimeTables.jsx
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import TimeTableApi from "../../../services/api/admin/TimeTableApi";
 import { axiosClient } from "../../../api/axios";
 import subjectColors from "../../../config/subjectColors";
@@ -186,6 +187,10 @@ async function fetchTeachers() {
 
 /* ────────────────────────── Main component ────────────────────────── */
 export default function ManageTimeTables() {
+  const [searchParams] = useSearchParams();
+  const initialDegreeParam = searchParams.get("degree_id") || "";
+  const initialGroupParam = searchParams.get("group_id") || "";
+
   const [weekOffset, setWeekOffset] = useState(0);
   const monday = useMemo(() => startOfWeekMonday(addDays(new Date(), weekOffset * 7)), [weekOffset]);
   const mondayIso = useMemo(() => {
@@ -203,20 +208,20 @@ export default function ManageTimeTables() {
   const [subjects, setSubjects] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [teachers, setTeachers] = useState([]);
-  const [groups, setGroups] = useState([]); // ✅ groups list
+  const [groups, setGroups] = useState([]); // [{ id, name, degree_id }]
 
   // form state
   const blank = {
-    degree_id:  "",        // required
-    subject_id: "",        // required
-    teacher_id: "",        // required
-    room_id:    "",        // optional
-    group_id:   "",        // ✅ optional
-    day_of_week:"1",       // 1..7 (↤ fixed key)
-    start_time: "09:00",   // H:i
-    end_time:   "10:30",   // H:i
-    period:     "",        // optional alternative
-    title:      "",        // optional
+    degree_id:  initialDegreeParam, // required
+    subject_id: "",                 // required
+    teacher_id: "",                 // required
+    room_id:    "",                 // optional
+    group_id:   initialGroupParam,  // optional (null = niveau entier)
+    day_of_week:"1",                // 1..7
+    start_time: "09:00",            // H:i
+    end_time:   "10:30",            // H:i
+    period:     "",                 // optional alternative
+    title:      "",                 // optional
   };
   const [form, setForm] = useState(blank);
   const [editingId, setEditingId] = useState(null);
@@ -225,7 +230,8 @@ export default function ManageTimeTables() {
   const requiredMissing = useMemo(() => missingFields(form), [form]);
 
   // filters
-  const [degreeFilter, setDegreeFilter] = useState("");
+  const [degreeFilter, setDegreeFilter] = useState(initialDegreeParam);
+  const [groupFilter, setGroupFilter] = useState(initialGroupParam);
   const [subjectFilter, setSubjectFilter] = useState("");
 
   /* Load options + week data */
@@ -239,8 +245,8 @@ export default function ManageTimeTables() {
           axiosClient.get(ENDPOINTS.subjects),
           axiosClient.get(ENDPOINTS.rooms),
           fetchTeachers(),
-          axiosClient.get(ENDPOINTS.groups), // ✅ load groups
-          TimeTableApi.week({ week_start: mondayIso }),
+          axiosClient.get(ENDPOINTS.groups),
+          TimeTableApi.week({ week_start: mondayIso, per_page: 200 }),
         ]);
 
         if (!mounted) return;
@@ -248,13 +254,17 @@ export default function ManageTimeTables() {
         const degOpts = (deg?.data?.data ?? deg?.data ?? []).map(simpleOpt);
         const subOpts = (sub?.data?.data ?? sub?.data ?? []).map(simpleOpt);
         const roomOpts = (roo?.data?.data ?? roo?.data ?? []).map(simpleOpt);
-        const groupOpts = (grp?.data?.data ?? grp?.data ?? []).map(simpleOpt); // ✅ normalize
+        const groupOpts = (grp?.data?.data ?? grp?.data ?? []).map((g) => ({
+          id: g?.id ?? "",
+          name: g?.name ?? `#${g?.id}`,
+          degree_id: g?.degree_id ?? g?.degree?.id ?? "",
+        }));
 
         setDegrees(degOpts);
         setSubjects(subOpts);
         setRooms(roomOpts);
         setTeachers(teachersList);
-        setGroups(groupOpts); // ✅ set
+        setGroups(groupOpts);
 
         // Preselect defaults if empty (and not editing)
         setForm((prev) => {
@@ -296,13 +306,37 @@ export default function ManageTimeTables() {
     return m;
   }, [degrees]);
 
+  const groupsById = useMemo(() => {
+    const m = {};
+    for (const g of groups) m[String(g.id)] = g.name;
+    return m;
+  }, [groups]);
+
+  const filterGroupsForDegree = useMemo(() => {
+    if (!degreeFilter) return groups;
+    return groups.filter((g) => String(g.degree_id) === String(degreeFilter));
+  }, [groups, degreeFilter]);
+
+  const formGroupsForDegree = useMemo(() => {
+    if (!form.degree_id) return [];
+    return groups.filter((g) => String(g.degree_id) === String(form.degree_id));
+  }, [groups, form.degree_id]);
+
   /* Derived lists & shown lessons */
   const filtered = useMemo(() => {
     let arr = lessons ?? [];
     if (degreeFilter) arr = arr.filter((l) => String(l.degree?.id ?? l.degree_id) === String(degreeFilter));
+    if (groupFilter === "none") {
+      arr = arr.filter((l) => !(l.group?.id ?? l.group_id));
+    } else if (groupFilter) {
+      arr = arr.filter((l) => {
+        const gid = l.group?.id ?? l.group_id;
+        return !gid || String(gid) === String(groupFilter);
+      });
+    }
     if (subjectFilter) arr = arr.filter((l) => String(l.subject?.id ?? l.subject_id) === String(subjectFilter));
     return arr;
-  }, [lessons, degreeFilter, subjectFilter]);
+  }, [lessons, degreeFilter, groupFilter, subjectFilter]);
 
   const byDay = useMemo(() => {
     const m = new Map(DAYS.map((d) => [d.val, []]));
@@ -421,7 +455,11 @@ export default function ManageTimeTables() {
         end_minutes: numOrNull(l?.end_minutes) ?? undefined,
         week_start: l?.week_start ?? mondayIso,
       })));
-      setForm(blank);
+      setForm((prev) => ({
+        ...blank,
+        degree_id: prev.degree_id,
+        group_id: prev.group_id,
+      }));
       setEditingId(null);
       setErr("");
     } catch (e2) {
@@ -540,8 +578,23 @@ export default function ManageTimeTables() {
             onToday={() => setWeekOffset(0)}
             onNext={() => setWeekOffset((w) => w + 1)}
           />
-          <Select value={degreeFilter} onChange={setDegreeFilter}
-                  options={[{ value: "", label: "Tous les niveaux" }, ...degrees.map(asOption)]} />
+          <Select
+            value={degreeFilter}
+            onChange={(v) => {
+              setDegreeFilter(v);
+              setGroupFilter("");
+            }}
+            options={[{ value: "", label: "Tous les niveaux" }, ...degrees.map(asOption)]}
+          />
+          <Select
+            value={groupFilter}
+            onChange={setGroupFilter}
+            options={[
+              { value: "", label: "Tous les groupes" },
+              { value: "none", label: "Niveau entier uniquement" },
+              ...filterGroupsForDegree.map(asOption),
+            ]}
+          />
           <Select value={subjectFilter} onChange={setSubjectFilter}
                   options={[{ value: "", label: "Toutes les matières" }, ...subjects.map(asOption)]} />
           <button
@@ -575,12 +628,26 @@ export default function ManageTimeTables() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-1">
           <form onSubmit={onSubmit} className="rounded-xl border p-4 bg-background/60 space-y-3">
-            <div className="text-sm font-semibold">{editingId ? "Modifier la séance" : "Ajouter une séance"}</div>
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold">{editingId ? "Modifier la séance" : "Ajouter une séance"}</div>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(null);
+                    setForm({ ...blank, degree_id: degreeFilter || form.degree_id, group_id: groupFilter && groupFilter !== "none" ? groupFilter : "" });
+                  }}
+                  className="text-xs text-muted-foreground hover:text-foreground underline"
+                >
+                  Annuler
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <LabeledSelect
                 label="Niveau"
                 value={form.degree_id}
-                onChange={(v) => setForm((f) => ({ ...f, degree_id: v }))}
+                onChange={(v) => setForm((f) => ({ ...f, degree_id: v, group_id: "" }))}
                 options={[{ value: "", label: "— choisir —" }, ...degrees.map(asOption)]}
                 required
               />
@@ -592,23 +659,18 @@ export default function ManageTimeTables() {
                 required
               />
 
-              {/* ✅ Group select appears only for subject "Informatique" */}
-              {(() => {
-                const selectedSubject = subjects.find(
-                  (s) => String(s.id) === String(form.subject_id)
-                );
-                const isInformatique =
-                  selectedSubject?.name?.toLowerCase().includes("informatique");
-                if (!isInformatique) return null;
-                return (
-                  <LabeledSelect
-                    label="Groupe (optionnel)"
-                    value={form.group_id}
-                    onChange={(v) => setForm((f) => ({ ...f, group_id: v }))}
-                    options={[{ value: "", label: "— Aucun groupe —" }, ...groups.map(asOption)]}
-                  />
-                );
-              })()}
+              {/* ✅ Group select available for ALL subjects whenever the selected degree has internal groups */}
+              {formGroupsForDegree.length > 0 && (
+                <LabeledSelect
+                  label="Groupe interne (optionnel)"
+                  value={form.group_id}
+                  onChange={(v) => setForm((f) => ({ ...f, group_id: v }))}
+                  options={[
+                    { value: "", label: "— Niveau entier (commun) —" },
+                    ...formGroupsForDegree.map(asOption),
+                  ]}
+                />
+              )}
 
               <LabeledSelect
                 label="Enseignant"
@@ -649,7 +711,9 @@ export default function ManageTimeTables() {
 
             <div className="flex items-center justify-between gap-2 pt-2">
               <div className="text-xs text-muted-foreground">
-                debug → degree:{String(form.degree_id)} | subject:{String(form.subject_id)} | teacher:{String(form.teacher_id)} | group:{String(form.group_id || "—")}
+                {form.group_id
+                  ? `Cible : ${groupsById[String(form.group_id)] || `Groupe #${form.group_id}`}`
+                  : "Cible : Niveau entier"}
               </div>
               <button
                 type="submit"
@@ -681,8 +745,15 @@ export default function ManageTimeTables() {
             onEdit={onEdit}
             onDelete={onDelete}
             degreesById={degreesById}
+            groupsById={groupsById}
           />
-          <TableList rows={filtered} onEdit={onEdit} onDelete={onDelete} degreesById={degreesById} />
+          <TableList
+            rows={filtered}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            degreesById={degreesById}
+            groupsById={groupsById}
+          />
         </div>
       </div>
     </div>
@@ -757,7 +828,7 @@ function TimePreview({ start, end, period }) {
 }
 
 /* ────────────────────────── Grid view ────────────────────────── */
-function WeekGrid({ monday, byDay, minM, maxM, range, onEdit, onDelete, degreesById }) {
+function WeekGrid({ monday, byDay, minM, maxM, range, onEdit, onDelete, degreesById, groupsById }) {
   const hourMarks = useMemo(() => {
     const arr = [];
     for (let m = minM; m <= maxM; m += 60) arr.push({ h: Math.floor(m / 60), m });
@@ -842,7 +913,11 @@ function WeekGrid({ monday, byDay, minM, maxM, range, onEdit, onDelete, degreesB
                        l?.degree_name ??
                        (degreesById ? degreesById[String(l?.degree_id)] : undefined) ??
                        "Niveau";
-                      
+                      const grpName =
+                        l?.group?.name ??
+                        l?.group_name ??
+                        (l?.group_id && groupsById ? groupsById[String(l.group_id)] : "");
+
                       const room = roomName(l);
                       const sText = minsToTime(s2), eText = minsToTime(e2);
 
@@ -863,7 +938,7 @@ function WeekGrid({ monday, byDay, minM, maxM, range, onEdit, onDelete, degreesB
                           <div className="px-2 pt-1 font-semibold leading-tight truncate">{subj}</div>
                           <div className="px-2 text-[10px] sm:text-[11px] leading-tight">{sText}–{eText}</div>
                           <div className="px-2 pb-1 text-[10px] sm:text-[11px] leading-tight truncate">
-                            {degree}{room ? ` • ${room}` : ""}
+                            {degree}{grpName ? ` • ${grpName}` : ""}{room ? ` • ${room}` : ""}
                           </div>
 
                           {/* actions */}
@@ -914,7 +989,7 @@ function buildLanes(items) {
 }
 
 /* ────────────────────────── Table list view ────────────────────────── */
-function TableList({ rows, onEdit, onDelete, degreesById }) {
+function TableList({ rows, onEdit, onDelete, degreesById, groupsById }) {
   if (!rows?.length) return null;
   return (
     <div className="rounded-xl border overflow-hidden">
@@ -924,6 +999,7 @@ function TableList({ rows, onEdit, onDelete, degreesById }) {
             <tr>
               <Th>Jour</Th>
               <Th>Niveau</Th>
+              <Th>Groupe</Th>
               <Th>Matière</Th>
               <Th>Enseignant</Th>
               <Th>Salle</Th>
@@ -939,6 +1015,10 @@ function TableList({ rows, onEdit, onDelete, degreesById }) {
                l?.degree_name ??
                (degreesById ? degreesById[String(l?.degree_id)] : undefined) ??
                "-";
+              const grpName =
+                l?.group?.name ??
+                l?.group_name ??
+                (l?.group_id && groupsById ? groupsById[String(l.group_id)] : "");
               const subject = l?.subject?.name ?? l?.subject_name ?? "-";
               const teacher = l?.teacher?.firstname
                 ? `${l.teacher.firstname} ${l.teacher.lastname ?? ""}`.trim()
@@ -951,6 +1031,15 @@ function TableList({ rows, onEdit, onDelete, degreesById }) {
                 <tr key={l.id ?? Math.random()} className="border-t">
                   <Td>{day}</Td>
                   <Td>{degree}</Td>
+                  <Td>
+                    {grpName ? (
+                      <span className="inline-flex items-center rounded-md bg-indigo-500/15 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                        {grpName}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Niveau entier</span>
+                    )}
+                  </Td>
                   <Td>{subject}</Td>
                   <Td>{teacher}</Td>
                   <Td>{room}</Td>

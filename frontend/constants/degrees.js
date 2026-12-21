@@ -3,10 +3,7 @@ export const DEGREES = [
   { label: "Tronc Commun",                  slug: "tronc-commun", order: 2 },
   { label: "1er année Bac (SE)",            slug: "bac1-se",      order: 3 },
   { label: "1er année Bac (SM)",            slug: "bac1-sm",      order: 4 },
-  { label: "2ème année Bac (Groupe 1)",     slug: "bac2-gr1",     order: 5 },
-  { label: "2ème année Bac (Groupe 2)",     slug: "bac2-gr2",     order: 6 },
-  // keep the old one if you want legacy support later
-  // { label: "2ème année Bac (legacy)",       slug: "bac2",         order: 7 },
+  { label: "2ème Année Bac",                slug: "bac2",         order: 5 },
 ];
 
 export const DEGREE_ROUTE_BY_SLUG = {
@@ -14,7 +11,5 @@ export const DEGREE_ROUTE_BY_SLUG = {
   "tronc-commun": "/etudiant/tronc-commun",
   "bac1-se":      "/etudiant/bac1-se",
   "bac1-sm":      "/etudiant/bac1-sm",
-  "bac2-gr1":     "/etudiant/bac2-gr1",
-  "bac2-gr2":     "/etudiant/bac2-gr2",
-  // "bac2":          "/etudiant/bac2", // optional legacy
+  "bac2":         "/etudiant/bac2",
 };

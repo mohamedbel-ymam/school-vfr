@@ -25,7 +25,13 @@ class StudentDashboardSummaryController extends Controller
         $student->loadMissing(['degree:id,name,slug', 'groups:id,name,slug']);
 
         $degreeId = $student->degree_id;
-        $groupId  = $student->group_id ?? $student->groups->first()?->id;
+        $groupIds = collect([$student->group_id])
+            ->merge($student->groups->pluck('id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
 
         // 1. Grades & trend (strictly student's own grades)
         $grades = Grade::query()
@@ -168,8 +174,8 @@ class StudentDashboardSummaryController extends Controller
                 ->where('degree_id', $degreeId)
                 ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name']);
 
-            if ($groupId) {
-                $ttQuery->where(fn ($q) => $q->whereNull('group_id')->orWhere('group_id', $groupId));
+            if (!empty($groupIds)) {
+                $ttQuery->where(fn ($q) => $q->whereNull('group_id')->orWhereIn('group_id', $groupIds));
             } else {
                 $ttQuery->whereNull('group_id');
             }
