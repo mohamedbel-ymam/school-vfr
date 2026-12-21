@@ -242,6 +242,7 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             // Timetables
             Route::get('timetables',                [TimetableController::class, 'index']);
             Route::get('timetables/week',           [TimetableController::class, 'week']);
+            Route::post('timetables/duplicate-week',[TimetableController::class, 'duplicateWeek']);
             Route::post('timetables',               [TimetableController::class, 'store']);
             Route::put('timetables/{timetable}',    [TimetableController::class, 'update']);
             Route::delete('timetables/{timetable}', [TimetableController::class, 'destroy']);

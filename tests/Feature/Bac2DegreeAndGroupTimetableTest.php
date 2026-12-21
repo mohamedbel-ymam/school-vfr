@@ -319,4 +319,115 @@ class Bac2DegreeAndGroupTimetableTest extends TestCase
             collect($noneTimetable->json('data'))->pluck('title')->all()
         );
     }
+
+    public function test_recurring_slots_teacher_group_visibility_parent_confidentiality_and_week_duplication(): void
+    {
+        $g1 = Group::create([
+            'name'         => 'Groupe 1',
+            'slug'         => 'bac2-rec-g1',
+            'degree_id'    => $this->bac2->id,
+            'max_capacity' => null,
+        ]);
+
+        $student = $this->makeStudent('Lina', 'lina.rec@takwa.com');
+        $parent = User::create([
+            'firstname' => 'Parent',
+            'lastname'  => 'Lina',
+            'email'     => 'parent.lina@takwa.com',
+            'password'  => Hash::make('Password123!'),
+            'role'      => 'parent',
+        ]);
+        $parent->assignRole('parent');
+        $student->update(['student_parent_id' => $parent->id]);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/admin/groups/{$g1->id}/assign", ['student_id' => $student->id])
+            ->assertOk();
+
+        $week1 = '2026-12-21';
+        $week2 = '2026-12-28';
+
+        // 1. Recurring slot (week_start = null) for Groupe 1
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/admin/timetables', [
+                'degree_id'   => $this->bac2->id,
+                'group_id'    => $g1->id,
+                'subject_id'  => $this->math->id,
+                'teacher_id'  => $this->teacher->id,
+                'room_id'     => $this->room->id,
+                'day_of_week' => 1,
+                'hour_from'   => '08:30',
+                'hour_to'     => '10:00',
+                'week_start'  => null,
+                'title'       => 'Cours Fixe Hebdo',
+            ])
+            ->assertCreated();
+
+        // 2. Week-1-only slot
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/admin/timetables', [
+                'degree_id'   => $this->bac2->id,
+                'group_id'    => null,
+                'subject_id'  => $this->math->id,
+                'teacher_id'  => $this->teacher->id,
+                'room_id'     => $this->room->id,
+                'day_of_week' => 4,
+                'hour_from'   => '14:00',
+                'hour_to'     => '15:30',
+                'week_start'  => $week1,
+                'title'       => 'Interro Semaine 1',
+            ])
+            ->assertCreated();
+
+        // Teacher sees BOTH degree and group name on week 2 (recurring slot still appears!)
+        $teacherRes = $this->actingAs($this->teacher, 'sanctum')
+            ->getJson("/api/enseignant/emploi-du-temps?week_start={$week2}")
+            ->assertOk();
+        $this->assertCount(1, $teacherRes->json('data'));
+        $this->assertSame('Cours Fixe Hebdo', $teacherRes->json('data.0.title'));
+        $this->assertSame('2ème Année Bac', $teacherRes->json('data.0.degree.name'));
+        $this->assertSame('Groupe 1', $teacherRes->json('data.0.group.name'));
+
+        // Parent sees recurring + week 1 slot on week 1, with degree exposed but group confidential
+        $parentRes = $this->actingAs($parent, 'sanctum')
+            ->getJson("/api/parent/emploi-du-temps?child_id={$student->id}&week_start={$week1}")
+            ->assertOk();
+        $this->assertEqualsCanonicalizing(
+            ['Cours Fixe Hebdo', 'Interro Semaine 1'],
+            collect($parentRes->json('data'))->pluck('title')->all()
+        );
+        foreach ($parentRes->json('data') as $slot) {
+            $this->assertSame('2ème Année Bac', $slot['degree']['name'] ?? null);
+            $this->assertArrayNotHasKey('group', $slot);
+        }
+
+        // Duplicate week 1 -> week 2 (should copy ONLY week-1-specific slot, idempotently)
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/admin/timetables/duplicate-week', [
+                'from_week' => $week1,
+                'to_week'   => $week2,
+                'degree_id' => $this->bac2->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('created', 1);
+
+        // Re-running duplicate-week is idempotent (0 created)
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/admin/timetables/duplicate-week', [
+                'from_week' => $week1,
+                'to_week'   => $week2,
+                'degree_id' => $this->bac2->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('created', 0);
+
+        // Student on week 2 now sees BOTH the recurring slot AND the duplicated slot
+        $studentW2 = $this->actingAs($student, 'sanctum')
+            ->getJson("/api/eleve/emploi-du-temps?week_start={$week2}")
+            ->assertOk();
+        $this->assertEqualsCanonicalizing(
+            ['Cours Fixe Hebdo', 'Interro Semaine 1'],
+            collect($studentW2->json('data'))->pluck('title')->all()
+        );
+    }
 }

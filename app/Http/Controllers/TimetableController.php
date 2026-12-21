@@ -6,6 +6,7 @@ use App\Http\Requests\Admin\StoreTimetableRequest;
 use App\Http\Resources\TimetableResource;
 use App\Models\Timetable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TimetableController extends Controller
@@ -35,7 +36,11 @@ class TimetableController extends Controller
         }
 
         if ($req->filled('week_start')) {
-            $q->whereDate('week_start', $req->query('week_start'));
+            $weekStart = $req->query('week_start');
+            $q->where(function ($qq) use ($weekStart) {
+                $qq->whereDate('week_start', $weekStart)
+                    ->orWhereNull('week_start');
+            });
         }
 
         if ($req->filled('group_id')) {
@@ -124,6 +129,86 @@ class TimetableController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    public function duplicateWeek(Request $request)
+    {
+        abort_unless($request->user()?->isAdminOrSuperAdmin(), 403);
+
+        $data = $request->validate([
+            'from_week' => ['required', 'date'],
+            'to_week'   => ['required', 'date', 'different:from_week'],
+            'degree_id' => ['nullable', 'integer', 'exists:degrees,id'],
+            'group_id'  => ['nullable', 'string'],
+        ]);
+
+        $query = Timetable::query()->whereDate('week_start', $data['from_week']);
+
+        if (!empty($data['degree_id'])) {
+            $query->where('degree_id', (int) $data['degree_id']);
+        }
+
+        if (isset($data['group_id']) && $data['group_id'] !== '') {
+            $rawGroup = strtolower(trim((string) $data['group_id']));
+            if (in_array($rawGroup, ['none', 'null', '0'], true)) {
+                $query->whereNull('group_id');
+            } elseif (is_numeric($rawGroup)) {
+                $query->where('group_id', (int) $rawGroup);
+            }
+        }
+
+        $sources = $query->get();
+        if ($sources->isEmpty()) {
+            return response()->json([
+                'ok'      => true,
+                'created' => 0,
+                'message' => 'Aucune séance spécifique à dupliquer pour cette semaine.',
+            ]);
+        }
+
+        $created = 0;
+
+        DB::transaction(function () use ($sources, $data, &$created) {
+            foreach ($sources as $src) {
+                $exists = Timetable::query()
+                    ->whereDate('week_start', $data['to_week'])
+                    ->where('degree_id', $src->degree_id)
+                    ->where('group_id', $src->group_id)
+                    ->where('subject_id', $src->subject_id)
+                    ->where('teacher_id', $src->teacher_id)
+                    ->where('day_of_week', $src->day_of_week)
+                    ->where('start_time', $src->start_time)
+                    ->where('end_time', $src->end_time)
+                    ->exists();
+
+                if ($exists) {
+                    continue;
+                }
+
+                Timetable::create([
+                    'degree_id'   => $src->degree_id,
+                    'group_id'    => $src->group_id,
+                    'subject_id'  => $src->subject_id,
+                    'teacher_id'  => $src->teacher_id,
+                    'room_id'     => $src->room_id,
+                    'day_of_week' => $src->day_of_week,
+                    'period'      => $src->period,
+                    'start_time'  => $src->start_time,
+                    'end_time'    => $src->end_time,
+                    'title'       => $src->title,
+                    'week_start'  => $data['to_week'],
+                ]);
+                $created++;
+            }
+        });
+
+        return response()->json([
+            'ok'      => true,
+            'created' => $created,
+            'message' => $created > 0
+                ? "{$created} séance(s) dupliquée(s) vers la semaine du {$data['to_week']}."
+                : 'Toutes les séances existent déjà pour la semaine cible.',
+        ]);
+    }
+
     public function student(Request $req)
     {
         $user = $req->user();
@@ -145,7 +230,7 @@ class TimetableController extends Controller
             ->all();
 
         $q = Timetable::query()
-            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name'])
+            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name', 'degree:id,name,slug'])
             ->where('degree_id', $degreeId);
 
         if (!empty($groupIds)) {
@@ -158,7 +243,11 @@ class TimetableController extends Controller
         }
 
         if ($req->filled('week_start')) {
-            $q->whereDate('week_start', $req->query('week_start'));
+            $weekStart = $req->query('week_start');
+            $q->where(function ($qq) use ($weekStart) {
+                $qq->whereDate('week_start', $weekStart)
+                    ->orWhereNull('week_start');
+            });
         }
 
         return TimetableResource::collection(
@@ -183,7 +272,11 @@ class TimetableController extends Controller
             ->where('teacher_id', $teacherId);
 
         if ($req->filled('week_start')) {
-            $q->whereDate('week_start', $req->query('week_start'));
+            $weekStart = $req->query('week_start');
+            $q->where(function ($qq) use ($weekStart) {
+                $qq->whereDate('week_start', $weekStart)
+                    ->orWhereNull('week_start');
+            });
         }
 
         $dow = $req->query('day_of_week') ?? $req->query('day');
@@ -236,7 +329,7 @@ class TimetableController extends Controller
             ->all();
 
         $q = Timetable::query()
-            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name'])
+            ->with(['subject:id,name', 'teacher:id,firstname,lastname', 'room:id,name', 'degree:id,name,slug'])
             ->where('degree_id', $degreeId);
 
         if (!empty($groupIds)) {
@@ -249,7 +342,11 @@ class TimetableController extends Controller
         }
 
         if ($req->filled('week_start')) {
-            $q->whereDate('week_start', $req->query('week_start'));
+            $weekStart = $req->query('week_start');
+            $q->where(function ($qq) use ($weekStart) {
+                $qq->whereDate('week_start', $weekStart)
+                    ->orWhereNull('week_start');
+            });
         }
 
         return TimetableResource::collection(
