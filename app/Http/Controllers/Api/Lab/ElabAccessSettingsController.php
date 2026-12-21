@@ -4,13 +4,18 @@ namespace App\Http\Controllers\Api\Lab;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Http\Request;
 
 class ElabAccessSettingsController extends Controller
 {
+    public function __construct(
+        protected ElabSubjectScopeService $scopeService
+    ) {}
+
     /**
      * GET /api/elab/access
-     * Authenticated status check used by student sidebar and E-Lab views.
+     * Authenticated status check used by student/teacher sidebars and E-Lab views.
      */
     public function status(Request $request)
     {
@@ -23,6 +28,7 @@ class ElabAccessSettingsController extends Controller
         return response()->json([
             'student_access_enabled' => $enabled,
             'can_open_elab'          => $canOpen,
+            'elab_scope'             => $user ? $this->scopeService->metadataFor($user) : null,
         ]);
     }
 

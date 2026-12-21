@@ -20,6 +20,12 @@ import {
   X,
   Dna,
   Lock,
+  BookOpen,
+  Globe,
+  Languages,
+  Landmark,
+  Scale,
+  Terminal,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -60,6 +66,42 @@ const SUBJECT_META = {
     badge: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",
     bar: "from-amber-500 to-lime-500",
   },
+  english: {
+    label: "Anglais",
+    icon: Languages,
+    badge: "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/30",
+    bar: "from-blue-500 to-cyan-500",
+  },
+  arabic: {
+    label: "Arabe",
+    icon: BookOpen,
+    badge: "bg-teal-500/12 text-teal-700 dark:text-teal-300 border-teal-500/30",
+    bar: "from-teal-500 to-emerald-500",
+  },
+  history_geo: {
+    label: "Histoire-Géographie",
+    icon: Globe,
+    badge: "bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/30",
+    bar: "from-orange-500 to-amber-500",
+  },
+  islamic_edu: {
+    label: "Éducation Islamique",
+    icon: Landmark,
+    badge: "bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border-emerald-600/30",
+    bar: "from-emerald-600 to-green-500",
+  },
+  french: {
+    label: "Français",
+    icon: BookOpen,
+    badge: "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
+    bar: "from-indigo-500 to-blue-500",
+  },
+  philosophy: {
+    label: "Philosophie",
+    icon: Scale,
+    badge: "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30",
+    bar: "from-rose-500 to-pink-500",
+  },
 };
 
 const DIFF_LABELS = {
@@ -90,6 +132,7 @@ export default function ElabHubPage() {
 
   const [loading, setLoading] = useState(true);
   const [restrictedMessage, setRestrictedMessage] = useState("");
+  const [elabScope, setElabScope] = useState(null);
   const [experiments, setExperiments] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [teacherClasses, setTeacherClasses] = useState([]);
@@ -143,6 +186,7 @@ export default function ElabHubPage() {
       } else if (isAdmin) {
         const expRes = await ElabApi.adminListExperiments(params);
         setExperiments(Array.isArray(expRes?.data?.data) ? expRes.data.data : []);
+        if (expRes?.data?.elab_scope) setElabScope(expRes.data.elab_scope);
       } else if (isTeacher) {
         const [expRes, assignRes, clsRes] = await Promise.all([
           ElabApi.listExperiments(params),
@@ -153,6 +197,7 @@ export default function ElabHubPage() {
           ElabApi.teacherListClasses(),
         ]);
         setExperiments(Array.isArray(expRes?.data?.data) ? expRes.data.data : []);
+        if (expRes?.data?.elab_scope) setElabScope(expRes.data.elab_scope);
         setAssignments(Array.isArray(assignRes?.data?.data) ? assignRes.data.data : []);
         setTeacherClasses(Array.isArray(clsRes?.data?.data) ? clsRes.data.data : []);
       } else {
@@ -292,9 +337,23 @@ export default function ElabHubPage() {
         <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-sky-500/20 blur-3xl pointer-events-none" />
         <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-sky-200 border border-white/15">
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span>Laboratoire Virtuel Interactif • Maths, Physique, Chimie & SVT</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-sky-200 border border-white/15">
+                <FlaskConical className="h-3.5 w-3.5" />
+                <span>
+                  {isTeacher && elabScope?.is_informatique_super
+                    ? "Laboratoire Virtuel Interactif • Accès Complet (Informatique)"
+                    : isTeacher && elabScope?.teacher_subject_name
+                    ? `Laboratoire Virtuel • Spécialité ${elabScope.teacher_subject_name}`
+                    : "Laboratoire Virtuel Interactif • Maths, Physique, Chimie & SVT"}
+                </span>
+              </div>
+              {isTeacher && elabScope?.is_informatique_super && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 border border-emerald-400/30">
+                  <Terminal className="h-3 w-3" />
+                  Toutes disciplines E-Lab débloquées
+                </div>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               E-Lab Sciences & Simulation
@@ -416,33 +475,63 @@ export default function ElabHubPage() {
         <>
           {/* FILTERS & MODE TABS */}
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-            {/* Subject Filter Pills */}
+            {/* Subject Filter Pills (dynamically scoped to teacher's allowed E-Lab disciplines) */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { key: "all", label: "Toutes matières", icon: Sparkles },
-                { key: "math", label: "Mathématiques", icon: Calculator },
-                { key: "physics", label: "Physique", icon: Atom },
-                { key: "chemistry", label: "Chimie", icon: FlaskConical },
-                { key: "svt", label: "Biologie & Géologie", icon: Dna },
-              ].map((s) => {
-                const Icon = s.icon;
-                const active = subject === s.key;
-                return (
-                  <button
-                    key={s.key}
-                    type="button"
-                    onClick={() => setSubject(s.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all border ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-card text-muted-foreground border-border hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {s.label}
-                  </button>
-                );
-              })}
+              {(() => {
+                const defaultList = [
+                  { key: "math", label: "Mathématiques" },
+                  { key: "physics", label: "Physique" },
+                  { key: "chemistry", label: "Chimie" },
+                  { key: "svt", label: "Biologie & Géologie" },
+                ];
+                const disciplines =
+                  Array.isArray(elabScope?.disciplines) ? elabScope.disciplines : defaultList;
+
+                if (isTeacher && disciplines.length === 0) {
+                  return null;
+                }
+
+                const pills = [
+                  ...(disciplines.length > 1
+                    ? [
+                        {
+                          key: "all",
+                          label:
+                            isTeacher && !elabScope?.has_full_access
+                              ? "Toutes mes matières"
+                              : "Toutes matières",
+                          icon: Sparkles,
+                        },
+                      ]
+                    : []),
+                  ...disciplines.map((d) => ({
+                    key: d.key,
+                    label: SUBJECT_META[d.key]?.label || d.label,
+                    icon: SUBJECT_META[d.key]?.icon || FlaskConical,
+                  })),
+                ];
+
+                return pills.map((s) => {
+                  const Icon = s.icon;
+                  const active =
+                    disciplines.length === 1 ? true : subject === s.key;
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      onClick={() => setSubject(disciplines.length === 1 ? "all" : s.key)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all border ${
+                        active
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-card text-muted-foreground border-border hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {s.label}
+                    </button>
+                  );
+                });
+              })()}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -597,11 +686,27 @@ export default function ElabHubPage() {
           ) : (
             /* CATALOG / SANDBOX / ADMIN MANAGEMENT GRID */
             experiments.length === 0 ? (
-              <EmptyState
-                icon={FlaskConical}
-                title="Aucune expérience trouvée"
-                description="Modifiez vos filtres de matière ou de recherche."
-              />
+              isTeacher && elabScope && elabScope.total_available === 0 ? (
+                <EmptyState
+                  icon={FlaskConical}
+                  title={
+                    elabScope.teacher_subject_name
+                      ? `Aucun laboratoire E-Lab pour « ${elabScope.teacher_subject_name} » pour le moment`
+                      : "Aucune expérience E-Lab associée à votre spécialité"
+                  }
+                  description={
+                    elabScope.teacher_subject_name
+                      ? "Chaque enseignant accède uniquement aux expériences de sa spécialité. Vos laboratoires dédiés apparaîtront automatiquement ici dès leur ajout."
+                      : "Aucune matière E-Lab n'est encore rattachée à votre compte enseignant."
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={FlaskConical}
+                  title="Aucune expérience trouvée"
+                  description="Modifiez vos filtres de matière ou de recherche."
+                />
+              )
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {experiments.map((exp) => {

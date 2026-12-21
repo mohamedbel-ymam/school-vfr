@@ -4,6 +4,7 @@ namespace App\Http\Requests\Lab;
 
 use App\Models\LabExperiment;
 use App\Rules\SafeJsonPayload;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -16,9 +17,20 @@ class StoreLabAssignmentRequest extends FormRequest
             return false;
         }
 
-        // Enforce teacher can only assign labs to their assigned classes (degrees)
-        if ($this->filled('class_id') && !$user->isAdminOrSuperAdmin()) {
-            return $user->canAccessDegree((int) $this->input('class_id'));
+        if (!$user->isAdminOrSuperAdmin()) {
+            // Enforce teacher can only assign labs to their assigned classes (degrees)
+            if ($this->filled('class_id') && !$user->canAccessDegree((int) $this->input('class_id'))) {
+                return false;
+            }
+
+            // Enforce teacher can ONLY assign experiments belonging to their E-Lab discipline(s)
+            // (Informatique teachers have full access; other teachers strictly their own subject or nothing)
+            if ($this->filled('experiment_id')) {
+                $exp = LabExperiment::find((int) $this->input('experiment_id'));
+                if ($exp && !app(ElabSubjectScopeService::class)->canAccessSubject($user, (string) $exp->subject)) {
+                    return false;
+                }
+            }
         }
 
         return true;

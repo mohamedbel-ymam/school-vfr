@@ -379,4 +379,145 @@ class ElabModuleTest extends TestCase
         $this->actingAs($student)->getJson('/api/eleve/elab/sandbox')->assertStatus(200);
         $this->actingAs($student)->getJson('/api/elab/experiments')->assertStatus(200);
     }
+
+    public function test_teacher_elab_strict_subject_scoping_informatique_full_access_and_future_disciplines(): void
+    {
+        $this->seed(LabExperimentSeeder::class);
+
+        $classA = Degree::create(['name' => 'TC Sciences', 'slug' => 'tc-sciences-elab-scope']);
+
+        $makeTeacher = function (?string $name, ?string $code) use ($classA): User {
+            $subject = $name ? Subject::create(['name' => $name, 'code' => $code]) : null;
+            $t = User::factory()->create([
+                'role'       => 'teacher',
+                'subject_id' => $subject?->id,
+            ]);
+            $t->assignRole('teacher');
+
+            if ($subject) {
+                Timetable::create([
+                    'degree_id'   => $classA->id,
+                    'subject_id'  => $subject->id,
+                    'teacher_id'  => $t->id,
+                    'day_of_week' => 1,
+                    'start_time'  => '08:00:00',
+                    'end_time'    => '10:00:00',
+                ]);
+            }
+
+            return $t;
+        };
+
+        $pcTeacher      = $makeTeacher('Physique & Chimie', 'PC');
+        $svtTeacher     = $makeTeacher('Science de la vie & terre', 'SVT');
+        $mathTeacher    = $makeTeacher('Mathematique', 'MATH');
+        $infoTeacher    = $makeTeacher('Informatique', 'INFO');
+        $englishTeacher = $makeTeacher('Anglais', 'ANG');
+        $arabicTeacher  = $makeTeacher('Arabe', 'ARAB');
+        $hgTeacher      = $makeTeacher('Histoire-Geographie', 'HIS-GEO');
+        $islTeacher     = $makeTeacher('Education-Islamique', 'EDUC-ISL');
+        $frTeacher      = $makeTeacher('Français', 'FR');
+        $philoTeacher   = $makeTeacher('Philosophie', 'PHILO');
+        $noSubjTeacher  = $makeTeacher(null, null);
+
+        $mathExp = LabExperiment::where('subject', 'math')->firstOrFail();
+        $physExp = LabExperiment::where('subject', 'physics')->firstOrFail();
+        $chemExp = LabExperiment::where('subject', 'chemistry')->firstOrFail();
+        $svtExp  = LabExperiment::where('subject', 'svt')->firstOrFail();
+
+        // 1. Physique-Chimie teacher -> ONLY physics (10) + chemistry (10) = 20
+        $this->actingAs($pcTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(20, 'data')
+            ->assertJsonPath('elab_scope.allowed_subjects', ['physics', 'chemistry']);
+
+        $this->actingAs($pcTeacher)->getJson('/api/elab/experiments?subject=math')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($pcTeacher)->getJson('/api/elab/experiments?subject=svt')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($pcTeacher)->getJson("/api/elab/experiments/{$physExp->slug}")->assertOk();
+        $this->actingAs($pcTeacher)->getJson("/api/elab/experiments/{$chemExp->slug}")->assertOk();
+        $this->actingAs($pcTeacher)->getJson("/api/elab/experiments/{$mathExp->slug}")->assertStatus(403);
+        $this->actingAs($pcTeacher)->getJson("/api/elab/experiments/{$svtExp->slug}")->assertStatus(403);
+        $this->actingAs($pcTeacher)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id' => $mathExp->id,
+            'class_id'      => $classA->id,
+            'title'         => 'Forbidden Math TP',
+        ])->assertStatus(403);
+
+        // 2. SVT teacher -> ONLY svt (15: Biologie & Géologie)
+        $this->actingAs($svtTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(15, 'data')
+            ->assertJsonPath('elab_scope.allowed_subjects', ['svt']);
+
+        $this->actingAs($svtTeacher)->getJson("/api/elab/experiments/{$svtExp->slug}")->assertOk();
+        $this->actingAs($svtTeacher)->getJson("/api/elab/experiments/{$physExp->slug}")->assertStatus(403);
+        $this->actingAs($svtTeacher)->getJson("/api/elab/experiments/{$mathExp->slug}")->assertStatus(403);
+        $this->actingAs($svtTeacher)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id' => $chemExp->id,
+            'class_id'      => $classA->id,
+            'title'         => 'Forbidden Chemistry TP',
+        ])->assertStatus(403);
+
+        // 3. Math teacher -> ONLY math (10)
+        $this->actingAs($mathTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('elab_scope.allowed_subjects', ['math']);
+
+        $this->actingAs($mathTeacher)->getJson("/api/elab/experiments/{$mathExp->slug}")->assertOk();
+        $this->actingAs($mathTeacher)->getJson("/api/elab/experiments/{$physExp->slug}")->assertStatus(403);
+        $this->actingAs($mathTeacher)->getJson("/api/elab/experiments/{$svtExp->slug}")->assertStatus(403);
+
+        // 4. Informatique teacher -> FULL access to ALL 45 E-Lab experiments!
+        $this->actingAs($infoTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(45, 'data')
+            ->assertJsonPath('elab_scope.has_full_access', true)
+            ->assertJsonPath('elab_scope.is_informatique_super', true);
+
+        $this->actingAs($infoTeacher)->getJson("/api/elab/experiments/{$mathExp->slug}")->assertOk();
+        $this->actingAs($infoTeacher)->getJson("/api/elab/experiments/{$physExp->slug}")->assertOk();
+        $this->actingAs($infoTeacher)->getJson("/api/elab/experiments/{$chemExp->slug}")->assertOk();
+        $this->actingAs($infoTeacher)->getJson("/api/elab/experiments/{$svtExp->slug}")->assertOk();
+
+        // 5. Other teachers (Anglais, Arabe, Histoire-Géo, Éd. Islamique, Français, Philo, Sans matière) -> ZERO experiments & 403 on science labs
+        foreach ([$englishTeacher, $arabicTeacher, $hgTeacher, $islTeacher, $frTeacher, $philoTeacher, $noSubjTeacher] as $other) {
+            $this->actingAs($other)->getJson('/api/elab/experiments?per_page=100')
+                ->assertOk()
+                ->assertJsonCount(0, 'data');
+
+            $this->actingAs($other)->getJson("/api/elab/experiments/{$physExp->slug}")->assertStatus(403);
+            $this->actingAs($other)->getJson("/api/elab/experiments/{$mathExp->slug}")->assertStatus(403);
+            $this->actingAs($other)->getJson("/api/elab/experiments/{$svtExp->slug}")->assertStatus(403);
+        }
+
+        // 6. Future-proof check: adding an English lab unlocks it ONLY for English teacher (+ Info teacher & Admin)
+        $englishExp = LabExperiment::create([
+            'subject'            => 'english',
+            'title'              => 'Phonetics & Listening Lab',
+            'slug'               => 'english-phonetics-lab',
+            'description'        => 'Interactive pronunciation & comprehension workbench.',
+            'difficulty_level'   => 'beginner',
+            'simulation_type'    => 'english_phonetics',
+            'default_parameters' => ['accent' => 'uk'],
+            'instructions'       => ['steps' => ['Listen and repeat']],
+            'is_active'          => true,
+        ]);
+
+        $this->actingAs($englishTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.slug', 'english-phonetics-lab');
+        $this->actingAs($englishTeacher)->getJson("/api/elab/experiments/{$englishExp->slug}")->assertOk();
+
+        // Arabic & Math teachers still CANNOT see the English lab
+        $this->actingAs($arabicTeacher)->getJson('/api/elab/experiments?per_page=100')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($arabicTeacher)->getJson("/api/elab/experiments/{$englishExp->slug}")->assertStatus(403);
+        $this->actingAs($mathTeacher)->getJson("/api/elab/experiments/{$englishExp->slug}")->assertStatus(403);
+
+        // Informatique teacher automatically sees ALL 46 experiments including the new English lab!
+        $this->actingAs($infoTeacher)->getJson('/api/elab/experiments?per_page=100')
+            ->assertOk()
+            ->assertJsonCount(46, 'data');
+    }
 }

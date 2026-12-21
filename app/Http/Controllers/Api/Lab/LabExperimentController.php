@@ -7,13 +7,20 @@ use App\Http\Requests\Lab\StoreLabExperimentRequest;
 use App\Http\Requests\Lab\UpdateLabExperimentRequest;
 use App\Http\Resources\Lab\LabExperimentResource;
 use App\Models\LabExperiment;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Http\Request;
 
 class LabExperimentController extends Controller
 {
+    public function __construct(
+        protected ElabSubjectScopeService $scopeService
+    ) {}
+
     /**
      * Browse E-Lab experiments catalog.
-     * Admins see all (including inactive) + assignment counts; other roles see only active experiments.
+     * - Admins & Informatique teachers see all subjects (Admins also see inactive + counts).
+     * - Other teachers strictly see ONLY their own subject's E-Lab disciplines (or nothing).
+     * - Students/Parents see active experiments.
      */
     public function index(Request $request)
     {
@@ -23,6 +30,9 @@ class LabExperimentController extends Controller
         $isAdmin = $user->isAdminOrSuperAdmin();
 
         $query = LabExperiment::query()->orderBy('subject')->orderBy('title');
+
+        // Strict per-subject scoping for teachers (Admin, Info Teacher, Student, Parent = full scope)
+        $this->scopeService->applyExperimentScope($query, $user);
 
         if (!$isAdmin) {
             $query->active();
@@ -58,7 +68,10 @@ class LabExperimentController extends Controller
 
         $perPage = max(1, min((int) $request->integer('per_page', 24), 100));
 
-        return LabExperimentResource::collection($query->paginate($perPage));
+        return LabExperimentResource::collection($query->paginate($perPage))
+            ->additional([
+                'elab_scope' => $this->scopeService->metadataFor($user),
+            ]);
     }
 
     /**

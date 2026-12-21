@@ -10,10 +10,15 @@ use App\Http\Resources\Lab\LabAssignmentResource;
 use App\Http\Resources\Lab\LabSubmissionResource;
 use App\Models\LabAssignment;
 use App\Models\LabSubmission;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Http\Request;
 
 class TeacherLabAssignmentController extends Controller
 {
+    public function __construct(
+        protected ElabSubjectScopeService $scopeService
+    ) {}
+
     /**
      * List lab assignments owned by the authenticated teacher (admins see all).
      */
@@ -34,6 +39,7 @@ class TeacherLabAssignmentController extends Controller
 
         if (!$user->isAdminOrSuperAdmin()) {
             $query->where('teacher_id', $user->id);
+            $query->whereHas('experiment', fn ($q) => $this->scopeService->applyExperimentScope($q, $user));
         }
 
         if ($request->filled('class_id')) {

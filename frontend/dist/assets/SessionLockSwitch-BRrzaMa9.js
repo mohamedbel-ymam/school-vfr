@@ -1,0 +1,11 @@
+import{c as a,j as r,h as o}from"./index-D9TaA0GG.js";import{L as l}from"./loader-circle-9EYHsx8f.js";import{L as d}from"./lock-open-Dn4r3XxG.js";/**
+ * @license lucide-react v0.513.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const c=[["circle",{cx:"12",cy:"12",r:"10",key:"1mglay"}],["path",{d:"m4.93 4.93 4.24 4.24",key:"1ymg45"}],["path",{d:"m14.83 9.17 4.24-4.24",key:"1cb5xl"}],["path",{d:"m14.83 14.83 4.24 4.24",key:"q42g0n"}],["path",{d:"m9.17 14.83-4.24 4.24",key:"bqpfvv"}],["circle",{cx:"12",cy:"12",r:"4",key:"4exip2"}]],h=a("life-buoy",c);/**
+ * @license lucide-react v0.513.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const m=[["path",{d:"M2 3h20",key:"91anmk"}],["path",{d:"M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3",key:"2k9sn8"}],["path",{d:"m7 21 5-5 5 5",key:"bip4we"}]],f=a("presentation",m);function b({unlocked:e,disabled:s=!1,loading:t=!1,onToggle:i,compact:n=!1}){return r.jsxs("button",{type:"button",role:"switch","aria-checked":e,disabled:s||t,onClick:i,className:`group inline-flex items-center gap-2.5 rounded-full border px-2.5 py-1.5 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:opacity-50 ${e?"border-emerald-400/70 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/20 dark:border-emerald-600/70 dark:text-emerald-200":"border-border bg-muted/70 text-muted-foreground hover:bg-muted dark:border-slate-700"}`,title:e?"Cliquer pour verrouiller la séance":"Cliquer pour déverrouiller la séance",children:[r.jsx("span",{className:`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${e?"bg-emerald-500":"bg-slate-300 dark:bg-slate-600"}`,children:r.jsx("span",{className:`inline-flex h-4 w-4 transform items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-200 ${e?"translate-x-4.5":"translate-x-0.5"}`,children:t?r.jsx(l,{className:"h-2.5 w-2.5 animate-spin text-indigo-600"}):e?r.jsx(d,{className:"h-2.5 w-2.5 text-emerald-600"}):r.jsx(o,{className:"h-2.5 w-2.5 text-slate-500"})})}),!n&&r.jsx("span",{className:"pr-1 text-xs font-bold tracking-tight",children:e?"Ouverte":"Verrouillée"})]})}export{h as L,f as P,b as S};

@@ -126,10 +126,12 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
           setExperiment(res?.data?.data ?? res?.data ?? null);
         }
       } catch (err) {
-        if (err?.response?.status === 403 && err?.response?.data?.error === "elab_restricted") {
+        if (err?.response?.status === 403) {
           setRestrictedMessage(
             err?.response?.data?.message ||
-              "L'accès à l'E-Lab Sciences est temporairement restreint par l'administration."
+              (isStudent
+                ? "L'accès à l'E-Lab Sciences est temporairement restreint par l'administration."
+                : "Accès refusé : cette expérience E-Lab n'appartient pas à votre matière.")
           );
         } else {
           toast.error("Impossible de charger cette expérience E-Lab.");
@@ -221,10 +223,14 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
           <Lock className="h-7 w-7" />
         </div>
-        <h2 className="text-xl font-bold text-foreground">E-Lab Sciences temporairement restreint</h2>
+        <h2 className="text-xl font-bold text-foreground">
+          {isStudent ? "E-Lab Sciences temporairement restreint" : "Accès non autorisé à cette expérience"}
+        </h2>
         <p className="text-sm text-muted-foreground">{restrictedMessage}</p>
         <Button asChild size="sm" className="rounded-xl">
-          <Link to="/élève/tableau de bord">Retour au tableau de bord</Link>
+          <Link to={isStudent ? "/élève/tableau de bord" : hubPath}>
+            {isStudent ? "Retour au tableau de bord" : "Retour à mon E-Lab"}
+          </Link>
         </Button>
       </div>
     );
