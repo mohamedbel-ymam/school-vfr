@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Group;
 use App\Models\PushSubscription;
+use App\Services\Notifications\NotificationDateResolver;
 use App\Services\Push\WebPushService;
 use Illuminate\Http\Request;
 
@@ -91,20 +92,28 @@ class PushSubscriptionController extends Controller
 
     /**
      * GET /api/eleve/info-session-reminder
-     * Returns the latest "Séance d'informatique" reminder notification and Push status for the Student Dashboard banner.
+     * Returns ONLY an upcoming "Séance d'informatique" reminder notification for the Student Dashboard banner.
+     * Past reminders are NOT shown on the dashboard — they remain stored in the top Notification Bell.
      */
     public function studentReminder(Request $request)
     {
         $user = $request->user();
+        $now  = now();
 
-        $latest = $user->notifications()
+        $allSessionReminders = $user->notifications()
             ->latest()
-            ->limit(25)
+            ->limit(40)
             ->get()
-            ->first(function ($n) {
-                $data = $n->data ?? [];
-                return ($data['type'] ?? null) === 'info_session_reminder';
-            });
+            ->filter(fn ($n) => (($n->data['type'] ?? null) === 'info_session_reminder'));
+
+        $upcomingReminders = $allSessionReminders
+            ->filter(fn ($n) => !NotificationDateResolver::isPast($n, $now))
+            ->sortBy(fn ($n) => NotificationDateResolver::resolveTargetAt($n)?->timestamp ?? PHP_INT_MAX)
+            ->values();
+
+        $pastCount = $allSessionReminders->count() - $upcomingReminders->count();
+        $nextReminder = $upcomingReminders->first();
+        $nextTargetAt = $nextReminder ? NotificationDateResolver::resolveTargetAt($nextReminder) : null;
 
         $group = null;
         if ($user->group_id) {
@@ -115,17 +124,20 @@ class PushSubscriptionController extends Controller
         }
 
         return response()->json([
-            'reminder' => $latest ? [
-                'id'               => $latest->id,
-                'title'            => $latest->data['title'] ?? '',
-                'message'          => $latest->data['message'] ?? '',
-                'group_name'       => $latest->data['group_name'] ?? $group?->name,
-                'session_date'     => $latest->data['session_date'] ?? null,
-                'session_time'     => $latest->data['session_time'] ?? null,
-                'session_datetime' => $latest->data['session_datetime'] ?? null,
-                'read_at'          => $latest->read_at,
-                'created_at'       => $latest->created_at,
+            'reminder' => $nextReminder ? [
+                'id'               => $nextReminder->id,
+                'title'            => $nextReminder->data['title'] ?? '',
+                'message'          => $nextReminder->data['message'] ?? '',
+                'group_name'       => $nextReminder->data['group_name'] ?? $group?->name,
+                'session_date'     => $nextReminder->data['session_date'] ?? null,
+                'session_time'     => $nextReminder->data['session_time'] ?? null,
+                'session_datetime' => $nextReminder->data['session_datetime'] ?? null,
+                'target_at'        => $nextTargetAt?->toIso8601String(),
+                'is_past'          => false,
+                'read_at'          => $nextReminder->read_at,
+                'created_at'       => $nextReminder->created_at,
             ] : null,
+            'past_reminders_count' => $pastCount,
             'group' => $group ? [
                 'id'     => $group->id,
                 'name'   => $group->name,

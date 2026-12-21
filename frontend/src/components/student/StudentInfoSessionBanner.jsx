@@ -6,6 +6,18 @@ import { PushApi } from "@/services/api/PushApi.js";
 import NotificationApi from "@/services/api/NotificationApi.js";
 import PushNotificationBanner from "@/components/notifications/PushNotificationBanner.jsx";
 
+function isReminderStillUpcoming(rem) {
+  if (!rem) return false;
+  if (rem.is_past === true) return false;
+  if (rem.target_at) {
+    const t = new Date(rem.target_at).getTime();
+    if (!Number.isNaN(t) && t < Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export default function StudentInfoSessionBanner() {
   const [reminder, setReminder] = useState(null);
   const [group, setGroup] = useState(null);
@@ -14,7 +26,9 @@ export default function StudentInfoSessionBanner() {
   const loadReminder = async () => {
     try {
       const res = await PushApi.getStudentReminder();
-      setReminder(res?.data?.reminder || null);
+      const candidate = res?.data?.reminder || null;
+      // Show on dashboard ONLY if the session date/time is upcoming (past reminders live in the top Bell)
+      setReminder(isReminderStillUpcoming(candidate) ? candidate : null);
       setGroup(res?.data?.group || null);
     } catch {
       // Non-blocking on dashboard
@@ -39,10 +53,12 @@ export default function StudentInfoSessionBanner() {
 
   if (!loaded) return null;
 
+  const activeReminder = isReminderStillUpcoming(reminder) ? reminder : null;
+
   return (
     <div className="space-y-3">
-      {/* Latest Informatique Session Reminder Banner */}
-      {reminder && (
+      {/* Upcoming Informatique Session Reminder Banner ONLY */}
+      {activeReminder && (
         <div className="rounded-2xl border border-indigo-500/35 bg-gradient-to-r from-indigo-600/10 via-violet-600/10 to-sky-500/10 p-4 sm:p-5 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -53,27 +69,27 @@ export default function StudentInfoSessionBanner() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge className="bg-indigo-600 text-white gap-1">
                     <CalendarClock className="h-3 w-3" />
-                    Prochaine séance d'informatique :{" "}
-                    {reminder.session_datetime || reminder.session_time || "Horaire communiqué"}
+                    Prochaine séance d&apos;informatique :{" "}
+                    {activeReminder.session_datetime || activeReminder.session_time || "Horaire communiqué"}
                   </Badge>
-                  {(reminder.group_name || group?.name) && (
+                  {(activeReminder.group_name || group?.name) && (
                     <Badge variant="outline" className="text-xs">
-                      {reminder.group_name || group?.name}
+                      {activeReminder.group_name || group?.name}
                     </Badge>
                   )}
-                  {!reminder.read_at && (
+                  {!activeReminder.read_at && (
                     <Badge className="bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]">
-                      Nouveau
+                      À venir
                     </Badge>
                   )}
                 </div>
                 <p className="text-sm text-foreground font-medium whitespace-pre-line">
-                  {reminder.message}
+                  {activeReminder.message}
                 </p>
               </div>
             </div>
 
-            {!reminder.read_at && (
+            {!activeReminder.read_at && (
               <Button
                 type="button"
                 size="sm"
@@ -81,7 +97,7 @@ export default function StudentInfoSessionBanner() {
                 onClick={markReminderRead}
                 className="rounded-xl shrink-0 gap-1.5"
               >
-                <Check className="h-4 w-4" /> J'ai pris note
+                <Check className="h-4 w-4" /> J&apos;ai pris note
               </Button>
             )}
           </div>

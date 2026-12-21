@@ -45,6 +45,7 @@ import {
   DashboardSkeleton,
   ChartTooltip,
 } from "../dashboard/DashboardPrimitives";
+import UpcomingNotificationsBanner from "../notifications/UpcomingNotificationsBanner.jsx";
 
 const SUBJECT_LABELS = {
   physics: "Physique",
@@ -235,6 +236,9 @@ export default function TeacherDashboard() {
           </div>
         </div>
       </div>
+
+      {/* UPCOMING NOTIFICATIONS ONLY (PAST ARCHIVED IN BELL) */}
+      <UpcomingNotificationsBanner />
 
       {/* KPI ROW */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

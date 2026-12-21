@@ -171,7 +171,7 @@ class MultiChannelSessionNotificationsTest extends TestCase
         // Admin dispatches on ALL 3 channels with include_parents=true & sms_fallback_only=true
         $res = $this->actingAs($this->admin)->postJson('/api/admin/info-sessions/notifications/send', [
             'group_id'          => $this->group->id,
-            'session_date'      => '2026-12-20',
+            'session_date'      => now()->addDays(2)->toDateString(),
             'session_time'      => '15h30',
             'message'           => 'Bonjour {prenom}, séance informatique ({groupe}) le {date} à {heure}.',
             'channels'          => ['in_app_push', 'email', 'sms'],
@@ -267,5 +267,80 @@ class MultiChannelSessionNotificationsTest extends TestCase
         $this->assertSame(2, SmsLog::where('schedule_id', $sched->id)->where('channel', SmsLog::CHANNEL_IN_APP)->count());
         // Zero SMS sent because 'sms' channel was not selected
         $this->assertSame(0, SmsLog::where('schedule_id', $sched->id)->where('channel', SmsLog::CHANNEL_SMS)->count());
+    }
+
+    public function test_past_notifications_are_excluded_from_dashboard_and_stored_in_bell(): void
+    {
+        $yesterday = now()->subDay()->toDateString();
+        $tomorrow  = now()->addDay()->toDateString();
+
+        // 1. Send a reminder whose session date is ALREADY PASSED (yesterday)
+        $this->actingAs($this->admin)->postJson('/api/admin/info-sessions/notifications/send', [
+            'group_id'     => $this->group->id,
+            'session_date' => $yesterday,
+            'session_time' => '14h00',
+            'message'      => 'Séance passée le {date} à {heure}.',
+            'channels'     => ['in_app_push'],
+        ])->assertStatus(200);
+
+        // Dashboard reminder endpoint MUST return null (no past banner on dashboard!)
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/eleve/info-session-reminder')
+            ->assertOk()
+            ->assertJsonPath('reminder', null)
+            ->assertJsonPath('past_reminders_count', 1);
+
+        // Upcoming scope MUST exclude the past notification
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/notifications?scope=upcoming')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Top Bell (/api/notifications) STILL stores the past notification with is_past = true
+        $bellPast = $this->actingAs($this->studentWithPush)
+            ->getJson('/api/notifications')
+            ->assertOk();
+        $bellPast->assertJsonCount(1, 'data');
+        $bellPast->assertJsonPath('data.0.is_past', true);
+        $bellPast->assertJsonPath('data.0.is_upcoming', false);
+
+        // 2. Now send an UPCOMING reminder (tomorrow)
+        $this->actingAs($this->admin)->postJson('/api/admin/info-sessions/notifications/send', [
+            'group_id'     => $this->group->id,
+            'session_date' => $tomorrow,
+            'session_time' => '16h00',
+            'message'      => 'Prochaine séance le {date} à {heure}.',
+            'channels'     => ['in_app_push'],
+        ])->assertStatus(200);
+
+        // Dashboard returns ONLY the upcoming reminder
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/eleve/info-session-reminder')
+            ->assertOk()
+            ->assertJsonPath('reminder.session_date', now()->addDay()->format('d/m/Y'))
+            ->assertJsonPath('reminder.session_time', '16h00')
+            ->assertJsonPath('reminder.is_past', false)
+            ->assertJsonPath('past_reminders_count', 1);
+
+        // Upcoming scope returns ONLY the upcoming notification (1)
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/notifications?scope=upcoming')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.is_upcoming', true)
+            ->assertJsonPath('data.0.is_past', false);
+
+        // Past scope returns ONLY the archived past notification (1)
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/notifications?scope=past')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.is_past', true);
+
+        // Default Bell returns ALL notifications (2: 1 upcoming + 1 past archived)
+        $this->actingAs($this->studentWithPush)
+            ->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
     }
 }

@@ -41,6 +41,7 @@ import {
   DashboardSkeleton,
   ChartTooltip,
 } from "../dashboard/DashboardPrimitives";
+import UpcomingNotificationsBanner from "../notifications/UpcomingNotificationsBanner.jsx";
 
 const DAYS = [
   { val: 1, short: "Lun", full: "Lundi" },
@@ -219,6 +220,9 @@ export default function ParentDashboard() {
           </div>
         )}
       </div>
+
+      {/* UPCOMING NOTIFICATIONS ONLY (PAST ARCHIVED IN BELL) */}
+      <UpcomingNotificationsBanner />
 
       {/* NO CHILDREN EMPTY STATE */}
       {!selectedChild ? (

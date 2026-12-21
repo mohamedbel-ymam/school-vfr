@@ -44,6 +44,7 @@ import {
   ChartTooltip,
 } from "../dashboard/DashboardPrimitives";
 import StudentInfoSessionBanner from "./StudentInfoSessionBanner.jsx";
+import UpcomingNotificationsBanner from "../notifications/UpcomingNotificationsBanner.jsx";
 
 const CANON = new Set([
   "college-3eme",
@@ -350,8 +351,9 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* INFORMATIQUE SESSION REMINDER & WEB PUSH BANNER */}
+      {/* INFORMATIQUE SESSION REMINDER & UPCOMING NOTIFICATIONS (NEVER PAST) */}
       <StudentInfoSessionBanner />
+      <UpcomingNotificationsBanner excludeTypes={["info_session_reminder"]} />
 
       {/* REAL KPI GRID */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
