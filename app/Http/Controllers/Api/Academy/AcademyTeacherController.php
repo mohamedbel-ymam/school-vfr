@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademySession;
 use App\Models\AcademySessionTask;
 use App\Models\AcademyTrack;
+use App\Models\AcademyXpPenalty;
 use App\Models\Degree;
 use App\Models\Group;
 use App\Models\User;
 use App\Services\Academy\AcademyAccessService;
+use App\Services\Academy\AcademyGamificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -18,7 +20,8 @@ use Illuminate\Validation\Rule;
 class AcademyTeacherController extends Controller
 {
     public function __construct(
-        protected AcademyAccessService $accessService
+        protected AcademyAccessService $accessService,
+        protected AcademyGamificationService $gamification
     ) {}
 
     /**
@@ -364,6 +367,66 @@ class AcademyTeacherController extends Controller
                 'student_id'         => $updated->id,
                 'academy_restricted' => (bool) $updated->academy_restricted,
             ],
+        ]);
+    }
+
+    /**
+     * Teacher fraud sanction on a student: deducts 2x base_xp (negative XP balance allowed!).
+     */
+    public function applyFraudPenalty(Request $request, User $student): JsonResponse
+    {
+        if (!$this->accessService->isEligibleStudent($student)) {
+            return response()->json([
+                'message' => "Cet utilisateur n'est pas un élève validé de l'espace informatique.",
+            ], 422);
+        }
+
+        $data = $request->validate([
+            'base_xp'                 => ['required', 'integer', 'min:5', 'max:1000'],
+            'reason'                  => ['required', 'string', 'min:3', 'max:500'],
+            'academy_session_task_id' => ['nullable', 'integer', 'exists:academy_session_tasks,id'],
+        ]);
+
+        $result = $this->gamification->applyStudentFraudPenalty(
+            $student,
+            $request->user(),
+            (int) $data['base_xp'],
+            $data['reason'],
+            isset($data['academy_session_task_id']) ? (int) $data['academy_session_task_id'] : null
+        );
+
+        return response()->json([
+            'message' => "Fraude enregistrée pour {$student->full_name} : -{$result['penalty_xp']} XP (×2). Nouveau solde : {$result['academy_xp_points']} XP.",
+            'data'    => $result,
+        ], 201);
+    }
+
+    /**
+     * List fraud XP penalties recorded for a specific student.
+     */
+    public function studentPenalties(User $student): JsonResponse
+    {
+        $penalties = AcademyXpPenalty::query()
+            ->where('student_id', $student->id)
+            ->with(['teacher:id,firstname,lastname', 'task:id,title'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get()
+            ->map(fn (AcademyXpPenalty $p) => [
+                'id'           => $p->id,
+                'base_xp'      => (int) $p->base_xp,
+                'penalty_xp'   => (int) $p->penalty_xp,
+                'reason'       => $p->reason,
+                'task_title'   => $p->task?->title,
+                'teacher_name' => $p->teacher ? trim("{$p->teacher->firstname} {$p->teacher->lastname}") : 'Professeur',
+                'created_at'   => optional($p->created_at)->toIso8601String(),
+            ])
+            ->values();
+
+        return response()->json([
+            'student_xp' => (int) $student->academy_xp_points,
+            'data'       => $penalties,
         ]);
     }
 

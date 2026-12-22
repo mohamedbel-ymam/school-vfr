@@ -20,19 +20,25 @@ class AcademyTaskSubmission extends Model
         'status',
         'submission_text',
         'teacher_feedback',
+        'is_fraud',
+        'fraud_penalty_xp',
         'xp_awarded',
         'reviewed_by',
         'submitted_at',
         'reviewed_at',
+        'resubmit_available_at',
     ];
 
     protected $casts = [
-        'academy_task_id' => 'integer',
-        'student_id'      => 'integer',
-        'xp_awarded'      => 'integer',
-        'reviewed_by'     => 'integer',
-        'submitted_at'    => 'datetime',
-        'reviewed_at'     => 'datetime',
+        'academy_task_id'       => 'integer',
+        'student_id'            => 'integer',
+        'is_fraud'              => 'boolean',
+        'fraud_penalty_xp'      => 'integer',
+        'xp_awarded'            => 'integer',
+        'reviewed_by'           => 'integer',
+        'submitted_at'          => 'datetime',
+        'reviewed_at'           => 'datetime',
+        'resubmit_available_at' => 'datetime',
     ];
 
     public function task(): BelongsTo

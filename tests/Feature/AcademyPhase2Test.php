@@ -283,7 +283,9 @@ class AcademyPhase2Test extends TestCase
             ->assertJsonPath('session.tasks.0.submission.status', AcademyTaskSubmission::STATUS_NEEDS_REVISION)
             ->assertJsonPath('session.tasks.0.submission.teacher_feedback', 'Il manque les deux paragraphes <p> !');
 
-        // 3. Student resubmits corrected code
+        // 3. After mandatory 5-minute revision cooldown, student resubmits corrected code
+        $this->travel(301)->seconds();
+
         $this->actingAs($this->student1)
             ->postJson("/api/academy/student/tasks/{$task->id}/submit", [
                 'submission_text' => '<h1>Mon site</h1><p>P1</p><p>P2</p>',

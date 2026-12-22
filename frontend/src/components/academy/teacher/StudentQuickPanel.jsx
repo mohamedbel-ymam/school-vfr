@@ -104,7 +104,13 @@ export default function StudentQuickPanel({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-2 py-1 text-[11px] font-black text-amber-700 dark:text-amber-300">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-black ${
+                        Number(st.academy_xp_points) < 0
+                          ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      }`}
+                    >
                       <Trophy className="h-3 w-3" /> {st.academy_xp_points}
                     </span>
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground group-hover:bg-indigo-600 group-hover:text-white transition-colors">

@@ -9,6 +9,7 @@ use App\Models\AcademySession;
 use App\Models\AcademySessionTask;
 use App\Models\AcademyTaskSubmission;
 use App\Models\AcademyTrack;
+use App\Models\AcademyXpPenalty;
 use App\Models\User;
 use App\Services\Academy\AcademyAccessService;
 use App\Services\Academy\AcademyGamificationService;
@@ -149,20 +150,39 @@ class AcademyStudentController extends Controller
 
         $totalValidated = $submissionsByTask->where('status', AcademyTaskSubmission::STATUS_VALIDATED)->count();
 
+        $recentPenalties = AcademyXpPenalty::query()
+            ->where('student_id', $student->id)
+            ->with(['teacher:id,firstname,lastname', 'task:id,title'])
+            ->orderByDesc('created_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (AcademyXpPenalty $p) => [
+                'id'           => $p->id,
+                'base_xp'      => (int) $p->base_xp,
+                'penalty_xp'   => (int) $p->penalty_xp,
+                'reason'       => $p->reason,
+                'task_title'   => $p->task?->title,
+                'teacher_name' => $p->teacher ? trim("{$p->teacher->firstname} {$p->teacher->lastname}") : 'Professeur',
+                'created_at'   => optional($p->created_at)->toIso8601String(),
+            ])
+            ->values();
+
         return response()->json([
             'restricted'        => (bool) $student->academy_restricted,
             'level_stats'       => $this->gamification->levelStats((int) $student->academy_xp_points),
             'validated_quests'  => $totalValidated,
             'solved_riddles'    => count($solvedSessionIds),
+            'recent_penalties'  => $recentPenalties,
             'tracks'            => $tracksPayload,
         ]);
     }
 
     /**
      * Load a single UNLOCKED session workspace for the student:
-     * - Sanitized logic riddle (NO accepted_answers; explanation only if solved)
+     * - Sanitized logic riddle (NO accepted_answers; explanation only if solved; 1-min cooldown after 5 tries)
      * - Student synthetic memo (Markdown)
-     * - Ordered tasks grouped by tier with student submission status & teacher feedback
+     * - Paid targeted session documentation (`session_docs`, XP-gated, F12-safe)
+     * - Ordered tasks grouped by tier with student submission status, 5-min revision cooldown & fraud feedback
      * - NEVER includes `teacher_guide`!
      */
     public function showSession(Request $request, AcademySession $session): JsonResponse
@@ -184,6 +204,7 @@ class AcademyStudentController extends Controller
         $session->load([
             'track:id,title,slug,language,color',
             'debugGuides',
+            'sessionDocs',
             'tasks' => fn ($q) => $q->where('is_active', true)
                 ->with('hints')
                 ->orderBy('order_index')
@@ -213,8 +234,9 @@ class AcademyStudentController extends Controller
                 ->get()
                 ->groupBy('academy_session_task_id');
 
-        // Preload all help resource unlock states for this student in ONE query (strict F12 anti-cheat)
+        // Preload all help resource unlock states (debug_guides + session_docs + task_hints) in ONE query (strict F12 anti-cheat)
         $allHelpIds = $session->debugGuides->pluck('id')
+            ->merge($session->sessionDocs->pluck('id'))
             ->merge($session->tasks->flatMap(fn (AcademySessionTask $t) => $t->hints->pluck('id')))
             ->map(fn ($id) => (int) $id)
             ->unique()
@@ -230,7 +252,12 @@ class AcademyStudentController extends Controller
                 ->values()
             : collect();
 
-        // Riddle state for this student (NEVER expose accepted_answers!)
+        // Targeted paid documentation for this session (always listed when session is unlocked, content hidden until XP paid!)
+        $sessionDocsPayload = $session->sessionDocs
+            ->map(fn ($res) => $this->helpService->formatForStudent($res, $unlockedHelpMap))
+            ->values();
+
+        // Riddle state + 5-attempts / 1-min cooldown for this student (NEVER expose accepted_answers!)
         $solvedAttempt = AcademyRiddleAttempt::query()
             ->where('academy_session_id', $session->id)
             ->where('student_id', $student->id)
@@ -242,21 +269,36 @@ class AcademyStudentController extends Controller
             ->where('student_id', $student->id)
             ->count();
 
+        $riddleCooldown = $solvedAttempt
+            ? [
+                'failed_attempts'            => 0,
+                'attempts_in_block'          => 0,
+                'attempts_remaining'         => AcademyGamificationService::RIDDLE_ATTEMPTS_PER_BLOCK,
+                'cooldown_remaining_seconds' => 0,
+                'locked_until'               => null,
+            ]
+            : $this->gamification->getRiddleCooldownState($session->id, $student->id);
+
         $rawRiddle = $session->logic_riddle;
         $sanitizedRiddle = null;
         if (is_array($rawRiddle) && !empty($rawRiddle['question'] ?? $rawRiddle['prompt'] ?? null)) {
             $sanitizedRiddle = [
-                'title'          => $rawRiddle['title'] ?? 'Énigme logique du jour',
-                'question'       => $rawRiddle['question'] ?? $rawRiddle['prompt'],
-                'hint'           => $rawRiddle['hint'] ?? ($rawRiddle['hints'][0] ?? null),
-                'hints'          => is_array($rawRiddle['hints'] ?? null)
+                'title'                      => $rawRiddle['title'] ?? 'Énigme logique du jour',
+                'question'                   => $rawRiddle['question'] ?? $rawRiddle['prompt'],
+                'hint'                       => $rawRiddle['hint'] ?? ($rawRiddle['hints'][0] ?? null),
+                'hints'                      => is_array($rawRiddle['hints'] ?? null)
                     ? $rawRiddle['hints']
                     : (!empty($rawRiddle['hint']) ? [$rawRiddle['hint']] : []),
-                'xp_reward'      => (int) ($rawRiddle['xp_reward'] ?? 30),
-                'solved'         => (bool) $solvedAttempt,
-                'xp_awarded'     => (int) ($solvedAttempt?->xp_awarded ?? 0),
-                'attempts_count' => $attemptsCount,
-                'explanation'    => $solvedAttempt ? ($rawRiddle['explanation'] ?? null) : null,
+                'xp_reward'                  => (int) ($rawRiddle['xp_reward'] ?? 30),
+                'solved'                     => (bool) $solvedAttempt,
+                'xp_awarded'                 => (int) ($solvedAttempt?->xp_awarded ?? 0),
+                'attempts_count'             => $attemptsCount,
+                'attempts_in_block'          => $riddleCooldown['attempts_in_block'],
+                'attempts_remaining'         => $riddleCooldown['attempts_remaining'],
+                'max_attempts_per_block'     => AcademyGamificationService::RIDDLE_ATTEMPTS_PER_BLOCK,
+                'cooldown_remaining_seconds' => $riddleCooldown['cooldown_remaining_seconds'],
+                'locked_until'               => $riddleCooldown['locked_until'],
+                'explanation'                => $solvedAttempt ? ($rawRiddle['explanation'] ?? null) : null,
             ];
         }
 
@@ -296,12 +338,13 @@ class AcademyStudentController extends Controller
                 $taskHelpAccessByTask->get($t->id, collect())
             );
 
-            // If teacher has NOT opened hints on this task -> return empty list!
             $hintsPayload = $hintsOpen
                 ? $t->hints
                     ->map(fn ($res) => $this->helpService->formatForStudent($res, $unlockedHelpMap))
                     ->values()
                 : collect();
+
+            $taskCooldown = $this->gamification->getTaskCooldownState($sub);
 
             return [
                 'id'           => $t->id,
@@ -315,13 +358,17 @@ class AcademyStudentController extends Controller
                 'hints_open'   => $hintsOpen,
                 'hints'        => $hintsPayload,
                 'submission'   => $sub ? [
-                    'id'               => $sub->id,
-                    'status'           => $sub->status,
-                    'submission_text'  => $sub->submission_text,
-                    'teacher_feedback' => $sub->teacher_feedback,
-                    'xp_awarded'       => (int) $sub->xp_awarded,
-                    'submitted_at'     => optional($sub->submitted_at)->toIso8601String(),
-                    'reviewed_at'      => optional($sub->reviewed_at)->toIso8601String(),
+                    'id'                         => $sub->id,
+                    'status'                     => $sub->status,
+                    'submission_text'            => $sub->submission_text,
+                    'teacher_feedback'           => $sub->teacher_feedback,
+                    'is_fraud'                   => (bool) $sub->is_fraud,
+                    'fraud_penalty_xp'           => (int) ($sub->fraud_penalty_xp ?? 0),
+                    'xp_awarded'                 => (int) $sub->xp_awarded,
+                    'submitted_at'               => optional($sub->submitted_at)->toIso8601String(),
+                    'reviewed_at'                => optional($sub->reviewed_at)->toIso8601String(),
+                    'resubmit_available_at'      => $taskCooldown['resubmit_available_at'],
+                    'cooldown_remaining_seconds' => $taskCooldown['cooldown_remaining_seconds'],
                 ] : null,
             ];
         })->values();
@@ -338,6 +385,7 @@ class AcademyStudentController extends Controller
                 'has_debug_guides'  => $session->debugGuides->isNotEmpty(),
                 'debug_center_open' => $debugCenterOpen,
                 'debug_guides'      => $debugGuidesPayload,
+                'session_docs'      => $sessionDocsPayload,
                 'tasks'             => $tasksPayload,
                 // NOTE: `teacher_guide` is strictly NEVER included here!
             ],
@@ -371,11 +419,16 @@ class AcademyStudentController extends Controller
 
         $result = $this->gamification->submitRiddleAttempt($student, $session, $data['answer']);
 
-        $message = $result['is_correct']
-            ? ($result['already_solved']
+        if ($result['is_correct']) {
+            $message = $result['already_solved']
                 ? 'Tu avais déjà résolu cette énigme !'
-                : "Bravo ! Bonne réponse ! +{$result['xp_awarded']} XP gagnés !")
-            : 'Pas encore ! Relis bien l\'énoncé ou consulte l\'indice et réessaie.';
+                : "Bravo ! Bonne réponse ! +{$result['xp_awarded']} XP gagnés !";
+        } elseif (($result['cooldown_remaining_seconds'] ?? 0) > 0) {
+            $message = "5 tentatives atteintes ! Pause obligatoire de 1 minute avant de réessayer — profite-en pour bien relire l'énoncé.";
+        } else {
+            $rem = (int) ($result['attempts_remaining'] ?? 0);
+            $message = "Pas encore ! Relis bien l'énoncé ({$rem} essai" . ($rem > 1 ? 's' : '') . " restant" . ($rem > 1 ? 's' : '') . " avant une pause d'1 min).";
+        }
 
         return response()->json([
             'message' => $message,

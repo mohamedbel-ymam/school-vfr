@@ -10,10 +10,12 @@ class AcademyHelpResource extends Model
 {
     public const TYPE_DEBUG_GUIDE = 'debug_guide';
     public const TYPE_TASK_HINT   = 'task_hint';
+    public const TYPE_SESSION_DOC = 'session_doc';
 
     public const TYPES = [
         self::TYPE_DEBUG_GUIDE,
         self::TYPE_TASK_HINT,
+        self::TYPE_SESSION_DOC,
     ];
 
     protected $table = 'academy_help_resources';

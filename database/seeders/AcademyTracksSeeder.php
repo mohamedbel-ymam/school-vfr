@@ -22,5 +22,7 @@ class AcademyTracksSeeder extends Seeder
                 $importer->importFile($file);
             }
         }
+
+        $this->call(AcademySessionDocsSeeder::class);
     }
 }

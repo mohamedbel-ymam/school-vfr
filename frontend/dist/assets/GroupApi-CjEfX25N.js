@@ -1,1 +1,0 @@
-import{l as t}from"./index-B3EHmQl8.js";const a={list:(s={})=>t.get("/admin/groups",{params:s}),create:s=>t.post("/admin/groups",s),update:(s,e)=>t.put(`/admin/groups/${s}`,e),delete:s=>t.delete(`/admin/groups/${s}`),assign:(s,e)=>t.post(`/admin/groups/${s}/assign`,{student_id:e}),unassign:(s,e)=>t.delete(`/admin/groups/${s}/students/${e}`)};export{a as G};

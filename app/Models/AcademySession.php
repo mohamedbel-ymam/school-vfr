@@ -68,4 +68,12 @@ class AcademySession extends Model
             ->orderBy('order_index')
             ->orderBy('id');
     }
+
+    public function sessionDocs(): HasMany
+    {
+        return $this->hasMany(AcademyHelpResource::class, 'academy_session_id')
+            ->where('type', AcademyHelpResource::TYPE_SESSION_DOC)
+            ->orderBy('order_index')
+            ->orderBy('id');
+    }
 }

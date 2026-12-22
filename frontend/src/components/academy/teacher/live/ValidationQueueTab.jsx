@@ -7,6 +7,7 @@ import {
   Lightbulb,
   MessageSquare,
   Send,
+  ShieldAlert,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -38,17 +39,27 @@ const QUICK_FEEDBACKS = [
   "Ajoute le cas limite demandé puis renvoie.",
 ];
 
+const QUICK_FRAUD_REASONS = [
+  "Copier-coller du code d'un camarade.",
+  "Code généré par IA sans compréhension.",
+  "Travail recopié / fraude constatée en classe.",
+];
+
 /**
- * Onglet 3 — File de Validation Rapide (1 clic Valider +XP ou Renvoyer avec commentaire rapide).
+ * Onglet 3 — File de Validation Rapide (1 clic Valider +XP, Renvoyer avec délai 5 min, ou Fraude -2× XP).
  */
 export default function ValidationQueueTab({
   queue,
   reviewingId,
   onValidate,
   onReject,
+  onFraud,
 }) {
   const [rejectingId, setRejectingId] = useState(null);
   const [feedback, setFeedback] = useState("");
+  const [fraudId, setFraudId] = useState(null);
+  const [fraudReason, setFraudReason] = useState("");
+  const [fraudBaseXp, setFraudBaseXp] = useState(50);
 
   const handleConfirmReject = async (sub) => {
     if (!feedback.trim()) {
@@ -59,6 +70,20 @@ export default function ValidationQueueTab({
     if (ok) {
       setRejectingId(null);
       setFeedback("");
+    }
+  };
+
+  const handleConfirmFraud = async (sub) => {
+    if (!onFraud) return;
+    if (!fraudReason.trim()) {
+      toast.error("Indiquez le motif de la fraude pour l'historique et l'élève.");
+      return;
+    }
+    const base = Math.max(1, Number(fraudBaseXp) || Number(sub.task_xp) || 50);
+    const ok = await onFraud(sub, fraudReason.trim(), base);
+    if (ok) {
+      setFraudId(null);
+      setFraudReason("");
     }
   };
 
@@ -94,7 +119,9 @@ export default function ValidationQueueTab({
               const tier = TIER_META[sub.task_tier] || TIER_META.essentiel;
               const TierIcon = tier.Icon;
               const isRejecting = rejectingId === sub.id;
+              const isFraudOpen = fraudId === sub.id;
               const isBusy = reviewingId === sub.id;
+              const previewPenalty = Math.max(1, Number(fraudBaseXp) || Number(sub.task_xp) || 50) * 2;
 
               return (
                 <motion.div
@@ -166,6 +193,7 @@ export default function ValidationQueueTab({
                         variant={isRejecting ? "secondary" : "outline"}
                         disabled={isBusy}
                         onClick={() => {
+                          setFraudId(null);
                           setRejectingId(isRejecting ? null : sub.id);
                           setFeedback("");
                         }}
@@ -174,6 +202,33 @@ export default function ValidationQueueTab({
                         <MessageSquare className="mr-1.5 h-3.5 w-3.5" />
                         Renvoyer
                       </Button>
+
+                      {onFraud && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isFraudOpen ? "destructive" : "outline"}
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRejectingId(null);
+                            if (isFraudOpen) {
+                              setFraudId(null);
+                            } else {
+                              setFraudId(sub.id);
+                              setFraudBaseXp(Number(sub.task_xp) || 50);
+                              setFraudReason(QUICK_FRAUD_REASONS[0]);
+                            }
+                          }}
+                          className={`rounded-xl font-bold ${
+                            !isFraudOpen
+                              ? "border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+                              : ""
+                          }`}
+                        >
+                          <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+                          Fraude (-{Number(sub.task_xp || 0) * 2} XP)
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -221,7 +276,7 @@ export default function ValidationQueueTab({
                                 handleConfirmReject(sub);
                               }
                             }}
-                            placeholder="Votre commentaire de correction pour l'élève..."
+                            placeholder="Votre commentaire de correction (l'élève attendra 5 min avant de renvoyer)..."
                             className="flex-1 min-w-[220px] rounded-xl border border-input bg-background px-3 py-2 text-xs"
                           />
                           <Button
@@ -233,8 +288,85 @@ export default function ValidationQueueTab({
                             className="rounded-xl"
                           >
                             <Send className="mr-1.5 h-3.5 w-3.5" />
-                            Renvoyer
+                            Renvoyer (délai 5 min)
                           </Button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Fraud Sanction Drawer (×2 XP, negative balance allowed) */}
+                  <AnimatePresence>
+                    {isFraudOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="rounded-2xl border-2 border-red-400/80 bg-red-50/90 p-3.5 space-y-2.5 dark:border-red-800 dark:bg-red-950/40">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-extrabold text-red-800 dark:text-red-200">
+                              <ShieldAlert className="h-4 w-4" />
+                              Sanction Fraude — Retrait immédiat ×2 XP (solde négatif autorisé)
+                            </span>
+                            <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                              -{previewPenalty} XP
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {QUICK_FRAUD_REASONS.map((chip) => (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() => setFraudReason(chip)}
+                                className="rounded-full border border-red-300 bg-background px-2.5 py-1 text-[11px] text-red-900 hover:bg-red-100/70 dark:border-red-800 dark:text-red-200 transition"
+                              >
+                                {chip}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <label className="text-[11px] font-bold text-red-900 dark:text-red-200">
+                                XP de base :
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                max="2000"
+                                value={fraudBaseXp}
+                                onChange={(e) => setFraudBaseXp(e.target.value)}
+                                className="w-20 rounded-xl border border-red-300 bg-background px-2.5 py-1.5 text-xs font-extrabold text-center dark:border-red-800"
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              value={fraudReason}
+                              onChange={(e) => setFraudReason(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleConfirmFraud(sub);
+                                }
+                              }}
+                              placeholder="Motif de la fraude..."
+                              className="flex-1 min-w-[200px] rounded-xl border border-red-300 bg-background px-3 py-1.5 text-xs dark:border-red-800"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={isBusy}
+                              onClick={() => handleConfirmFraud(sub)}
+                              className="rounded-xl font-extrabold"
+                            >
+                              <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+                              Sanctionner (-{previewPenalty} XP)
+                            </Button>
+                          </div>
                         </div>
                       </motion.div>
                     )}
@@ -261,7 +393,11 @@ export default function ValidationQueueTab({
             queue.recent_reviewed.map((sub) => (
               <div
                 key={sub.id}
-                className="rounded-2xl border border-border/70 bg-background p-3 text-xs space-y-1"
+                className={`rounded-2xl border p-3 text-xs space-y-1 ${
+                  sub.is_fraud
+                    ? "border-red-300/80 bg-red-50/40 dark:border-red-900 dark:bg-red-950/20"
+                    : "border-border/70 bg-background"
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold truncate">{sub.student_name}</span>
@@ -269,10 +405,16 @@ export default function ValidationQueueTab({
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                       sub.status === "validated"
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : sub.is_fraud
+                        ? "bg-red-600 text-white"
                         : "bg-amber-500/20 text-amber-800 dark:text-amber-300"
                     }`}
                   >
-                    {sub.status === "validated" ? `+${sub.xp_awarded} XP ✅` : "À corriger"}
+                    {sub.status === "validated"
+                      ? `+${sub.xp_awarded} XP ✅`
+                      : sub.is_fraud
+                      ? `Fraude -${sub.fraud_penalty_xp} XP`
+                      : "À corriger"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">

@@ -91,6 +91,7 @@ class AcademyHelpController extends Controller
     public function indexForSession(AcademySession $session): JsonResponse
     {
         $debugGuides = $session->debugGuides()->get();
+        $sessionDocs = $session->sessionDocs()->get();
 
         $taskIds = $session->tasks()->pluck('id')->all();
         $taskHints = empty($taskIds)
@@ -106,12 +107,13 @@ class AcademyHelpController extends Controller
 
         return response()->json([
             'debug_guides' => $debugGuides,
+            'session_docs' => $sessionDocs,
             'task_hints'   => $taskHints,
         ]);
     }
 
     /**
-     * Teacher: create a debug_guide (on a session) or task_hint (on a task).
+     * Teacher: create a debug_guide, session_doc (on a session) or task_hint (on a task).
      */
     public function store(Request $request): JsonResponse
     {
@@ -120,10 +122,10 @@ class AcademyHelpController extends Controller
         $sessionId = $data['academy_session_id'] ?? null;
         $taskId    = $data['academy_session_task_id'] ?? null;
 
-        if ($data['type'] === AcademyHelpResource::TYPE_DEBUG_GUIDE) {
+        if (in_array($data['type'], [AcademyHelpResource::TYPE_DEBUG_GUIDE, AcademyHelpResource::TYPE_SESSION_DOC], true)) {
             if (!$sessionId) {
                 throw ValidationException::withMessages([
-                    'academy_session_id' => ['Une séance est requise pour un guide de débogage (debug_guide).'],
+                    'academy_session_id' => ['Une séance est requise pour cette ressource de séance.'],
                 ]);
             }
             $taskId = null;
@@ -139,7 +141,7 @@ class AcademyHelpController extends Controller
 
         $nextOrder = $data['order_index'] ?? ((int) AcademyHelpResource::query()
             ->when($taskId, fn ($q) => $q->where('academy_session_task_id', $taskId))
-            ->when(!$taskId && $sessionId, fn ($q) => $q->where('academy_session_id', $sessionId)->where('type', AcademyHelpResource::TYPE_DEBUG_GUIDE))
+            ->when(!$taskId && $sessionId, fn ($q) => $q->where('academy_session_id', $sessionId)->where('type', $data['type']))
             ->max('order_index') + 1);
 
         $resource = AcademyHelpResource::create([
@@ -149,15 +151,19 @@ class AcademyHelpController extends Controller
             'level'                   => (int) ($data['level'] ?? 1),
             'title'                   => trim($data['title']),
             'content'                 => trim($data['content']),
-            'xp_cost'                 => (int) ($data['xp_cost'] ?? 10),
+            'xp_cost'                 => (int) ($data['xp_cost'] ?? ($data['type'] === AcademyHelpResource::TYPE_SESSION_DOC ? 15 : 10)),
             'order_index'             => (int) $nextOrder,
         ]);
 
+        $msg = match ($resource->type) {
+            AcademyHelpResource::TYPE_SESSION_DOC => 'Fiche de documentation (XP) ajoutée à la séance.',
+            AcademyHelpResource::TYPE_DEBUG_GUIDE => 'Guide de débogage ajouté à la séance.',
+            default                               => 'Indice progressif ajouté à la tâche.',
+        };
+
         return response()->json([
-            'message' => $resource->type === AcademyHelpResource::TYPE_DEBUG_GUIDE
-                ? 'Guide de débogage ajouté à la séance.'
-                : 'Indice progressif ajouté à la tâche.',
-            'data' => $resource,
+            'message' => $msg,
+            'data'    => $resource,
         ], 201);
     }
 

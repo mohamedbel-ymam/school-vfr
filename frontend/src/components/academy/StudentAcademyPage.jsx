@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowLeft,
+  BookMarked,
   BookOpen,
   Brain,
   Bug,
@@ -31,8 +32,16 @@ import { Card, CardContent } from "../ui/card";
 import StudentXpHeader from "./StudentXpHeader";
 import StudentMemoDrawer from "./StudentMemoDrawer";
 import StudentDebugCenterDrawer from "./StudentDebugCenterDrawer";
+import StudentSessionDocsDrawer from "./StudentSessionDocsDrawer";
 import StudentTaskHintsAccordion from "./StudentTaskHintsAccordion";
 import XpCelebrationOverlay from "./XpCelebrationOverlay";
+
+function formatMmSs(totalSeconds) {
+  const s = Math.max(0, Math.ceil(Number(totalSeconds) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
 
 const TIER_CONFIG = [
   {
@@ -84,6 +93,13 @@ export default function StudentAcademyPage() {
   const [sessionData, setSessionData] = useState(null);
   const [memoOpen, setMemoOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
+
+  // Live 1-second clock + server-synced cooldown deadlines (skew-safe)
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [riddleUnlockAtMs, setRiddleUnlockAtMs] = useState(0);
+  const [riddleAttemptsRemaining, setRiddleAttemptsRemaining] = useState(5);
+  const [taskUnlockAtMs, setTaskUnlockAtMs] = useState({});
 
   // Riddle interaction
   const [riddleAnswer, setRiddleAnswer] = useState("");
@@ -100,6 +116,38 @@ export default function StudentAcademyPage() {
   const [expandedTaskIds, setExpandedTaskIds] = useState({});
   const [submittingTaskId, setSubmittingTaskId] = useState(null);
   const [openHints, setOpenHints] = useState({});
+
+  const hydrateCooldownsFromPayload = useCallback((payload) => {
+    const now = Date.now();
+    setNowMs(now);
+
+    const riddle = payload?.session?.logic_riddle;
+    if (riddle) {
+      const remSec = Number(riddle.cooldown_remaining_seconds || 0);
+      setRiddleUnlockAtMs(remSec > 0 ? now + remSec * 1000 : 0);
+      setRiddleAttemptsRemaining(
+        riddle.attempts_remaining !== undefined ? Number(riddle.attempts_remaining) : 5
+      );
+    } else {
+      setRiddleUnlockAtMs(0);
+      setRiddleAttemptsRemaining(5);
+    }
+
+    const nextTaskMap = {};
+    (payload?.session?.tasks || []).forEach((t) => {
+      const rem = Number(t.submission?.cooldown_remaining_seconds || 0);
+      if (rem > 0) {
+        nextTaskMap[t.id] = now + rem * 1000;
+      }
+    });
+    setTaskUnlockAtMs(nextTaskMap);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionData) return undefined;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [sessionData]);
 
   const triggerCelebration = useCallback((title, subtitle) => {
     const key = Date.now();
@@ -145,9 +193,11 @@ export default function StudentAcademyPage() {
     setRiddleFeedback(null);
     setMemoOpen(false);
     setDebugOpen(false);
+    setDocsOpen(false);
     try {
       const res = await academyApi.studentSession(sessionId);
       setSessionData(res.data);
+      hydrateCooldownsFromPayload(res.data);
 
       const drafts = {};
       const expanded = {};
@@ -175,6 +225,7 @@ export default function StudentAcademyPage() {
     try {
       const res = await academyApi.studentSession(sessionData.session.id);
       setSessionData(res.data);
+      hydrateCooldownsFromPayload(res.data);
       if (res.data?.level_stats) {
         setOverview((prev) => (prev ? { ...prev, level_stats: res.data.level_stats } : prev));
       }
@@ -184,6 +235,7 @@ export default function StudentAcademyPage() {
   const handleRiddleSubmit = async (e) => {
     e.preventDefault();
     if (!riddleAnswer.trim() || !sessionData?.session?.id) return;
+    if (riddleUnlockAtMs > Date.now()) return;
 
     setSubmittingRiddle(true);
     setRiddleFeedback(null);
@@ -198,6 +250,7 @@ export default function StudentAcademyPage() {
       });
 
       if (result?.is_correct) {
+        setRiddleUnlockAtMs(0);
         toast.success(res.data?.message || "Énigme résolue !");
         if (result?.xp_awarded > 0) {
           triggerCelebration(
@@ -209,16 +262,33 @@ export default function StudentAcademyPage() {
       } else {
         setRiddleShake(true);
         setTimeout(() => setRiddleShake(false), 450);
+        const remCooldown = Number(result?.cooldown_remaining_seconds || 0);
+        if (remCooldown > 0) {
+          setRiddleUnlockAtMs(Date.now() + remCooldown * 1000);
+          setRiddleAttemptsRemaining(0);
+        } else if (result?.attempts_remaining !== undefined) {
+          setRiddleAttemptsRemaining(Number(result.attempts_remaining));
+        }
         toast.error(res.data?.message || "Pas encore ! Réessaie.");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Erreur lors de l'envoi de ta réponse.");
+      const remCooldown = Number(
+        err.response?.data?.cooldown_remaining_seconds || err.response?.data?.retry_after_seconds || 0
+      );
+      if (err.response?.status === 429 && remCooldown > 0) {
+        setRiddleUnlockAtMs(Date.now() + remCooldown * 1000);
+        setRiddleAttemptsRemaining(0);
+      }
+      const msg = err.response?.data?.message || "Erreur lors de l'envoi de ta réponse.";
+      setRiddleFeedback({ ok: false, message: msg });
+      toast.error(msg);
     } finally {
       setSubmittingRiddle(false);
     }
   };
 
   const handleTaskSubmit = async (task) => {
+    if ((taskUnlockAtMs[task.id] || 0) > Date.now()) return;
     setSubmittingTaskId(task.id);
     try {
       const text = taskDrafts[task.id] ?? "";
@@ -227,6 +297,12 @@ export default function StudentAcademyPage() {
       setExpandedTaskIds((prev) => ({ ...prev, [task.id]: false }));
       await refreshActiveSession();
     } catch (err) {
+      const remCooldown = Number(
+        err.response?.data?.cooldown_remaining_seconds || err.response?.data?.retry_after_seconds || 0
+      );
+      if (err.response?.status === 429 && remCooldown > 0) {
+        setTaskUnlockAtMs((prev) => ({ ...prev, [task.id]: Date.now() + remCooldown * 1000 }));
+      }
       toast.error(err.response?.data?.message || "Impossible d'envoyer cette quête.");
     } finally {
       setSubmittingTaskId(null);
@@ -248,6 +324,10 @@ export default function StudentAcademyPage() {
       if (unlockedRes?.type === "debug_guide") {
         nextSession.debug_guides = (nextSession.debug_guides || []).map((g) =>
           g.id === unlockedRes.id ? unlockedRes : g
+        );
+      } else if (unlockedRes?.type === "session_doc") {
+        nextSession.session_docs = (nextSession.session_docs || []).map((d) =>
+          d.id === unlockedRes.id ? unlockedRes : d
         );
       } else if (unlockedRes?.type === "task_hint") {
         nextSession.tasks = (nextSession.tasks || []).map((t) =>
@@ -311,8 +391,11 @@ export default function StudentAcademyPage() {
     };
     const riddle = s.logic_riddle;
     const tasks = s.tasks || [];
+    const sessionDocs = s.session_docs || [];
     const sessionPct =
       progress.total_tasks > 0 ? Math.round((progress.validated_tasks / progress.total_tasks) * 100) : 0;
+    const riddleCooldownSec = Math.max(0, Math.ceil((riddleUnlockAtMs - nowMs) / 1000));
+    const riddleLocked = riddleCooldownSec > 0;
 
     return (
       <div className="p-4 sm:p-6 pb-24 space-y-6 max-w-5xl mx-auto">
@@ -333,6 +416,7 @@ export default function StudentAcademyPage() {
                 onClick={() => {
                   setSessionData(null);
                   setMemoOpen(false);
+                  setDocsOpen(false);
                   loadOverview();
                 }}
               >
@@ -360,6 +444,19 @@ export default function StudentAcademyPage() {
                 >
                   <BookOpen className="mr-1.5 h-4 w-4" />
                   Fiche Mémo (Gratuit)
+                </Button>
+              )}
+
+              {sessionDocs.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDocsOpen(true)}
+                  className="rounded-xl border-indigo-400 bg-indigo-50/80 text-indigo-900 hover:bg-indigo-100 font-bold dark:border-indigo-700 dark:bg-indigo-950/45 dark:text-indigo-200"
+                >
+                  <BookMarked className="mr-1.5 h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  Documentation (XP) ({sessionDocs.length})
                 </Button>
               )}
 
@@ -477,21 +574,41 @@ export default function StudentAcademyPage() {
               </motion.div>
             ) : (
               <div className="mt-4 space-y-3">
+                {riddleLocked && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-amber-400/80 bg-amber-100/80 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+                    <Clock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 animate-pulse" />
+                    <span>
+                      Pause obligatoire après 5 tentatives — réessaie dans{" "}
+                      <span className="font-mono text-sm">{formatMmSs(riddleCooldownSec)}</span>
+                    </span>
+                  </div>
+                )}
+
                 <form onSubmit={handleRiddleSubmit} className="flex flex-wrap gap-2">
                   <input
                     type="text"
                     value={riddleAnswer}
+                    disabled={riddleLocked || submittingRiddle}
                     onChange={(e) => setRiddleAnswer(e.target.value)}
-                    placeholder="Ta réponse rapide..."
-                    className="flex-1 min-w-[200px] rounded-xl border border-indigo-200 bg-background px-4 py-2.5 text-sm shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-indigo-800"
+                    placeholder={
+                      riddleLocked
+                        ? `Attends ${formatMmSs(riddleCooldownSec)} avant un nouvel essai...`
+                        : "Ta réponse rapide..."
+                    }
+                    className="flex-1 min-w-[200px] rounded-xl border border-indigo-200 bg-background px-4 py-2.5 text-sm shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 dark:border-indigo-800"
                   />
                   <Button
                     type="submit"
-                    disabled={submittingRiddle || !riddleAnswer.trim()}
+                    disabled={riddleLocked || submittingRiddle || !riddleAnswer.trim()}
                     className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5"
                   >
                     {submittingRiddle ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : riddleLocked ? (
+                      <>
+                        <Clock className="mr-1.5 h-3.5 w-3.5" />
+                        {formatMmSs(riddleCooldownSec)}
+                      </>
                     ) : (
                       <>
                         <Send className="mr-1.5 h-3.5 w-3.5" />
@@ -516,6 +633,15 @@ export default function StudentAcademyPage() {
                   )}
                 </form>
 
+                {!riddleLocked && (
+                  <div className="text-[11px] text-muted-foreground">
+                    Essais restants avant une pause d&apos;1 minute :{" "}
+                    <strong className="text-foreground">
+                      {riddleAttemptsRemaining}/{riddle.max_attempts_per_block || 5}
+                    </strong>
+                  </div>
+                )}
+
                 {/* Collapsible Hint */}
                 <AnimatePresence>
                   {showRiddleHint && (
@@ -532,7 +658,7 @@ export default function StudentAcademyPage() {
                   )}
                 </AnimatePresence>
 
-                {riddleFeedback && !riddleFeedback.ok && (
+                {riddleFeedback && !riddleFeedback.ok && !riddleLocked && (
                   <p className="text-xs font-semibold text-red-600 dark:text-red-400">
                     {riddleFeedback.message}
                   </p>
@@ -576,7 +702,13 @@ export default function StudentAcademyPage() {
                     const isValidated = st === "validated";
                     const isPending = st === "pending_review";
                     const needsRevision = st === "needs_revision";
+                    const isFraud = Boolean(sub?.is_fraud);
                     const isExpanded = Boolean(expandedTaskIds[task.id]);
+                    const taskCooldownSec = Math.max(
+                      0,
+                      Math.ceil(((taskUnlockAtMs[task.id] || 0) - nowMs) / 1000)
+                    );
+                    const taskCooldownActive = needsRevision && taskCooldownSec > 0;
 
                     return (
                       <motion.div
@@ -585,6 +717,8 @@ export default function StudentAcademyPage() {
                         className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 ${
                           isValidated
                             ? "border-emerald-300/80 bg-emerald-50/40 dark:border-emerald-800/80 dark:bg-emerald-950/20"
+                            : isFraud
+                            ? "border-red-400 bg-red-50/40 shadow-sm dark:border-red-800 dark:bg-red-950/20"
                             : needsRevision
                             ? "border-amber-400 bg-amber-50/40 shadow-sm dark:border-amber-700 dark:bg-amber-950/20"
                             : tier.cardCls
@@ -622,6 +756,8 @@ export default function StudentAcademyPage() {
                                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                 : isPending
                                 ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                                : isFraud
+                                ? "bg-red-600 text-white"
                                 : needsRevision
                                 ? "bg-amber-500/20 text-amber-800 dark:text-amber-200"
                                 : "bg-muted text-muted-foreground"
@@ -634,6 +770,10 @@ export default function StudentAcademyPage() {
                             ) : isPending ? (
                               <>
                                 <Clock className="h-3.5 w-3.5" /> En attente de validation
+                              </>
+                            ) : isFraud ? (
+                              <>
+                                <ShieldAlert className="h-3.5 w-3.5" /> Fraude (-{sub.fraud_penalty_xp} XP)
                               </>
                             ) : needsRevision ? (
                               <>
@@ -673,14 +813,39 @@ export default function StudentAcademyPage() {
                           onUnlocked={handleHelpUnlocked}
                         />
 
-                        {/* Highlighted Teacher Feedback */}
+                        {/* Highlighted Teacher Feedback (Red if Fraud, Amber if Revision) */}
                         {sub?.teacher_feedback && (
-                          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-400/70 bg-amber-100/70 p-3 text-xs sm:text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
-                            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                          <div
+                            className={`mt-3 flex items-start gap-2.5 rounded-xl border p-3 text-xs sm:text-sm ${
+                              isFraud
+                                ? "border-red-400/80 bg-red-100/80 text-red-950 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200"
+                                : "border-amber-400/70 bg-amber-100/70 text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+                            }`}
+                          >
+                            {isFraud ? (
+                              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                            ) : (
+                              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                            )}
                             <div>
-                              <span className="font-bold">Commentaire du professeur : </span>
+                              <span className="font-bold">
+                                {isFraud
+                                  ? `Fraude signalée (-${sub.fraud_penalty_xp} XP retranchés) : `
+                                  : "Commentaire du professeur : "}
+                              </span>
                               <span>{sub.teacher_feedback}</span>
                             </div>
+                          </div>
+                        )}
+
+                        {/* Mandatory 5-min revision cooldown banner */}
+                        {taskCooldownActive && (
+                          <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-amber-400/80 bg-amber-50/90 px-3.5 py-2.5 text-xs font-bold text-amber-950 dark:border-amber-700 dark:bg-amber-950/45 dark:text-amber-200">
+                            <Clock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 animate-pulse" />
+                            <span>
+                              Délai de relecture obligatoire (5 min) : prends le temps de corriger ton code. Nouvel envoi possible dans{" "}
+                              <span className="font-mono text-sm">{formatMmSs(taskCooldownSec)}</span>.
+                            </span>
                           </div>
                         )}
 
@@ -747,16 +912,22 @@ export default function StudentAcademyPage() {
                                   <Button
                                     type="button"
                                     size="sm"
-                                    disabled={submittingTaskId === task.id}
+                                    disabled={submittingTaskId === task.id || taskCooldownActive}
                                     onClick={() => handleTaskSubmit(task)}
-                                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60"
                                   >
                                     {submittingTaskId === task.id ? (
                                       <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                    ) : taskCooldownActive ? (
+                                      <Clock className="mr-1.5 h-3.5 w-3.5" />
                                     ) : (
                                       <Send className="mr-1.5 h-3.5 w-3.5" />
                                     )}
-                                    {needsRevision ? "Renvoyer la correction" : "Envoyer au professeur"}
+                                    {taskCooldownActive
+                                      ? `Disponible dans ${formatMmSs(taskCooldownSec)}`
+                                      : needsRevision
+                                      ? "Renvoyer la correction"
+                                      : "Envoyer au professeur"}
                                   </Button>
                                 </div>
                               </motion.div>
@@ -780,6 +951,17 @@ export default function StudentAcademyPage() {
           sessionTitle={s.title}
           orderIndex={s.order_index}
           content={s.student_memo}
+        />
+
+        {/* Slide-Over Paid Session Documentation Drawer (XP-unlocked syntax & tag reference) */}
+        <StudentSessionDocsDrawer
+          open={docsOpen}
+          onClose={() => setDocsOpen(false)}
+          sessionTitle={s.title}
+          orderIndex={s.order_index}
+          docs={sessionDocs}
+          studentXp={Number(levelStats?.xp_points || 0)}
+          onUnlocked={handleHelpUnlocked}
         />
 
         {/* Slide-Over Debug Center Drawer (XP-unlocked guides, gated by teacher) */}
@@ -815,6 +997,37 @@ export default function StudentAcademyPage() {
           <span>
             Ton accès à l’Académie Pratique est temporairement restreint par ton professeur. Toutes les séances sont verrouillées pour le moment.
           </span>
+        </div>
+      )}
+
+      {/* Fraud Penalties / Negative XP Alert */}
+      {(overview?.recent_penalties?.length > 0 || Number(levelStats?.xp_points || 0) < 0) && (
+        <div className="rounded-2xl border border-red-300/90 bg-red-50/85 p-4 space-y-2 text-red-950 dark:border-red-900 dark:bg-red-950/35 dark:text-red-200">
+          <div className="flex items-center gap-2 text-sm font-extrabold">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+            <span>
+              {Number(levelStats?.xp_points || 0) < 0
+                ? `Attention : ton solde XP est négatif (${levelStats.xp_points} XP) suite à une sanction de fraude.`
+                : "Historique récent de sanctions XP (fraude)"}
+            </span>
+          </div>
+          {overview?.recent_penalties?.length > 0 && (
+            <div className="space-y-1">
+              {overview.recent_penalties.slice(0, 3).map((p) => (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-background/70 px-3 py-1.5 text-xs"
+                >
+                  <span className="font-medium">
+                    {p.reason} {p.task_title ? `(${p.task_title})` : ""}
+                  </span>
+                  <span className="font-black text-red-600 dark:text-red-400">
+                    -{p.penalty_xp} XP · {p.created_at}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

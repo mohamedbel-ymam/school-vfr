@@ -554,6 +554,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::put('sessions/{session}/access',            [AcademyTeacherController::class, 'setSessionAccess']);
             Route::put('students/{student}/session-access',    [AcademyTeacherController::class, 'setStudentSessionAccess']);
             Route::patch('students/{student}/restriction',     [AcademyTeacherController::class, 'toggleStudentRestriction']);
+            Route::post('students/{student}/fraud-penalty',    [AcademyTeacherController::class, 'applyFraudPenalty']);
+            Route::get('students/{student}/penalties',         [AcademyTeacherController::class, 'studentPenalties']);
 
             // Phase 2 : Mode Séance en classe (Projecteur Énigme/Podium, Support Prof 15m, File de validation)
             Route::get('sessions/{session}/live',              [AcademyLiveController::class, 'live']);

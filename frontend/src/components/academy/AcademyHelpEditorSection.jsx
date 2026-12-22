@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  BookMarked,
   Eye,
   EyeOff,
   LifeBuoy,
@@ -22,6 +23,7 @@ const DEFAULT_HINT_XP = { 1: 10, 2: 15, 3: 20 };
 /**
  * Reusable CRUD editor for `academy_help_resources`:
  * - type="debug_guide" : Session-level Debug Center guides (attached to `sessionId`)
+ * - type="session_doc" : Paid targeted documentation cards for the session's tasks (attached to `sessionId`)
  * - type="task_hint"   : Progressive task hints Level 1/2/3 (attached to `taskId`)
  *
  * NOTE: Intentionally uses `<div>` instead of `<form>` so it can be embedded inside
@@ -34,6 +36,7 @@ export default function AcademyHelpEditorSection({
   onChanged,
 }) {
   const isHint = type === "task_hint";
+  const isDoc = type === "session_doc";
 
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
@@ -44,7 +47,7 @@ export default function AcademyHelpEditorSection({
   const [editingId, setEditingId] = useState(null);
   const [title, setTitle] = useState("");
   const [level, setLevel] = useState(1);
-  const [xpCost, setXpCost] = useState(10);
+  const [xpCost, setXpCost] = useState(isDoc ? 15 : 10);
   const [content, setContent] = useState("");
 
   const resetForm = useCallback(
@@ -58,11 +61,11 @@ export default function AcademyHelpEditorSection({
         setXpCost(DEFAULT_HINT_XP[nextLevel] ?? 15);
       } else {
         setLevel(1);
-        setXpCost(10);
+        setXpCost(isDoc ? 15 : 10);
       }
       setContent("");
     },
-    [isHint, items]
+    [isHint, isDoc, items]
   );
 
   const fetchItems = useCallback(async () => {
@@ -78,6 +81,8 @@ export default function AcademyHelpEditorSection({
         ? (res.data?.task_hints || []).filter(
             (h) => Number(h.academy_session_task_id) === Number(taskId)
           )
+        : isDoc
+        ? res.data?.session_docs || []
         : res.data?.debug_guides || [];
       setItems(list);
       if (!editingId) {
@@ -85,6 +90,8 @@ export default function AcademyHelpEditorSection({
           const nextLevel = Math.min(3, list.length + 1);
           setLevel(nextLevel);
           setXpCost(DEFAULT_HINT_XP[nextLevel] ?? 15);
+        } else {
+          setXpCost(isDoc ? 15 : 10);
         }
       }
     } catch (err) {
@@ -94,7 +101,7 @@ export default function AcademyHelpEditorSection({
     } finally {
       setLoading(false);
     }
-  }, [sessionId, taskId, isHint, editingId]);
+  }, [sessionId, taskId, isHint, isDoc, editingId]);
 
   useEffect(() => {
     setEditingId(null);
@@ -108,14 +115,14 @@ export default function AcademyHelpEditorSection({
     setEditingId(item.id);
     setTitle(item.title || "");
     setLevel(Number(item.level || 1));
-    setXpCost(Number(item.xp_cost ?? 10));
+    setXpCost(Number(item.xp_cost ?? (isDoc ? 15 : 10)));
     setContent(item.content || "");
     setPreview(false);
   };
 
   const handleSave = async () => {
     if (!title.trim() || !content.trim()) {
-      toast.error("Renseignez le titre et le contenu Markdown de l'aide.");
+      toast.error("Renseignez le titre et le contenu Markdown.");
       return;
     }
 
@@ -133,11 +140,21 @@ export default function AcademyHelpEditorSection({
 
       if (editingId) {
         await academyApi.updateHelpResource(editingId, payload);
-        toast.success(isHint ? "Indice mis à jour." : "Guide de débogage mis à jour.");
+        toast.success(
+          isHint
+            ? "Indice mis à jour."
+            : isDoc
+            ? "Fiche de documentation mise à jour."
+            : "Guide de débogage mis à jour."
+        );
       } else {
         await academyApi.createHelpResource(payload);
         toast.success(
-          isHint ? "Indice progressif ajouté !" : "Guide de débogage ajouté !"
+          isHint
+            ? "Indice progressif ajouté !"
+            : isDoc
+            ? "Fiche de documentation (XP) ajoutée !"
+            : "Guide de débogage ajouté !"
         );
       }
 
@@ -161,14 +178,14 @@ export default function AcademyHelpEditorSection({
     setDeletingId(item.id);
     try {
       await academyApi.deleteHelpResource(item.id);
-      toast.success("Ressource d'aide supprimée.");
+      toast.success("Ressource supprimée.");
       if (editingId === item.id) {
         resetForm();
       }
       await fetchItems();
       if (onChanged) await onChanged();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Impossible de supprimer cette aide.");
+      toast.error(err.response?.data?.message || "Impossible de supprimer cette ressource.");
     } finally {
       setDeletingId(null);
     }
@@ -179,6 +196,8 @@ export default function AcademyHelpEditorSection({
       <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-[11px] text-indigo-900 dark:border-indigo-900/70 dark:bg-indigo-950/35 dark:text-indigo-200">
         {isHint ? (
           <Lightbulb className="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+        ) : isDoc ? (
+          <BookMarked className="h-4 w-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
         ) : (
           <LifeBuoy className="h-4 w-4 shrink-0 mt-0.5 text-indigo-500" />
         )}
@@ -186,6 +205,10 @@ export default function AcademyHelpEditorSection({
           {isHint ? (
             <>
               <strong>Indices progressifs à XP</strong> : l'élève débloque l'Indice 1 avant le 2, puis le 3 (sans copier-coller la solution). Fermés par défaut jusqu'à votre ouverture en <em>Mode Séance</em>.
+            </>
+          ) : isDoc ? (
+            <>
+              <strong>Documentation ciblée de la séance (payante en XP)</strong> : fiches de syntaxe et d'utilisation adaptées aux quêtes (ex : balise <code>&lt;a&gt;</code> et attribut <code>href</code>). L'élève paie avec son crédit XP pour les consulter, dans l'Académie et l'Espace Informatique.
             </>
           ) : (
             <>
@@ -199,12 +222,14 @@ export default function AcademyHelpEditorSection({
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-5 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-          Chargement des aides...
+          Chargement des ressources...
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
           {isHint
             ? "Aucun indice configuré pour cette tâche. Ajoutez l'Indice 1 ci-dessous."
+            : isDoc
+            ? "Aucune fiche de documentation ciblée pour cette séance. Ajoutez-en une ci-dessous."
             : "Aucun guide de débogage configuré pour cette séance. Ajoutez votre premier guide ci-dessous."}
         </div>
       ) : (
@@ -273,9 +298,13 @@ export default function AcademyHelpEditorSection({
             {editingId
               ? isHint
                 ? "Modifier l'indice"
+                : isDoc
+                ? "Modifier la fiche de documentation"
                 : "Modifier le guide de débogage"
               : isHint
               ? "Ajouter un indice progressif"
+              : isDoc
+              ? "Ajouter une fiche de documentation (XP)"
               : "Ajouter un guide de débogage"}
           </div>
           <div className="flex items-center gap-2">
@@ -299,7 +328,7 @@ export default function AcademyHelpEditorSection({
           </div>
         </div>
 
-        <div className={`grid gap-2.5 ${isHint ? "grid-cols-1 sm:grid-cols-12" : "grid-cols-1 sm:grid-cols-12"}`}>
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <div className={isHint ? "sm:col-span-6" : "sm:col-span-9"}>
             <label className="block text-[11px] font-medium mb-1">Titre *</label>
             <input
@@ -309,6 +338,8 @@ export default function AcademyHelpEditorSection({
               placeholder={
                 isHint
                   ? "Ex: Indice 1 : Découper la logique en 3 cas"
+                  : isDoc
+                  ? "Ex: Balise <a> : créer des liens & usages de href"
                   : "Ex: Comprendre IndentationError en Python"
               }
               className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs"
@@ -370,6 +401,8 @@ export default function AcademyHelpEditorSection({
               placeholder={
                 isHint
                   ? "Donne une piste méthodologique sans copier-coller la solution complète..."
+                  : isDoc
+                  ? "### Syntaxe de la balise <a>\n```html\n<a href=\"https://exemple.com\">Texte du lien</a>\n```"
                   : "### Pourquoi cette erreur arrive ?\nExplique la cause et montre un mini exemple corrigé :\n```python\nif age >= 18:\n    print(\"Majeur\")\n```"
               }
               className="w-full rounded-lg border border-input bg-background px-2.5 py-2 font-mono text-xs"
@@ -394,6 +427,8 @@ export default function AcademyHelpEditorSection({
               ? "Mettre à jour"
               : isHint
               ? "Ajouter l'indice"
+              : isDoc
+              ? "Ajouter la fiche doc"
               : "Ajouter le guide"}
           </Button>
         </div>

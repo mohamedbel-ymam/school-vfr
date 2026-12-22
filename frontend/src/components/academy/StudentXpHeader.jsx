@@ -22,12 +22,13 @@ export default function StudentXpHeader({
   };
 
   const pct = Math.min(100, Math.max(0, Number(stats.progress_percent) || 0));
+  const isNegative = Boolean(stats.is_negative) || Number(stats.xp_points || 0) < 0;
 
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl ${
-        compact ? "p-4 sm:p-5" : "p-5 sm:p-6"
-      }`}
+      className={`relative overflow-hidden rounded-3xl border bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl ${
+        isNegative ? "border-red-500/45" : "border-indigo-500/25"
+      } ${compact ? "p-4 sm:p-5" : "p-5 sm:p-6"}`}
     >
       {/* Ambient decorative glow */}
       <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-indigo-500/20 blur-3xl" />
@@ -56,13 +57,29 @@ export default function StudentXpHeader({
 
         {/* Stat Badges */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-400/35 bg-amber-400/15 px-3.5 py-2 backdrop-blur-xs">
-            <Trophy className="h-4 w-4 text-amber-300" />
+          <div
+            className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2 backdrop-blur-xs ${
+              isNegative
+                ? "border-red-400/60 bg-red-500/25"
+                : "border-amber-400/35 bg-amber-400/15"
+            }`}
+          >
+            <Trophy className={`h-4 w-4 ${isNegative ? "text-red-300" : "text-amber-300"}`} />
             <div>
-              <div className="text-sm sm:text-base font-black leading-none text-amber-200">
+              <div
+                className={`text-sm sm:text-base font-black leading-none ${
+                  isNegative ? "text-red-200" : "text-amber-200"
+                }`}
+              >
                 {stats.xp_points} XP
               </div>
-              <div className="text-[10px] text-amber-100/75">Total gagné</div>
+              <div
+                className={`text-[10px] ${
+                  isNegative ? "text-red-100/90 font-semibold" : "text-amber-100/75"
+                }`}
+              >
+                {isNegative ? "Solde négatif (sanction)" : "Crédit XP"}
+              </div>
             </div>
           </div>
 
@@ -96,12 +113,16 @@ export default function StudentXpHeader({
       <div className="relative mt-4 space-y-1.5">
         <div className="flex items-center justify-between text-[11px] font-medium text-indigo-200/90">
           <span>
-            {stats.next_level_xp
+            {isNegative
+              ? "Rattrape ton solde négatif en validant honnêtement tes quêtes !"
+              : stats.next_level_xp
               ? `Prochain palier : Niveau ${stats.level + 1}`
               : "Rang maximal atteint !"}
           </span>
-          <span className="font-bold text-amber-200">
-            {stats.next_level_xp
+          <span className={`font-bold ${isNegative ? "text-red-300" : "text-amber-200"}`}>
+            {isNegative
+              ? `${stats.xp_points} XP (à remonter vers 0)`
+              : stats.next_level_xp
               ? `${stats.xp_points} / ${stats.next_level_xp} XP (${pct}%)`
               : `${stats.xp_points} XP · MAX`}
           </span>

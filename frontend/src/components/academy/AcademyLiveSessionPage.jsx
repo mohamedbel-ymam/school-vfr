@@ -331,6 +331,25 @@ export default function AcademyLiveSessionPage() {
     }
   };
 
+  const handleFraudSubmission = async (sub, feedback, baseXp) => {
+    setReviewingId(sub.id);
+    try {
+      const res = await academyApi.reviewSubmission(sub.id, {
+        decision: "fraud",
+        feedback,
+        base_xp: Number(baseXp) > 0 ? Number(baseXp) : undefined,
+      });
+      toast.error(res.data?.message || `Fraude enregistrée (-${(Number(baseXp) || sub.task_xp) * 2} XP).`);
+      await fetchLive(true);
+      return true;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Impossible d'enregistrer la fraude.");
+      return false;
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   if (loading && !liveData) {
     return (
       <div className="p-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -695,6 +714,7 @@ export default function AcademyLiveSessionPage() {
           reviewingId={reviewingId}
           onValidate={handleValidateSubmission}
           onReject={handleRejectSubmission}
+          onFraud={handleFraudSubmission}
         />
       )}
     </div>

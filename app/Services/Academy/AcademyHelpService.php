@@ -337,18 +337,21 @@ class AcademyHelpService
             }
         }
 
-        // Strict Teacher Help-Access Gate (default closed!)
-        $helpOpen = $resource->type === AcademyHelpResource::TYPE_TASK_HINT && $resource->academy_session_task_id
-            ? $this->isTaskHintsOpenForStudent($student, (int) $resource->academy_session_task_id)
-            : ($sessionId !== null ? $this->isDebugCenterOpenForStudent($student, $sessionId) : false);
+        // Strict Teacher Help-Access Gate (default closed for debug_guide & task_hint!)
+        // Targeted session documentation (`session_doc`) is always purchasable with XP whenever the session is unlocked.
+        if ($resource->type !== AcademyHelpResource::TYPE_SESSION_DOC) {
+            $helpOpen = $resource->type === AcademyHelpResource::TYPE_TASK_HINT && $resource->academy_session_task_id
+                ? $this->isTaskHintsOpenForStudent($student, (int) $resource->academy_session_task_id)
+                : ($sessionId !== null ? $this->isDebugCenterOpenForStudent($student, $sessionId) : false);
 
-        if (!$helpOpen) {
-            abort(
-                response()->json([
-                    'message' => 'Aide non ouverte par le professeur',
-                    'code'    => 'help_access_closed',
-                ], 403)
-            );
+            if (!$helpOpen) {
+                abort(
+                    response()->json([
+                        'message' => 'Aide non ouverte par le professeur',
+                        'code'    => 'help_access_closed',
+                    ], 403)
+                );
+            }
         }
 
         return DB::transaction(function () use ($student, $resource) {

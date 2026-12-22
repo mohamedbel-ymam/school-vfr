@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X, Save, Brain, Presentation, BookOpen, LifeBuoy } from "lucide-react";
+import { X, Save, Brain, Presentation, BookOpen, LifeBuoy, BookMarked } from "lucide-react";
 import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
@@ -169,6 +169,7 @@ export default function AcademySessionEditorModal({ trackId, session, open, onCl
             { id: "riddle", label: "Énigme Logique (5 min)", Icon: Brain },
             { id: "guide", label: "Support Prof Privé (15 min)", Icon: Presentation },
             { id: "memo", label: "Fiche Mémo Élève", Icon: BookOpen },
+            { id: "docs", label: "Documentation (XP)", Icon: BookMarked },
             { id: "debug", label: "Aides & Débogage (XP)", Icon: LifeBuoy },
           ].map(({ id, label, Icon }) => (
             <button
@@ -352,6 +353,20 @@ export default function AcademySessionEditorModal({ trackId, session, open, onCl
                 className="w-full rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs"
               />
             </div>
+          )}
+
+          {tab === "docs" && (
+            session?.id ? (
+              <AcademyHelpEditorSection
+                type="session_doc"
+                sessionId={session.id}
+                onChanged={onSaved}
+              />
+            ) : (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                Enregistrez d'abord cette séance pour lui associer des fiches de documentation payantes (XP).
+              </div>
+            )
           )}
 
           {tab === "debug" && (

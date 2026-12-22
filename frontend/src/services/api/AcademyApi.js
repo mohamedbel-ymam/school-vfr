@@ -32,6 +32,10 @@ export const academyApi = {
     axiosClient.put(`/academy/teacher/students/${studentId}/session-access`, payload),
   toggleStudentRestriction: (studentId, restricted) =>
     axiosClient.patch(`/academy/teacher/students/${studentId}/restriction`, { restricted }),
+  applyFraudPenalty: (studentId, payload) =>
+    axiosClient.post(`/academy/teacher/students/${studentId}/fraud-penalty`, payload),
+  getStudentPenalties: (studentId) =>
+    axiosClient.get(`/academy/teacher/students/${studentId}/penalties`),
 
   // -------- Teacher Live Mode (Phase 2) --------
   getLiveSession: (sessionId, params = {}) =>

@@ -109,6 +109,8 @@ class AcademyLiveController extends Controller
                 'status'           => $sub->status,
                 'submission_text'  => $sub->submission_text,
                 'teacher_feedback' => $sub->teacher_feedback,
+                'is_fraud'         => (bool) $sub->is_fraud,
+                'fraud_penalty_xp' => (int) ($sub->fraud_penalty_xp ?? 0),
                 'xp_awarded'       => (int) $sub->xp_awarded,
                 'hints_used_count' => $hintsUsedMap[$hintKey] ?? 0,
                 'submitted_at'     => optional($sub->submitted_at)->toIso8601String(),
@@ -203,18 +205,22 @@ class AcademyLiveController extends Controller
     }
 
     /**
-     * 1-click teacher validation (+immediate XP) or send back with comment (`needs_revision`).
+     * 1-click teacher validation (+immediate XP), send back with comment (5-min cooldown),
+     * or fraud sanction (-2x XP, negative balance allowed + 5-min cooldown).
      */
     public function reviewSubmission(Request $request, AcademyTaskSubmission $submission): JsonResponse
     {
         $data = $request->validate([
-            'decision' => ['required', 'string', 'in:validate,reject'],
+            'decision' => ['required', 'string', 'in:validate,reject,fraud'],
             'feedback' => ['nullable', 'string', 'max:2000'],
+            'base_xp'  => ['nullable', 'integer', 'min:5', 'max:1000'],
         ]);
 
-        if ($data['decision'] === 'reject' && trim((string) ($data['feedback'] ?? '')) === '') {
+        if (in_array($data['decision'], ['reject', 'fraud'], true) && trim((string) ($data['feedback'] ?? '')) === '') {
             return response()->json([
-                'message' => 'Veuillez saisir un court commentaire pour expliquer à l\'élève quoi corriger.',
+                'message' => $data['decision'] === 'fraud'
+                    ? 'Veuillez indiquer le motif de la fraude.'
+                    : 'Veuillez saisir un court commentaire pour expliquer à l\'élève quoi corriger.',
             ], 422);
         }
 
@@ -222,14 +228,20 @@ class AcademyLiveController extends Controller
             $submission,
             $request->user(),
             $data['decision'],
-            $data['feedback'] ?? null
+            $data['feedback'] ?? null,
+            isset($data['base_xp']) ? (int) $data['base_xp'] : null
         );
 
-        $msg = $data['decision'] === 'validate'
-            ? ($result['xp_delta'] > 0
+        if ($data['decision'] === 'validate') {
+            $msg = $result['xp_delta'] > 0
                 ? "Tâche validée ! +{$result['xp_delta']} XP attribués à l'élève."
-                : "Tâche déjà validée (XP déjà attribués).")
-            : "Tâche renvoyée à l'élève avec votre commentaire.";
+                : 'Tâche déjà validée (XP déjà attribués).';
+        } elseif ($data['decision'] === 'fraud') {
+            $deducted = abs((int) ($result['xp_delta'] ?? 0));
+            $msg = "Fraude signalée ! -{$deducted} XP (×2) retranchés. Nouveau solde : {$result['student_xp']} XP.";
+        } else {
+            $msg = "Tâche renvoyée à l'élève avec votre commentaire (délai de relecture de 5 min activé).";
+        }
 
         return response()->json([
             'message' => $msg,

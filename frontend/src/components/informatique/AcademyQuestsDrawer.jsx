@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  BookMarked,
   BookOpen,
   CheckCircle2,
   Crown,
@@ -8,9 +9,11 @@ import {
   Loader2,
   Lock,
   Trophy,
+  Unlock,
   X,
   Zap,
 } from "lucide-react";
+import { toast } from "sonner";
 import { academyApi } from "../../services/api/AcademyApi";
 import { Button } from "../ui/button";
 import SimpleMarkdownBlock from "../academy/SimpleMarkdownBlock";
@@ -34,9 +37,9 @@ const TIER_BADGE = {
 };
 
 /**
- * Tiroir latéral rapide permettant à l'élève de consulter l'énoncé de ses quêtes
- * et la Fiche Mémo de l'Académie tout en codant dans l'Espace Informatique,
- * sans quitter l'éditeur ni perdre son travail.
+ * Tiroir latéral rapide permettant à l'élève de consulter l'énoncé de ses quêtes,
+ * la Fiche Mémo ET la Documentation ciblée payante en XP directement depuis
+ * l'Espace Informatique sans quitter l'éditeur ni perdre son travail.
  */
 export default function AcademyQuestsDrawer({ open, onClose }) {
   const [loadingTracks, setLoadingTracks] = useState(false);
@@ -44,7 +47,10 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sessionData, setSessionData] = useState(null);
-  const [viewMode, setViewMode] = useState("quests"); // quests | memo
+  const [studentXp, setStudentXp] = useState(0);
+  const [viewMode, setViewMode] = useState("quests"); // quests | docs | memo
+  const [confirmDocId, setConfirmDocId] = useState(null);
+  const [unlockingDocId, setUnlockingDocId] = useState(null);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -56,6 +62,9 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
         if (!alive) return;
         const list = res.data?.tracks || [];
         setTracks(list);
+        if (res.data?.level_stats?.xp_points !== undefined) {
+          setStudentXp(Number(res.data.level_stats.xp_points));
+        }
 
         // Auto-select first unlocked session if none selected yet
         if (!selectedSessionId) {
@@ -83,10 +92,15 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
     if (!open || !selectedSessionId) return undefined;
     let alive = true;
     setLoadingSession(true);
+    setConfirmDocId(null);
     academyApi
       .studentSession(selectedSessionId)
       .then((res) => {
-        if (alive) setSessionData(res.data?.session || null);
+        if (!alive) return;
+        setSessionData(res.data?.session || null);
+        if (res.data?.level_stats?.xp_points !== undefined) {
+          setStudentXp(Number(res.data.level_stats.xp_points));
+        }
       })
       .catch(() => {
         if (alive) setSessionData(null);
@@ -99,6 +113,39 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
     };
   }, [open, selectedSessionId]);
 
+  const handleUnlockDoc = async (doc) => {
+    setUnlockingDocId(doc.id);
+    try {
+      const res = await academyApi.unlockHelpResource(doc.id);
+      const data = res.data?.data;
+      toast.success(res.data?.message || "Documentation débloquée !");
+      setConfirmDocId(null);
+      if (data?.level_stats?.xp_points !== undefined) {
+        setStudentXp(Number(data.level_stats.xp_points));
+      }
+      if (data?.resource) {
+        setSessionData((prev) =>
+          prev
+            ? {
+                ...prev,
+                session_docs: (prev.session_docs || []).map((d) =>
+                  d.id === data.resource.id ? data.resource : d
+                ),
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      const msg =
+        err.response?.data?.errors?.xp?.[0] ||
+        err.response?.data?.message ||
+        "Impossible de débloquer cette documentation.";
+      toast.error(msg);
+    } finally {
+      setUnlockingDocId(null);
+    }
+  };
+
   if (!open) return null;
 
   const unlockedSessions = tracks.flatMap((t) =>
@@ -106,6 +153,8 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
       .filter((s) => s.unlocked)
       .map((s) => ({ ...s, trackTitle: t.title }))
   );
+
+  const sessionDocs = sessionData?.session_docs || [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]">
@@ -118,22 +167,32 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold truncate">
-                Quêtes & Mémo — Académie Pratique
+                Quêtes & Docs — Académie Pratique
               </h3>
               <p className="text-[11px] text-indigo-200/80 truncate">
-                Lis ta consigne ici, code dans l&apos;éditeur puis copie-colle !
+                Lis ta consigne ou achète une fiche de syntaxe (XP) sans quitter l&apos;éditeur !
               </p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-black ${
+                studentXp < 0
+                  ? "bg-red-500/30 text-red-200 border border-red-400/40"
+                  : "bg-amber-400/20 text-amber-200 border border-amber-400/30"
+              }`}
+              title="Ton solde XP actuel"
+            >
+              <Trophy className="h-3 w-3" />
+              {studentXp} XP
+            </span>
             <a
               href="/élève/academie"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
+              className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-bold text-white transition"
               title="Ouvrir l'Académie dans un nouvel onglet pour soumettre"
             >
-              Ouvrir
               <ExternalLink className="h-3 w-3" />
             </a>
             <Button
@@ -148,7 +207,7 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
           </div>
         </div>
 
-        {/* Session Selector + Quests/Memo toggle */}
+        {/* Session Selector + Quests/Docs/Memo toggle */}
         <div className="border-b border-border bg-muted/30 px-4 py-2.5 space-y-2">
           {loadingTracks ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
@@ -174,11 +233,11 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
                 ))}
               </select>
 
-              <div className="flex gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setViewMode("quests")}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
                     viewMode === "quests"
                       ? "bg-indigo-600 text-white"
                       : "bg-background border border-border text-muted-foreground hover:text-foreground"
@@ -189,15 +248,27 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setViewMode("docs")}
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                    viewMode === "docs"
+                      ? "bg-indigo-600 text-white"
+                      : "bg-background border border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <BookMarked className="h-3.5 w-3.5" />
+                  Docs ({sessionDocs.length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setViewMode("memo")}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
                     viewMode === "memo"
                       ? "bg-indigo-600 text-white"
                       : "bg-background border border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  Fiche Mémo
+                  Mémo
                 </button>
               </div>
             </>
@@ -222,6 +293,106 @@ export default function AcademyQuestsDrawer({ open, onClose }) {
               <p className="text-xs text-muted-foreground text-center py-8">
                 Aucune fiche mémo pour cette séance.
               </p>
+            )
+          ) : viewMode === "docs" ? (
+            sessionDocs.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-8">
+                Aucune documentation ciblée pour cette séance.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/60 p-2.5 text-[11px] text-indigo-950 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                  Documentation ciblée sur les balises et fonctions de la séance (payante avec ton crédit XP).
+                </div>
+                {sessionDocs.map((doc) => {
+                  const unlocked = Boolean(doc.is_unlocked);
+                  const cost = Number(doc.xp_cost || 0);
+                  const canAfford = studentXp >= cost;
+                  const isConfirming = confirmDocId === doc.id;
+                  const isBusy = unlockingDocId === doc.id;
+
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                        unlocked
+                          ? "border-emerald-300/80 bg-emerald-50/25 dark:border-emerald-800/70 dark:bg-emerald-950/15"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span
+                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
+                              unlocked
+                                ? "bg-emerald-500/15 text-emerald-600"
+                                : "bg-indigo-500/15 text-indigo-600"
+                            }`}
+                          >
+                            {unlocked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-foreground">{doc.title}</div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {unlocked ? "Débloquée" : `Coût : ${cost} XP`}
+                            </div>
+                          </div>
+                        </div>
+
+                        {!unlocked && !isConfirming && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!canAfford || isBusy}
+                            onClick={() => setConfirmDocId(doc.id)}
+                            className="h-7 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                          >
+                            -{cost} XP
+                          </Button>
+                        )}
+                      </div>
+
+                      {!unlocked && !canAfford && (
+                        <p className="text-[11px] text-muted-foreground">
+                          XP insuffisants ({studentXp}/{cost} XP).
+                        </p>
+                      )}
+
+                      {!unlocked && isConfirming && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-300 bg-indigo-50/80 p-2 text-[11px] dark:border-indigo-700 dark:bg-indigo-950/40">
+                          <span className="font-semibold">Dépenser {cost} XP ?</span>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[11px]"
+                              onClick={() => setConfirmDocId(null)}
+                            >
+                              Non
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => handleUnlockDoc(doc)}
+                              className="h-6 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                            >
+                              {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "Oui"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {unlocked && doc.content && (
+                        <div className="border-t border-border/60 pt-2.5">
+                          <SimpleMarkdownBlock content={doc.content} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )
           ) : (
             (sessionData.tasks || []).map((task) => {
