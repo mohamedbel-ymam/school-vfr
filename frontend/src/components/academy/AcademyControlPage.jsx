@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Trophy,
   Unlock,
   Zap,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import AcademyTaskEditorModal from "./AcademyTaskEditorModal";
 import AcademySessionEditorModal from "./AcademySessionEditorModal";
 import AcademyStudentDrawer from "./AcademyStudentDrawer";
+import AcademyLeaderboardSection from "./AcademyLeaderboardSection";
 import SessionLockSwitch from "./teacher/SessionLockSwitch";
 import StudentQuickPanel from "./teacher/StudentQuickPanel";
 import InformatiqueAccessManagerModal from "../informatique/InformatiqueAccessManagerModal";
@@ -35,9 +37,22 @@ import InformatiqueAccessManagerModal from "../informatique/InformatiqueAccessMa
 export default function AcademyControlPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const basePath = location.pathname.startsWith("/enseignant")
     ? "/enseignant/academie"
     : "/admin/academie";
+
+  const [pageSection, setPageSection] = useState(
+    searchParams.get("tab") === "classements" ? "classements" : "control"
+  );
+
+  const switchSection = (next) => {
+    setPageSection(next);
+    const params = new URLSearchParams(searchParams);
+    if (next === "classements") params.set("tab", "classements");
+    else params.delete("tab");
+    setSearchParams(params, { replace: true });
+  };
 
   const [loadingCtx, setLoadingCtx] = useState(true);
   const [loadingMatrix, setLoadingMatrix] = useState(false);
@@ -316,7 +331,46 @@ export default function AcademyControlPage() {
             </Button>
           </div>
         </div>
+
+        {/* Top-Level Section Switcher: Pilotage & Séances | Classements */}
+        <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+          <button
+            type="button"
+            onClick={() => switchSection("control")}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
+              pageSection === "control"
+                ? "bg-white text-slate-950 shadow-sm"
+                : "bg-white/10 text-indigo-100 hover:bg-white/15"
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            Pilotage & Séances
+          </button>
+          <button
+            type="button"
+            onClick={() => switchSection("classements")}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
+              pageSection === "classements"
+                ? "bg-amber-400 text-slate-950 shadow-sm"
+                : "bg-white/10 text-amber-200 hover:bg-white/15"
+            }`}
+          >
+            <Trophy className="h-4 w-4" />
+            Classements (Groupes · Classes · Étudiants)
+          </button>
+        </div>
       </div>
+
+      {/* SECTION CLASSEMENTS (ADMIN & PROF INFORMATIQUE) */}
+      {pageSection === "classements" && (
+        <AcademyLeaderboardSection
+          defaultDegreeId={selectedDegreeId}
+          defaultGroupId={selectedGroupId}
+        />
+      )}
+
+      {pageSection === "control" && (
+      <>
 
       {/* Inline New Track Form */}
       {newTrackOpen && (
@@ -710,6 +764,8 @@ export default function AcademyControlPage() {
             />
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* Modals & Animated Student Control Drawer */}

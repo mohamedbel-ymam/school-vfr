@@ -19,6 +19,7 @@ import {
   Sparkles,
   CheckCheck,
   GraduationCap,
+  Gamepad2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -46,6 +47,7 @@ import {
   ChartTooltip,
 } from "../dashboard/DashboardPrimitives";
 import UpcomingNotificationsBanner from "../notifications/UpcomingNotificationsBanner.jsx";
+import AcademyLeaderboardSection from "../academy/AcademyLeaderboardSection";
 
 const SUBJECT_LABELS = {
   physics: "Physique",
@@ -233,12 +235,29 @@ export default function TeacherDashboard() {
                 </Link>
               </Button>
             )}
+            {Boolean(user?.can_access_informatique) && (
+              <Button asChild size="sm" variant="secondary" className="rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white border border-indigo-300/30">
+                <Link to="/enseignant/academie?tab=classements">
+                  <Gamepad2 className="h-3.5 w-3.5 mr-1.5" />
+                  Académie Pratique
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       {/* UPCOMING NOTIFICATIONS ONLY (PAST ARCHIVED IN BELL) */}
       <UpcomingNotificationsBanner />
+
+      {/* ACADEMY LEADERBOARD FOR INFORMATIQUE TEACHER (GROUPS · CLASSES · ALL STUDENTS) */}
+      {Boolean(user?.can_access_informatique) && (
+        <AcademyLeaderboardSection
+          compact
+          actionTo="/enseignant/academie?tab=classements"
+          actionLabel="Section Classements"
+        />
+      )}
 
       {/* KPI ROW */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

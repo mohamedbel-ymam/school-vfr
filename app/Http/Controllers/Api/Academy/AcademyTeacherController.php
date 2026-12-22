@@ -12,6 +12,7 @@ use App\Models\Group;
 use App\Models\User;
 use App\Services\Academy\AcademyAccessService;
 use App\Services\Academy\AcademyGamificationService;
+use App\Services\Academy\AcademyLeaderboardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -21,8 +22,22 @@ class AcademyTeacherController extends Controller
 {
     public function __construct(
         protected AcademyAccessService $accessService,
-        protected AcademyGamificationService $gamification
+        protected AcademyGamificationService $gamification,
+        protected AcademyLeaderboardService $leaderboardService
     ) {}
+
+    /**
+     * Complete Academy XP leaderboards (Groups, Classes/Degrees, and All Students).
+     */
+    public function leaderboard(Request $request): JsonResponse
+    {
+        $degreeId = $request->integer('degree_id') ?: null;
+        $groupId  = $request->integer('group_id') ?: null;
+
+        return response()->json(
+            $this->leaderboardService->build($degreeId, $groupId)
+        );
+    }
 
     /**
      * Context for the Teacher Academy Control Dashboard:
@@ -426,6 +441,7 @@ class AcademyTeacherController extends Controller
 
         return response()->json([
             'student_xp' => (int) $student->academy_xp_points,
+            'penalties'  => $penalties,
             'data'       => $penalties,
         ]);
     }

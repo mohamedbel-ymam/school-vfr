@@ -531,7 +531,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     Route::prefix('academy/teacher')
         ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
         ->group(function () {
-            Route::get('context', [AcademyTeacherController::class, 'context']);
+            Route::get('context',     [AcademyTeacherController::class, 'context']);
+            Route::get('leaderboard', [AcademyTeacherController::class, 'leaderboard']);
 
             // Parcours (Tracks)
             Route::get('tracks',                 [AcademyTeacherController::class, 'listTracks']);

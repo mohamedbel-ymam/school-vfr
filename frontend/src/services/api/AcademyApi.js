@@ -3,6 +3,8 @@ import { axiosClient } from "../../api/axios";
 export const academyApi = {
   // -------- Teacher / Admin (Phase 1) --------
   getContext: () => axiosClient.get("/academy/teacher/context"),
+  getLeaderboard: (params = {}) =>
+    axiosClient.get("/academy/teacher/leaderboard", { params }),
 
   listTracks: () => axiosClient.get("/academy/teacher/tracks"),
   createTrack: (payload) => axiosClient.post("/academy/teacher/tracks", payload),
