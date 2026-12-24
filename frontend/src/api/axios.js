@@ -25,7 +25,7 @@ function resolveBaseURL() {
 
   return typeof window !== "undefined"
     ? window.location.origin
-    : "https://school-vfr.onrender.com";
+    : "https://takwaetablissement.com";
 }
 
 export const API_BASE = resolveBaseURL();
@@ -38,8 +38,8 @@ export function resolveMediaUrl(url) {
   if (!url) return "";
   let clean = String(url).trim();
   clean = clean.replace(
-    /^https?:\/\/api\.school-vfr\.onrender\.com/i,
-    "https://school-vfr.onrender.com"
+    /^https?:\/\/(api\.|www\.)?school-vfr\.onrender\.com/i,
+    API_BASE
   );
   if (/^https?:\/\//i.test(clean)) {
     return clean;
