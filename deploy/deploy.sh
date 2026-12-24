@@ -15,7 +15,7 @@ git fetch origin "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
 echo ">>> [2/7] Installation des dépendances PHP (Composer --no-dev)..."
-composer install --no-dev --optimize-autoloader --no-interaction
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
 
 echo ">>> [3/7] Build du frontend React 19 / Vite 6..."
 npm --prefix frontend ci --no-audit --no-fund
