@@ -9,6 +9,7 @@ APP_DIR="/var/www/takwa-school"
 BRANCH="${1:-master}"
 
 cd "$APP_DIR"
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 
 echo ">>> [1/7] Récupération du code (branche: $BRANCH)..."
 git fetch origin "$BRANCH"
