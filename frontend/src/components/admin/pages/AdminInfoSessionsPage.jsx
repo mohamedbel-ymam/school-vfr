@@ -31,7 +31,11 @@ import {
   Mail,
   Smartphone,
   UserPlus,
+  QrCode,
+  Maximize2,
+  Download,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { AdminInfoSessionApi } from "@/services/api/InfoSessionApi.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,8 +57,10 @@ function formatCodeSpaced(code) {
   return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
 
+const SITE_HOME_URL = "https://takwaetablissement.com";
+
 /* ============================================================================
- * LIVE 60-SECOND ROLLING CODE BANNER
+ * LIVE 60-SECOND ROLLING CODE BANNER + CLASSROOM QR CODE
  * ============================================================================ */
 function RollingCodeWidget() {
   const [codeData, setCodeData] = useState(null);
@@ -63,7 +69,15 @@ function RollingCodeWidget() {
   const [loading, setLoading] = useState(true);
   const [rotating, setRotating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [qrTarget, setQrTarget] = useState("home"); // home | inscription
+  const [projectorOpen, setProjectorOpen] = useState(false);
+  const qrContainerRef = useRef(null);
   const autoRotateLockRef = useRef(false);
+
+  const qrUrl =
+    qrTarget === "inscription"
+      ? `${SITE_HOME_URL}/seance-informatique`
+      : SITE_HOME_URL;
 
   const fetchActiveCode = useCallback(async (opts = {}) => {
     try {
@@ -138,14 +152,32 @@ function RollingCodeWidget() {
     }
   };
 
-  const handleCopyPublicLink = async () => {
-    const url = `${window.location.origin}/seance-informatique`;
+  const handleCopyPublicLink = async (urlToCopy = qrUrl) => {
     try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Lien public /seance-informatique copié.");
+      await navigator.clipboard.writeText(urlToCopy);
+      toast.success(`Lien copié : ${urlToCopy}`);
     } catch {
       toast.error("Copie impossible.");
     }
+  };
+
+  const handleDownloadQrSvg = () => {
+    const svg = qrContainerRef.current?.querySelector("svg");
+    if (!svg) return;
+    const serialized = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download =
+      qrTarget === "inscription"
+        ? "qr-takwaetablissement-inscription.svg"
+        : "qr-takwaetablissement-accueil.svg";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success("QR Code téléchargé (SVG prêt à imprimer).");
   };
 
   const ttl = Number(codeData?.ttl_seconds || 60);
@@ -153,79 +185,286 @@ function RollingCodeWidget() {
   const isRevoked = Boolean(codeData?.revoked_at);
 
   return (
-    <div className="rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white p-6 shadow-lg">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-indigo-500/25 text-indigo-200 border border-indigo-400/30 gap-1.5">
-              <KeyRound className="h-3.5 w-3.5" /> Code Tournant 60s
-            </Badge>
-            <Badge className="bg-white/10 text-slate-200 border border-white/15">
-              Utilisations : {codeData?.used_count ?? 0}
-            </Badge>
-            {codeData?.single_use && (
-              <Badge className="bg-amber-500/20 text-amber-200 border border-amber-400/30">
-                Usage unique actif
+    <>
+      <div className="rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white p-6 shadow-lg">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+          {/* Left: Info & Controls */}
+          <div className="space-y-2 flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="bg-indigo-500/25 text-indigo-200 border border-indigo-400/30 gap-1.5">
+                <KeyRound className="h-3.5 w-3.5" /> Code Tournant 60s
               </Badge>
-            )}
+              <Badge className="bg-white/10 text-slate-200 border border-white/15">
+                Utilisations : {codeData?.used_count ?? 0}
+              </Badge>
+              {codeData?.single_use && (
+                <Badge className="bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                  Usage unique actif
+                </Badge>
+              )}
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+              Code d'accès & QR Code — « Séance d'informatique »
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
+              Faites scanner le QR Code pour ouvrir <strong>takwaetablissement.com</strong> puis dictez ou projetez ce code valable{" "}
+              <strong>{ttl} secondes</strong> (+{codeData?.grace_seconds ?? 5}s de tolérance réseau).
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={singleUse}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setSingleUse(next);
+                    handleRotate(next);
+                  }}
+                  className="rounded border-white/30 bg-white/10"
+                />
+                Usage unique (1 utilisation)
+              </label>
+              <button
+                type="button"
+                onClick={() => handleCopyPublicLink(`${SITE_HOME_URL}/seance-informatique`)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-300 hover:text-indigo-200 underline underline-offset-2"
+              >
+                Copier /seance-informatique <ExternalLink className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setProjectorOpen(true)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
+              >
+                <Maximize2 className="h-3 w-3" /> Mode Projecteur (QR + Code)
+              </button>
+            </div>
           </div>
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight">
-            Code d'accès — Page publique « Séance d'informatique »
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-            Projetez ou dictez ce code aux étudiants autorisés. Il expire automatiquement toutes les{" "}
-            <strong>{ttl} secondes</strong> (+{codeData?.grace_seconds ?? 5}s de tolérance réseau).
-          </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={singleUse}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setSingleUse(next);
-                  handleRotate(next);
-                }}
-                className="rounded border-white/30 bg-white/10"
-              />
-              Révoquer automatiquement après 1 utilisation (usage unique)
-            </label>
-            <button
-              type="button"
-              onClick={handleCopyPublicLink}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-300 hover:text-indigo-200 underline underline-offset-2"
-            >
-              Copier le lien public <ExternalLink className="h-3 w-3" />
-            </button>
+
+          {/* Right: QR Code + Rolling Code Display + Actions */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+            {/* Scannable Website QR Card */}
+            <div className="flex items-center gap-3 rounded-2xl bg-black/35 border border-white/15 p-3">
+              <button
+                type="button"
+                onClick={() => setProjectorOpen(true)}
+                title="Cliquer pour agrandir en mode projecteur"
+                ref={qrContainerRef}
+                className="shrink-0 rounded-xl bg-white p-2 shadow-sm hover:scale-[1.03] transition-transform cursor-pointer"
+              >
+                <QRCodeSVG
+                  value={qrUrl}
+                  size={104}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#0f172a"
+                />
+              </button>
+              <div className="space-y-1.5 min-w-[140px]">
+                <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                  <QrCode className="h-3.5 w-3.5" /> Scanner pour entrer
+                </div>
+                <div className="text-xs font-mono font-bold text-white break-all">
+                  {qrTarget === "home" ? "takwaetablissement.com" : "takwaetablissement.com/seance-informatique"}
+                </div>
+                <div className="flex gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setQrTarget("home")}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      qrTarget === "home"
+                        ? "bg-sky-500 text-white"
+                        : "bg-white/10 text-slate-300 hover:bg-white/20"
+                    }`}
+                  >
+                    Accueil
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrTarget("inscription")}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      qrTarget === "inscription"
+                        ? "bg-sky-500 text-white"
+                        : "bg-white/10 text-slate-300 hover:bg-white/20"
+                    }`}
+                  >
+                    Inscription
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setProjectorOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200"
+                  >
+                    <Maximize2 className="h-3 w-3" /> Agrandir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadQrSvg}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+                  >
+                    <Download className="h-3 w-3" /> SVG
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Rolling 60s Code Box */}
+            <div className="rounded-2xl bg-black/40 border border-white/15 px-6 py-4 min-w-[220px] text-center space-y-2">
+              {loading ? (
+                <div className="py-3 flex justify-center">
+                  <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
+                </div>
+              ) : isRevoked ? (
+                <div className="space-y-1">
+                  <div className="font-mono text-2xl font-extrabold tracking-widest text-rose-400 line-through">
+                    {formatCodeSpaced(codeData?.code)}
+                  </div>
+                  <div className="text-xs font-semibold text-rose-300">CODE RÉVOQUÉ</div>
+                </div>
+              ) : (
+                <>
+                  <div className="font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.2em] text-emerald-300">
+                    {formatCodeSpaced(codeData?.code)}
+                  </div>
+                  <div className="flex items-center justify-center gap-2 text-xs text-slate-300">
+                    <Clock className="h-3.5 w-3.5 text-amber-300" />
+                    <span>
+                      Renouvellement dans <strong className="font-mono text-white">{formatCountdown(secondsLeft)}</strong>
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-700 ${
+                        secondsLeft > 15 ? "bg-emerald-400" : "bg-amber-400"
+                      }`}
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex sm:flex-col gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleCopyCode}
+                disabled={!codeData?.code || isRevoked}
+                className="rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 gap-1.5"
+              >
+                {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
+                Copier
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleRotate(singleUse)}
+                disabled={rotating}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+              >
+                <RefreshCw className={`h-4 w-4 ${rotating ? "animate-spin" : ""}`} />
+                Nouveau code
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleRevoke}
+                disabled={!codeData?.id || isRevoked}
+                className="rounded-xl gap-1.5"
+              >
+                <Ban className="h-4 w-4" />
+                Révoquer
+              </Button>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Code Display + Countdown + Actions */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-          <div className="rounded-2xl bg-black/40 border border-white/15 px-6 py-4 min-w-[230px] text-center space-y-2">
-            {loading ? (
-              <div className="py-3 flex justify-center">
-                <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
+      {/* Classroom Projector Dialog (Large QR Code + Live 60s Code) */}
+      <Dialog open={projectorOpen} onOpenChange={setProjectorOpen}>
+        <DialogContent className="max-w-3xl bg-slate-950 text-white border-indigo-500/30">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-between gap-2 text-lg font-extrabold text-white">
+              <span className="inline-flex items-center gap-2">
+                <QrCode className="h-5 w-5 text-sky-400" />
+                Mode Projecteur — Accès Étudiants Établissement Takwa
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center py-4">
+            {/* Giant Scannable QR */}
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-5">
+              <div className="rounded-2xl bg-white p-4 shadow-xl">
+                <QRCodeSVG
+                  value={qrUrl}
+                  size={250}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#0f172a"
+                />
               </div>
-            ) : isRevoked ? (
-              <div className="space-y-1">
-                <div className="font-mono text-2xl font-extrabold tracking-widest text-rose-400 line-through">
+              <div className="text-center space-y-1">
+                <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                  1. Scannez avec votre téléphone
+                </div>
+                <div className="font-mono text-sm font-extrabold text-white break-all">
+                  {qrUrl}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setQrTarget("home")}
+                  className={`rounded-xl text-xs ${
+                    qrTarget === "home"
+                      ? "bg-sky-600 hover:bg-sky-500 text-white"
+                      : "bg-white/10 hover:bg-white/20 text-slate-200"
+                  }`}
+                >
+                  Accueil (takwaetablissement.com)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setQrTarget("inscription")}
+                  className={`rounded-xl text-xs ${
+                    qrTarget === "inscription"
+                      ? "bg-sky-600 hover:bg-sky-500 text-white"
+                      : "bg-white/10 hover:bg-white/20 text-slate-200"
+                  }`}
+                >
+                  Page Inscription
+                </Button>
+              </div>
+            </div>
+
+            {/* Giant Live 60s Code */}
+            <div className="flex flex-col items-center justify-center gap-4 rounded-2xl bg-black/40 border border-white/10 p-6 text-center h-full">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                2. Code temporaire (60 secondes)
+              </div>
+              {isRevoked ? (
+                <div className="font-mono text-4xl font-extrabold text-rose-400 line-through">
                   {formatCodeSpaced(codeData?.code)}
                 </div>
-                <div className="text-xs font-semibold text-rose-300">CODE RÉVOQUÉ</div>
-              </div>
-            ) : (
-              <>
-                <div className="font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.2em] text-emerald-300">
+              ) : (
+                <div className="font-mono text-5xl sm:text-6xl font-black tracking-[0.22em] text-emerald-300">
                   {formatCodeSpaced(codeData?.code)}
                 </div>
-                <div className="flex items-center justify-center gap-2 text-xs text-slate-300">
-                  <Clock className="h-3.5 w-3.5 text-amber-300" />
+              )}
+              <div className="w-full space-y-2">
+                <div className="flex items-center justify-center gap-2 text-sm text-slate-200">
+                  <Clock className="h-4 w-4 text-amber-300" />
                   <span>
-                    Renouvellement dans <strong className="font-mono text-white">{formatCountdown(secondsLeft)}</strong>
+                    Expire dans <strong className="font-mono text-white text-base">{formatCountdown(secondsLeft)}</strong>
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
                   <div
                     className={`h-full transition-all duration-700 ${
                       secondsLeft > 15 ? "bg-emerald-400" : "bg-amber-400"
@@ -233,46 +472,42 @@ function RollingCodeWidget() {
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
-              </>
-            )}
+              </div>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleRotate(singleUse)}
+                  disabled={rotating}
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+                >
+                  <RefreshCw className={`h-4 w-4 ${rotating ? "animate-spin" : ""}`} />
+                  Nouveau code
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleCopyPublicLink(qrUrl)}
+                  className="rounded-xl bg-white/15 hover:bg-white/25 text-white gap-1.5"
+                >
+                  <Copy className="h-4 w-4" />
+                  Copier l&apos;URL
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleDownloadQrSvg}
+                  className="rounded-xl bg-white/15 hover:bg-white/25 text-white gap-1.5"
+                >
+                  <Download className="h-4 w-4" />
+                  Télécharger SVG
+                </Button>
+              </div>
+            </div>
           </div>
-
-          <div className="flex sm:flex-col gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleCopyCode}
-              disabled={!codeData?.code || isRevoked}
-              className="rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 gap-1.5"
-            >
-              {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
-              Copier
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => handleRotate(singleUse)}
-              disabled={rotating}
-              className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
-            >
-              <RefreshCw className={`h-4 w-4 ${rotating ? "animate-spin" : ""}`} />
-              Nouveau code
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              onClick={handleRevoke}
-              disabled={!codeData?.id || isRevoked}
-              className="rounded-xl gap-1.5"
-            >
-              <Ban className="h-4 w-4" />
-              Révoquer
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
