@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# One-shot VPS setup for Student Hosting (*.takwa-projets.com) — Static + Flask
+# Run on Ubuntu 24.04 VPS as sudo:
+#   sudo bash /var/www/takwa-school/deploy/setup-student-hosting-vps.sh
+# ==============================================================================
+set -euo pipefail
+
+APP_DIR="/var/www/takwa-school"
+SITES_ROOT="/var/www/student-sites"
+
+echo ">>> [1/6] Installing Docker (if not already present)..."
+if ! command -v docker >/dev/null 2>&1; then
+    apt-get update -y
+    apt-get install -y ca-certificates curl gnupg docker.io
+    systemctl enable --now docker
+fi
+
+echo ">>> [2/6] Building hardened base image takwa-student-flask:latest..."
+docker build -t takwa-student-flask:latest \
+    -f "${APP_DIR}/deploy/student-flask/Dockerfile.base" \
+    "${APP_DIR}/deploy/student-flask"
+
+echo ">>> [3/6] Creating /var/www/student-sites & showcase directory..."
+mkdir -p "${SITES_ROOT}/showcase"
+chown -R www-data:www-data "${SITES_ROOT}"
+chmod -R 755 "${SITES_ROOT}"
+
+echo ">>> [4/6] Installing audited /usr/local/bin/takwa-student-deploy-ctl & sudoers rule..."
+install -m 0750 -o root -g root "${APP_DIR}/deploy/student-deploy-ctl.sh" /usr/local/bin/takwa-student-deploy-ctl
+install -m 0440 -o root -g root "${APP_DIR}/deploy/sudoers-takwa-student-deploy" /etc/sudoers.d/takwa-student-deploy
+visudo -cf /etc/sudoers.d/takwa-student-deploy
+
+echo ">>> [5/6] Configuring Nginx map & *.takwa-projets.com virtual host..."
+touch /etc/nginx/conf.d/student-flask-ports.map
+chmod 644 /etc/nginx/conf.d/student-flask-ports.map
+cp "${APP_DIR}/deploy/nginx-takwa-projets.conf" /etc/nginx/sites-available/takwa-projets.com
+ln -sf /etc/nginx/sites-available/takwa-projets.com /etc/nginx/sites-enabled/takwa-projets.com
+nginx -t
+systemctl reload nginx
+
+echo ">>> [6/6] Done! Add these lines to ${APP_DIR}/.env:"
+echo "STUDENT_PROJECTS_DOMAIN=takwa-projets.com"
+echo "STUDENT_PROJECTS_SCHEME=https"
+echo "STUDENT_SITES_ROOT=/var/www/student-sites"
+echo "STUDENT_DEPLOY_FLASK_DRIVER=docker"
+echo "STUDENT_DEPLOY_CTL_SCRIPT=/usr/local/bin/takwa-student-deploy-ctl"

@@ -24,6 +24,7 @@ import {
   Code2,
   Save,
   Settings2,
+  Rocket,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -713,6 +714,14 @@ export default function InformatiqueStudentPage() {
               Consignes Quêtes
             </Button>
           )}
+
+          <Link
+            to={access.role === "student" ? "/informatique/deployer" : "/informatique/projets"}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-2 text-xs font-extrabold text-white shadow-xs transition"
+          >
+            <Rocket className="h-3.5 w-3.5" />
+            {access.role === "student" ? "Déployer sur takwa-projets.com" : "Projets Élèves"}
+          </Link>
 
           <a
             href={academyHref}

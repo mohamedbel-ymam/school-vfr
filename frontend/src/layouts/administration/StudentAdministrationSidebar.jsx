@@ -23,6 +23,7 @@ import {
   StarIcon,
   FlaskConical,
   Lock,
+  Rocket,
 } from "lucide-react";
 
 /**
@@ -127,11 +128,27 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
           ))}
         </ul>
 
-        {/* Espace Informatique & Académie Pratique (masqués totalement si can_access_informatique !== true) */}
+        {/* Espace Informatique, Académie Pratique & Déploiement Web (masqués si can_access_informatique !== true) */}
         {canAccessInformatique && (
           <div className="mt-2 px-1 space-y-1">
             <SidebarInformatiqueLink collapsed={collapsed} />
             <SidebarAcademyLink collapsed={collapsed} />
+            <NavLink
+              to="/informatique/deployer"
+              className={({ isActive }) =>
+                cn(
+                  "group flex items-center gap-3 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200 ring-1 ring-transparent",
+                  "hover:bg-white/50 hover:dark:bg-white/5 hover:text-slate-900 hover:dark:text-white",
+                  isActive
+                    ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 ring-indigo-500/30 font-semibold"
+                    : ""
+                )
+              }
+              title={collapsed ? "Déployer mon site" : undefined}
+            >
+              <Rocket className="h-4 w-4 shrink-0 text-indigo-500" />
+              {!collapsed && <span className="truncate flex-1">Déployer mon site</span>}
+            </NavLink>
           </div>
         )}
 

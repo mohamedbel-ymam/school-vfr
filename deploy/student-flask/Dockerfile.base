@@ -1,0 +1,27 @@
+# Hardened base image for isolated student Python Flask apps on takwa-projets.com
+# Build once on VPS:
+#   docker build -t takwa-student-flask:latest -f deploy/student-flask/Dockerfile.base deploy/student-flask
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# Preinstall only the curated safe educational Flask stack so student containers run with --network=none
+RUN pip install --no-cache-dir \
+    flask==3.1.0 \
+    gunicorn==23.0.0 \
+    markdown==3.7 \
+    pillow==11.0.0 \
+    pyyaml==6.0.2 \
+    tabulate==0.9.0
+
+# Create unprivileged student user (UID 1000)
+RUN groupadd -g 1000 student && useradd -u 1000 -g student -m -s /usr/sbin/nologin student
+
+WORKDIR /app
+USER student
+
+EXPOSE 8000
+
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "15", "--max-requests", "200", "app:app"]

@@ -83,4 +83,18 @@ return [
         'run_timeout_ms'     => (int) env('PISTON_RUN_TIMEOUT_MS', 5000),
     ],
 
+    'student_deploy' => [
+        'domain'         => env('STUDENT_PROJECTS_DOMAIN', 'takwa-projets.com'),
+        'scheme'         => env('STUDENT_PROJECTS_SCHEME', 'https'),
+        'sites_root'     => env('STUDENT_SITES_ROOT', storage_path('app/student-deployments/live')),
+        'showcase_dir'   => env('STUDENT_SHOWCASE_DIR', ''),
+        'flask_driver'   => env('STUDENT_DEPLOY_FLASK_DRIVER', 'mock'), // mock | docker
+        'ctl_script'     => env('STUDENT_DEPLOY_CTL_SCRIPT', '/usr/local/bin/takwa-student-deploy-ctl'),
+        'flask_port_min' => (int) env('STUDENT_FLASK_PORT_MIN', 20001),
+        'flask_port_max' => (int) env('STUDENT_FLASK_PORT_MAX', 20250),
+        'max_static_mb'  => (int) env('STUDENT_DEPLOY_MAX_STATIC_MB', 10),
+        'max_flask_mb'   => (int) env('STUDENT_DEPLOY_MAX_FLASK_MB', 15),
+        'max_files'      => (int) env('STUDENT_DEPLOY_MAX_FILES', 100),
+    ],
+
 ];

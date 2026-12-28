@@ -1,0 +1,3 @@
+# Install at: /etc/sudoers.d/takwa-student-deploy (chmod 0440)
+# Grants PHP-FPM (www-data) ONLY permission to invoke the audited student Flask control script.
+www-data ALL=(root) NOPASSWD: /usr/local/bin/takwa-student-deploy-ctl

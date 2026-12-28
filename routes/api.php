@@ -48,6 +48,9 @@ use App\Http\Controllers\Api\Info\InfoAccessController;
 use App\Http\Controllers\Api\Info\InfoLanguageController;
 use App\Http\Controllers\Api\Info\InfoLessonController;
 use App\Http\Controllers\Api\Info\InfoSubmissionController;
+use App\Http\Controllers\Api\StudentDeploy\PublicStudentDeployController;
+use App\Http\Controllers\Api\StudentDeploy\StudentDeployController;
+use App\Http\Controllers\Api\StudentDeploy\TeacherStudentDeployController;
 use App\Http\Controllers\Api\InfoSession\AdminInfoSessionController;
 use App\Http\Controllers\Api\InfoSession\PublicInfoSessionController;
 use App\Http\Controllers\Api\LabAttemptController;
@@ -139,6 +142,10 @@ Route::prefix('public/info-sessions')->middleware('api')->group(function () {
     Route::post('/cron/dispatch-sms', [PublicInfoSessionController::class, 'cronDispatch'])
         ->middleware('throttle:public-write');
 });
+
+// Public showcase of approved & published student projects (*.takwa-projets.com)
+Route::get('/public/student-projects', [PublicStudentDeployController::class, 'index'])
+    ->middleware(['api', 'throttle:public-read']);
 
 Route::prefix('lab')
     ->middleware(['api', 'throttle:public-read'])
@@ -591,6 +598,33 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     // Déblocage atomique d'une ressource d'aide (Guide de débogage ou Indice progressif contre XP)
     Route::post('academy/help/{resource}/unlock', [AcademyHelpController::class, 'unlock'])
         ->middleware(['role:student', 'informatique.access:academy_student']);
+
+    /* ------------- Déploiement Projets Étudiants (*.takwa-projets.com) ------------- */
+    // Étudiants d'informatique validés uniquement
+    Route::prefix('student-projects')
+        ->middleware(['role:student', 'informatique.access:academy_student'])
+        ->group(function () {
+            Route::get('me',      [StudentDeployController::class, 'me']);
+            Route::get('me/file', [StudentDeployController::class, 'readFile']);
+            Route::post('deploy', [StudentDeployController::class, 'deploy'])
+                ->middleware('throttle:15,1');
+            Route::delete('me',   [StudentDeployController::class, 'destroy']);
+        });
+
+    // Professeur d'informatique + Admin : prévisualisation, validation, publication & suspension
+    Route::prefix('teacher/student-projects')
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
+        ->group(function () {
+            Route::get('/',                            [TeacherStudentDeployController::class, 'index']);
+            Route::get('{deployment}',                 [TeacherStudentDeployController::class, 'show']);
+            Route::get('{deployment}/file',            [TeacherStudentDeployController::class, 'readFile']);
+            Route::get('{deployment}/preview/{path?}', [TeacherStudentDeployController::class, 'preview'])
+                ->where('path', '.*');
+            Route::post('{deployment}/approve',        [TeacherStudentDeployController::class, 'approve']);
+            Route::post('{deployment}/reject',         [TeacherStudentDeployController::class, 'reject']);
+            Route::post('{deployment}/suspend',        [TeacherStudentDeployController::class, 'suspend']);
+            Route::delete('{deployment}',              [TeacherStudentDeployController::class, 'destroy']);
+        });
 
     /* ------------- Espace Informatique (Strict Isolation — EnsureInformatiqueAccess) ------------- */
     Route::get('informatique/access', InfoAccessController::class);

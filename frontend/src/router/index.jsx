@@ -100,6 +100,8 @@ const ElabBenchPage = lazy(() => import("@/components/elab/ElabBenchPage.jsx"));
 const TeacherElabReviewPage = lazy(() => import("@/components/elab/TeacherElabReviewPage.jsx"));
 const InformatiqueStudentPage = lazy(() => import("@/components/informatique/InformatiqueStudentPage.jsx"));
 const InformatiqueTeacherPage = lazy(() => import("@/components/informatique/InformatiqueTeacherPage.jsx"));
+const StudentDeployPage = lazy(() => import("@/components/student-deploy/StudentDeployPage.jsx"));
+const TeacherStudentProjectsPage = lazy(() => import("@/components/student-deploy/TeacherStudentProjectsPage.jsx"));
 const PublicRegistrationPage = lazy(() => import("@/pages/registration/PublicRegistrationPage.jsx"));
 const PublicRegistrationTrackPage = lazy(() => import("@/pages/registration/PublicRegistrationTrackPage.jsx"));
 const AdminRegistrationsPage = lazy(() => import("@/components/admin/pages/AdminRegistrationsPage.jsx"));
@@ -401,9 +403,16 @@ export const router = createBrowserRouter([
             ],
           },
           {
+            element: <RequireRole roles={["student"]} />,
+            children: [
+              { path: "/informatique/deployer", element: withSuspense(StudentDeployPage) },
+            ],
+          },
+          {
             element: <RequireRole roles={["teacher", "admin"]} />,
             children: [
               { path: "/informatique/enseignant", element: withSuspense(InformatiqueTeacherPage) },
+              { path: "/informatique/projets", element: withSuspense(TeacherStudentProjectsPage) },
             ],
           },
         ],
