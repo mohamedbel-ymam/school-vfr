@@ -13,6 +13,18 @@ use Illuminate\Support\Facades\Hash;
 
 class BoursierController extends Controller
 {
+    private function normalizeGender($g): ?string
+    {
+        if ($g === null) return null;
+        $v = mb_strtolower(trim((string) $g));
+        if ($v === '') return null;
+        return match ($v) {
+            'm', 'male', 'masculin', 'homme', 'garcon', 'garçon' => 'm',
+            'f', 'female', 'feminin', 'féminin', 'femme', 'fille' => 'f',
+            default => null,
+        };
+    }
+
     /**
      * GET /api/admin/boursiers
      * Returns paginated list of boursier profiles + attached user.
@@ -54,10 +66,13 @@ class BoursierController extends Controller
             }
 
             $user = User::create([
-                'firstname' => $first ?: 'Boursier',
-                'lastname'  => $last ?: 'Etudiant',
-                'email'     => $data['email'],
-                'password'  => Hash::make($data['password']),
+                'firstname'     => $first ?: 'Boursier',
+                'lastname'      => $last ?: 'Etudiant',
+                'email'         => $data['email'],
+                'password'      => Hash::make($data['password']),
+                'gender'        => $this->normalizeGender($data['gender'] ?? null) ?? 'm',
+                'phone'         => $data['phone'] ?? null,
+                'date_of_birth' => $data['date_of_birth'] ?? null,
             ]);
 
             $user->assignRole('boursier');
@@ -124,6 +139,18 @@ class BoursierController extends Controller
             }
             if (isset($data['email'])) {
                 $user->email = $data['email'];
+            }
+            if (array_key_exists('gender', $data)) {
+                $normGender = $this->normalizeGender($data['gender']);
+                if ($normGender !== null) {
+                    $user->gender = $normGender;
+                }
+            }
+            if (array_key_exists('phone', $data)) {
+                $user->phone = $data['phone'] ?: null;
+            }
+            if (array_key_exists('date_of_birth', $data)) {
+                $user->date_of_birth = $data['date_of_birth'] ?: null;
             }
             if (!empty($data['password'])) {
                 $user->password = Hash::make($data['password']);

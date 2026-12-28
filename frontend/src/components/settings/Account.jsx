@@ -19,6 +19,8 @@ import {
   FormMessage,
 } from "../../components/ui/form.tsx";
 import { useToast } from "../../components/ui/use-toast.js";
+import { toast as sonnerToast } from "sonner";
+import { KeyRound } from "lucide-react";
 
 // ------------------- Password schema -------------------
 const schema = z
@@ -46,7 +48,7 @@ function badgeForAvatarStatus(status) {
   }
 }
 
-export default function AccountSettings() {
+export default function AccountSettings({ embedded = false }) {
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -150,8 +152,9 @@ export default function AccountSettings() {
       const msg = res?.data?.message || "Mot de passe mis à jour ✅";
       setSavedMsg(msg);
       toast({ title: msg });
+      sonnerToast.success(msg);
       form.reset();
-      setTimeout(() => setSavedMsg(""), 3000);
+      setTimeout(() => setSavedMsg(""), 4000);
     } catch (err) {
       const status = err?.response?.status;
       const data = err?.response?.data;
@@ -163,10 +166,12 @@ export default function AccountSettings() {
         });
         setErrorMsg("Veuillez corriger les champs en rouge.");
         toast({ title: "Erreur de validation", description: "Vérifiez vos saisies." });
+        sonnerToast.error("Vérifiez votre mot de passe actuel et la confirmation.");
       } else {
         const msg = data?.message || "Impossible de changer le mot de passe";
         setErrorMsg(msg);
         toast({ title: "Erreur", description: msg });
+        sonnerToast.error(msg);
       }
     } finally {
       setSubmitting(false);
@@ -180,18 +185,25 @@ export default function AccountSettings() {
   // const shownImg = previewUrl || avatarPendingUrl || avatarUrl || null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-semibold">Paramètres du compte</h1>
+    <div className={embedded ? "space-y-4" : "mx-auto max-w-xl space-y-4"}>
+      {!embedded && (
+        <div>
+          <h1 className="text-2xl font-semibold">Paramètres du compte</h1>
+          <p className="text-sm text-muted-foreground">
+            Modifiez votre mot de passe à tout moment pour sécuriser votre compte.
+          </p>
+        </div>
+      )}
 
       {/* Inline success / error banners */}
       {savedMsg ? (
-        <div className="rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
           {savedMsg}
         </div>
       ) : null}
 
       {errorMsg ? (
-        <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {errorMsg}
         </div>
       ) : null}
@@ -290,14 +302,20 @@ export default function AccountSettings() {
       {/* ---------------- Password ---------------- */}
       <Card className="rounded-2xl">
         <CardContent className="pt-6">
+          <div className="flex items-center gap-2.5 mb-4">
+            <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary grid place-items-center">
+              <KeyRound className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold">Changer mon mot de passe</h2>
+              <p className="text-xs text-muted-foreground">
+                {user?.firstname} {user?.lastname} • {user?.email}
+              </p>
+            </div>
+          </div>
+
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="space-y-2">
-                <Label>Utilisateur</Label>
-                <div className="text-sm text-muted-foreground">
-                  {user?.firstname} {user?.lastname} ({user?.role})
-                </div>
-              </div>
 
               <FormField
                 name="current_password"

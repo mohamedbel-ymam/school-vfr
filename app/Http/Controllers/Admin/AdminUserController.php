@@ -13,8 +13,11 @@ class AdminUserController extends Controller
         $perPage = max(1, min((int) $r->integer('per_page', 20), 100));
 
         $q = User::query()
-            ->whereHas('roles', fn($qq) => $qq->where('name', 'admin'))
-            ->select('id','firstname','lastname','email','created_at')
+            ->where(function ($sub) {
+                $sub->whereHas('roles', fn($qq) => $qq->whereIn('name', ['admin', 'superadmin']))
+                    ->orWhereIn('role', ['admin', 'superadmin']);
+            })
+            ->select('id', 'firstname', 'lastname', 'email', 'gender', 'phone', 'role', 'created_at')
             ->orderByDesc('created_at')
             ->paginate($perPage);
 

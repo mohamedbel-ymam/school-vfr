@@ -11,6 +11,8 @@ import {
   Tabs, TabsList, TabsTrigger, TabsContent
 } from "../../ui/tabs";
 import { Users, UserPlus, ShieldMinus, Search, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "../../ui/badge";
 import AdminUpsert from "../forms/AdminUpsertForm";
 import AdminApi from "../../../services/api/AdminApi";
 
@@ -25,6 +27,7 @@ export default function ManageAdmin({
   onCreated,           // (payload) => Promise|void (optional)
   onUpdated,           // (userId, payload) => Promise|void (optional)
 }) {
+  const [tab, setTab] = useState("admins");
   const [search, setSearch] = useState("");
   const [openCreate, setOpenCreate] = useState(false);
   const [openEdit, setOpenEdit] = useState(false);
@@ -48,7 +51,9 @@ export default function ManageAdmin({
       } else {
         await AdminApi.createAdmin(values);
       }
+      toast.success("Administrateur créé avec succès !");
       setOpenCreate(false);
+      setTab("admins");
     } finally {
       setSubmitting(false);
     }
@@ -63,6 +68,7 @@ export default function ManageAdmin({
       } else {
         await AdminApi.updateAdmin(editing.id, values);
       }
+      toast.success("Administrateur mis à jour.");
       setOpenEdit(false);
       setEditing(null);
     } finally {
@@ -76,7 +82,7 @@ export default function ManageAdmin({
 
       <Card>
         <CardContent className="p-0">
-          <Tabs defaultValue="admins">
+          <Tabs value={tab} onValueChange={setTab}>
             <div className="p-4 flex items-center justify-between gap-3">
               <TabsList>
                 <TabsTrigger value="admins"><Users className="h-4 w-4 mr-2" />Administrateurs</TabsTrigger>
@@ -104,7 +110,26 @@ export default function ManageAdmin({
                     <li key={u.id} className="rounded-lg border p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-medium truncate">{fmtName(u) || u.email}</p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-medium truncate">{fmtName(u) || u.email}</p>
+                            {u.role === "superadmin" && (
+                              <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                Super Admin
+                              </Badge>
+                            )}
+                            {u.gender && (
+                              <Badge
+                                variant="secondary"
+                                className={`text-[10px] ${
+                                  u.gender === "f"
+                                    ? "bg-pink-500/15 text-pink-700 dark:text-pink-300"
+                                    : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                }`}
+                              >
+                                {u.gender === "f" ? "Féminin" : "Masculin"}
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground truncate">{u.email}</p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -157,7 +182,26 @@ export default function ManageAdmin({
                     <li key={u.id} className="rounded-lg border p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-medium truncate">{fmtName(u) || u.email}</p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-medium truncate">{fmtName(u) || u.email}</p>
+                            {u.role === "superadmin" && (
+                              <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                Super Admin
+                              </Badge>
+                            )}
+                            {u.gender && (
+                              <Badge
+                                variant="secondary"
+                                className={`text-[10px] ${
+                                  u.gender === "f"
+                                    ? "bg-pink-500/15 text-pink-700 dark:text-pink-300"
+                                    : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                }`}
+                              >
+                                {u.gender === "f" ? "Féminin" : "Masculin"}
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground truncate">{u.email}</p>
                         </div>
                         <div className="shrink-0">
@@ -186,7 +230,7 @@ export default function ManageAdmin({
                   mode="create"
                   submitting={submitting}
                   onSubmit={handleCreate}
-                  onCancel={() => setOpenCreate(false)}
+                  onCancel={() => setTab("admins")}
                 />
               </div>
             </TabsContent>

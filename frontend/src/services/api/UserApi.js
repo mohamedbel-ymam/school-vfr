@@ -38,6 +38,13 @@ const UserApi = {
     return axiosClient.put(`/admin/users/${id}`, payload);
   },
 
+  bulkUpdateGender(userIds, gender) {
+    return axiosClient.post("/admin/users/bulk-gender", {
+      user_ids: userIds,
+      gender,
+    });
+  },
+
   show(id) {
     return axiosClient.get(`/admin/users/${id}`);
   },

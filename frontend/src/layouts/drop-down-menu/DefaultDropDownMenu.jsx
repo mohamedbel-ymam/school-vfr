@@ -10,7 +10,7 @@ import {
   DropdownMenuShortcut,
 } from "../../components/ui/dropdown-menu.tsx";
 import { Button } from "../../components/ui/button.tsx";
-import { User, LogOut, ChevronDown } from "lucide-react";
+import { User, Settings, LogOut, ChevronDown } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -72,6 +72,21 @@ export default function DefaultDropDownMenu({ children, profileHref = "/account"
   const roleFr = mapRoleFr(user?.role);
 
   const goToParams = useCallback(() => {
+    const role = String(user?.role || "").toLowerCase();
+    const roleParamPaths = {
+      admin: "/admin/paramètres",
+      superadmin: "/admin/paramètres",
+      teacher: "/enseignant/paramètres",
+      student: "/élève/paramètres",
+      parent: "/parent/paramètres",
+      boursier: "/boursier/paramètres",
+    };
+
+    if (role && roleParamPaths[role]) {
+      navigate(roleParamPaths[role]);
+      return;
+    }
+
     const segs = location.pathname.split("/").filter(Boolean);
     const root = segs[0];
     if (root && ROLE_ROOTS.includes(root)) {
@@ -79,7 +94,7 @@ export default function DefaultDropDownMenu({ children, profileHref = "/account"
     } else {
       navigate(PARAM_SEG);
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, user?.role]);
 
   const go = (to) => () => navigate(to);
 
@@ -116,8 +131,8 @@ export default function DefaultDropDownMenu({ children, profileHref = "/account"
           onClick={(e) => { e.preventDefault(); goToParams(); }}
           className="focus:bg-white/10 focus:text-white"
         >
-          <User className="mr-2 h-4 w-4" />
-          <span>Mon profil</span>
+          <Settings className="mr-2 h-4 w-4" />
+          <span>Paramètres</span>
           <DropdownMenuShortcut>⌘P</DropdownMenuShortcut>
         </DropdownMenuItem>
 
@@ -183,6 +198,10 @@ function mapRoleFr(r) {
       return "Parent";
     case "admin":
       return "Administrateur";
+    case "superadmin":
+      return "Super Administrateur";
+    case "boursier":
+      return "Boursier";
     default:
       return "";
   }

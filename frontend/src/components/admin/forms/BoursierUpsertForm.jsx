@@ -22,23 +22,32 @@ import {
   FormDescription,
 } from "../../../components/ui/form";
 
+function normalizeGender(raw) {
+  const v = String(raw || "").trim().toLowerCase();
+  if (v === "f" || v === "female" || v === "féminin" || v === "feminin") return "f";
+  return "m";
+}
+
 // 🧠 Validation schema
-const boursierSchema = z.object({
-  firstName: z.string().min(2, "Prénom trop court"),
-  lastName: z.string().min(2, "Nom trop court"),
-  dateOfBirth: z.string().optional().nullable(),
-  gender: z.enum(["male", "female", "other"], {
-    required_error: "Veuillez choisir un genre",
-  }),
-  finalSchoolYear: z
-    .string()
-    .regex(/^\d{4}$/, "Année scolaire finale invalide (ex: 2024)")
-    .optional()
-    .nullable(),
-  phone: z.string().min(6, "Numéro de téléphone trop court").optional().nullable(),
-  email: z.string().email("Email invalide"),
-  password: z.string().min(8, "Au moins 8 caractères"),
-});
+function buildBoursierSchema(isEdit) {
+  return z.object({
+    firstName: z.string().min(2, "Prénom trop court"),
+    lastName: z.string().min(2, "Nom trop court"),
+    dateOfBirth: z.string().optional().nullable(),
+    gender: z.enum(["m", "f"], {
+      required_error: "Veuillez choisir un genre",
+    }),
+    finalSchoolYear: z
+      .union([z.literal(""), z.string().regex(/^\d{4}$/, "Année scolaire finale invalide (ex: 2024)")])
+      .optional()
+      .nullable(),
+    phone: z.union([z.literal(""), z.string().min(6, "Numéro de téléphone trop court")]).optional().nullable(),
+    email: z.string().email("Email invalide"),
+    password: isEdit
+      ? z.union([z.literal(""), z.string().min(8, "Au moins 8 caractères")]).optional()
+      : z.string().min(8, "Au moins 8 caractères"),
+  });
+}
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -62,13 +71,16 @@ export default function BoursierUpsertForm({
   onCancel,
   submitting = false,
 }) {
+  const isEdit = mode === "edit";
+  const schema = useMemo(() => buildBoursierSchema(isEdit), [isEdit]);
+
   const form = useForm({
-    resolver: zodResolver(boursierSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       firstName: initialData.firstName ?? "",
       lastName: initialData.lastName ?? "",
       dateOfBirth: initialData.dateOfBirth ?? "",
-      gender: initialData.gender ?? "male",
+      gender: normalizeGender(initialData.gender),
       finalSchoolYear: initialData.finalSchoolYear
         ? String(initialData.finalSchoolYear)
         : "",
@@ -97,11 +109,15 @@ export default function BoursierUpsertForm({
     // Build a clean payload for parent (API layer decides exact shape)
     const payload = {
       ...values,
+      gender: normalizeGender(values.gender),
       finalSchoolYear: values.finalSchoolYear ? Number(values.finalSchoolYear) : null,
       postSchoolYears,
       scholarshipSlices,
       fullName: `${values.firstName} ${values.lastName}`.trim(),
     };
+    if (!payload.password || !String(payload.password).trim()) {
+      delete payload.password;
+    }
 
     if (onSubmit) {
       return onSubmit(payload);
@@ -167,21 +183,33 @@ export default function BoursierUpsertForm({
             name="gender"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Genre</FormLabel>
-                <FormControl>
-                  <Select
-                    onValueChange={field.onChange}
-                    defaultValue={field.value}
+                <FormLabel>Sexe</FormLabel>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={field.value === "m"}
+                    onClick={() => field.onChange("m")}
+                    className={`h-10 rounded-lg border text-sm font-medium transition ${
+                      field.value === "m"
+                        ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                        : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                    }`}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choisir" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="male">Masculin</SelectItem>
-                      <SelectItem value="female">Féminin</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FormControl>
+                    Masculin
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={field.value === "f"}
+                    onClick={() => field.onChange("f")}
+                    className={`h-10 rounded-lg border text-sm font-medium transition ${
+                      field.value === "f"
+                        ? "border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300"
+                        : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    Féminin
+                  </button>
+                </div>
                 <FormMessage />
               </FormItem>
             )}

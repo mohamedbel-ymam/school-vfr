@@ -11,6 +11,22 @@ use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
+    private function normalizeGender($g): ?string
+    {
+        if ($g === null) {
+            return null;
+        }
+        $v = mb_strtolower(trim((string) $g));
+        if ($v === '') {
+            return null;
+        }
+        return match ($v) {
+            'm', 'male', 'masculin', 'homme', 'garcon', 'garçon', 'h' => 'm',
+            'f', 'female', 'feminin', 'féminin', 'femme', 'fille'     => 'f',
+            default                                                   => $v,
+        };
+    }
+
     private function normalizeRole(?string $r): ?string
     {
         if ($r === null) {
@@ -121,6 +137,10 @@ class UserController extends Controller
     /** POST /admin/users */
     public function store(Request $r, DegreeResolver $resolver)
     {
+        if ($r->has('gender')) {
+            $r->merge(['gender' => $this->normalizeGender($r->input('gender'))]);
+        }
+
         $data = $r->validate([
             'firstname'         => ['required', 'string', 'max:255'],
             'lastname'          => ['required', 'string', 'max:255'],
@@ -133,9 +153,14 @@ class UserController extends Controller
             'blood_type'        => ['nullable', 'string', 'max:10'],
             'date_of_birth'     => ['nullable', 'date'],
             'degree_id'         => ['nullable', 'exists:degrees,id'],
+            'group_id'          => ['nullable', 'exists:groups,id'],
             'subject_id'        => ['nullable', 'exists:subjects,id'],
             'student_parent_id' => ['nullable', 'exists:users,id'],
         ]);
+
+        if (empty($data['gender'])) {
+            $data['gender'] = 'm';
+        }
 
         $normalizedRole = $this->normalizeRole($data['role']);
         if (!in_array($normalizedRole, ['student', 'teacher', 'parent', 'admin'], true)) {
@@ -162,16 +187,21 @@ class UserController extends Controller
         }
 
         $data['password'] = Hash::make($data['password']);
+        $data['is_approved'] = true;
+        $data['approval_status'] = 'approved';
 
         $user = User::create($data);
         $user->syncRoleEverywhere($normalizedRole);
+        if (!empty($data['group_id'])) {
+            $user->groups()->syncWithoutDetaching([(int) $data['group_id']]);
+        }
         $user->load([
             'subject:id,name',
             'degree:id,name,slug',
             'parentUser:id,firstname,lastname',
         ]);
 
-        return response()->json(['data' => $user, 'message' => 'User created successfully'], 201);
+        return response()->json(['data' => $user, 'message' => 'Utilisateur créé avec succès.'], 201);
     }
 
     /** GET /admin/users/{id} */
@@ -196,6 +226,16 @@ class UserController extends Controller
             return response()->json(['message' => 'Action interdite sur un compte super-administrateur.'], 403);
         }
 
+        if ($r->has('gender')) {
+            $r->merge(['gender' => $this->normalizeGender($r->input('gender'))]);
+        }
+        if ($r->has('password') && trim((string) $r->input('password')) === '') {
+            $r->merge(['password' => null]);
+        }
+        if ($r->has('phone') && trim((string) $r->input('phone')) === '') {
+            $r->merge(['phone' => null]);
+        }
+
         $data = $r->validate([
             'firstname'         => ['sometimes', 'string', 'max:255'],
             'lastname'          => ['sometimes', 'string', 'max:255'],
@@ -204,13 +244,18 @@ class UserController extends Controller
             'role'              => ['sometimes', 'string'],
             'address'           => ['nullable', 'string', 'max:255'],
             'phone'             => ['nullable', 'string', 'max:50', Rule::unique('users', 'phone')->ignore($user->id)],
-            'gender'            => ['nullable', Rule::in(['m', 'f'])],
+            'gender'            => ['sometimes', 'nullable', Rule::in(['m', 'f'])],
             'blood_type'        => ['nullable', 'string', 'max:10'],
             'date_of_birth'     => ['nullable', 'date'],
             'degree_id'         => ['nullable', 'exists:degrees,id'],
+            'group_id'          => ['nullable', 'exists:groups,id'],
             'subject_id'        => ['nullable', 'exists:subjects,id'],
             'student_parent_id' => ['nullable', 'exists:users,id'],
         ]);
+
+        if (array_key_exists('gender', $data) && $data['gender'] === null) {
+            unset($data['gender']);
+        }
 
         $newRole = null;
         if (array_key_exists('role', $data)) {
@@ -242,7 +287,7 @@ class UserController extends Controller
             (method_exists($user->role, 'value') ? $user->role->value : (string) $user->role)
         );
 
-        if ($effectiveRole === 'teacher' && empty($data['subject_id']) && !$user->subject_id) {
+        if ($effectiveRole === 'teacher' && array_key_exists('subject_id', $data) && empty($data['subject_id']) && !$user->subject_id) {
             return response()->json(['errors' => ['subject_id' => ['Subject is required for teachers.']]], 422);
         }
         if ($effectiveRole === 'student' && array_key_exists('degree_id', $data) && empty($data['degree_id']) && !$user->degree_id) {
@@ -259,7 +304,34 @@ class UserController extends Controller
 
         return response()->json([
             'data'    => $user,
-            'message' => 'User updated successfully',
+            'message' => 'Utilisateur mis à jour avec succès.',
+        ]);
+    }
+
+    /** POST /admin/users/bulk-gender */
+    public function bulkUpdateGender(Request $r)
+    {
+        if ($r->has('gender')) {
+            $r->merge(['gender' => $this->normalizeGender($r->input('gender'))]);
+        }
+
+        $validated = $r->validate([
+            'user_ids'   => ['required', 'array', 'min:1'],
+            'user_ids.*' => ['integer', 'exists:users,id'],
+            'gender'     => ['required', Rule::in(['m', 'f'])],
+        ]);
+
+        $query = User::whereIn('id', $validated['user_ids']);
+        if (!$r->user()->isSuperAdmin()) {
+            $query->where('role', '!=', 'superadmin');
+        }
+
+        $updated = $query->update(['gender' => $validated['gender']]);
+
+        return response()->json([
+            'updated' => $updated,
+            'gender'  => $validated['gender'],
+            'message' => $updated . ' utilisateur(s) mis à jour (' . ($validated['gender'] === 'f' ? 'Féminin' : 'Masculin') . ').',
         ]);
     }
 

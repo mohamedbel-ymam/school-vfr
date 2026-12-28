@@ -2,7 +2,8 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "../../../../../components/ui/card";
 import { Button } from "../../../../../components/ui/button";
-import { Users, Shield, GraduationCap, UserCog } from "lucide-react";
+import { Users, Shield, GraduationCap } from "lucide-react";
+import AccountSettings from "../../../../settings/Account.jsx";
 
 function Tile({ title, desc, icon, to }) {
   const nav = useNavigate();
@@ -10,7 +11,7 @@ function Tile({ title, desc, icon, to }) {
     <Card className="rounded-2xl hover:shadow-sm transition">
       <CardContent className="p-5 space-y-3">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl border bg-slate-50 grid place-items-center">
+          <div className="h-10 w-10 rounded-xl border bg-muted/50 grid place-items-center">
             {icon}
           </div>
           <div className="min-w-0">
@@ -28,12 +29,17 @@ function Tile({ title, desc, icon, to }) {
 
 export default function AdminSettingsHub() {
   return (
-    <div className="p-4 space-y-4">
+    <div className="p-4 space-y-6">
       <div>
         <h1 className="text-xl font-semibold">Paramètres</h1>
         <p className="text-sm text-muted-foreground">
-          Gestion du compte et des validations.
+          Sécurité de votre compte (mot de passe) et gestion des validations.
         </p>
+      </div>
+
+      {/* Direct self-service password change for the signed-in admin */}
+      <div className="max-w-xl">
+        <AccountSettings embedded />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -45,13 +51,13 @@ export default function AdminSettingsHub() {
         />
         <Tile
           title="Enseignants"
-          desc="(bientôt) paramètres enseignants"
+          desc="Paramètres enseignants"
           icon={<Users className="h-5 w-5" />}
           to="/admin/paramètres/enseignants"
         />
         <Tile
           title="Parents"
-          desc="(bientôt) paramètres parents"
+          desc="Paramètres parents"
           icon={<Users className="h-5 w-5" />}
           to="/admin/paramètres/parents"
         />

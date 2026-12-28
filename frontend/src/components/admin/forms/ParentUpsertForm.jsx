@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
@@ -9,35 +9,45 @@ import {
 import { Input } from "../../ui/input.js";
 import { Button } from "../../ui/button.js";
 import { Loader } from "lucide-react";
-import { RadioGroup, RadioGroupItem } from "../../ui/radio-group.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select.js";
 import { Textarea } from "../../ui/textarea.js";
 import { toast } from "sonner";
 
 const BLOOD_TYPES = ["O-","O+","A+","A-","B+","B-","AB+","AB-"];
 
-const formSchema = z.object({
-  firstname: z.string().min(2, "Prénom requis").max(50),
-  lastname: z.string().min(2, "Nom requis").max(50),
-  date_of_birth: z.string().optional().nullable(), // normalized on submit
-  gender: z.enum(["m","f"]).default("m"),
-  blood_type: z.string(),
-  address: z.string().min(3, "Adresse requise"),
-  phone: z.string().min(3, "Téléphone requis"),
-  email: z.string().email().min(2).max(50),
-  password: z.string().min(8).max(30).optional(),
-});
+function normalizeGender(raw) {
+  const v = String(raw || "").trim().toLowerCase();
+  if (v === "f" || v === "female" || v === "féminin" || v === "feminin") return "f";
+  return "m";
+}
+
+function buildParentSchema(isUpdate) {
+  return z.object({
+    firstname: z.string().min(2, "Prénom requis").max(50),
+    lastname: z.string().min(2, "Nom requis").max(50),
+    date_of_birth: z.string().optional().nullable(),
+    gender: z.enum(["m", "f"]).default("m"),
+    blood_type: z.string().optional().nullable(),
+    address: isUpdate ? z.string().optional().nullable() : z.string().min(3, "Adresse requise"),
+    phone: isUpdate ? z.string().optional().nullable() : z.string().min(3, "Téléphone requis"),
+    email: z.string().email("Email invalide").min(2).max(190),
+    password: isUpdate
+      ? z.union([z.literal(""), z.string().min(8, "Minimum 8 caractères").max(50)]).optional()
+      : z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères").max(50),
+  });
+}
 
 export default function ParentUpsertForm({ handleSubmit, values, onCancel }) {
   const isUpdate = Boolean(values?.id);
+  const schema = useMemo(() => buildParentSchema(isUpdate), [isUpdate]);
 
   const form = useForm({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       firstname: values?.firstname || "",
       lastname: values?.lastname || "",
       date_of_birth: values?.date_of_birth || "",
-      gender: values?.gender || "m",
+      gender: normalizeGender(values?.gender),
       blood_type: values?.blood_type || BLOOD_TYPES[0],
       address: values?.address || "",
       phone: values?.phone || "",
@@ -52,7 +62,7 @@ export default function ParentUpsertForm({ handleSubmit, values, onCancel }) {
       firstname: values?.firstname || "",
       lastname: values?.lastname || "",
       date_of_birth: values?.date_of_birth || "",
-      gender: values?.gender || "m",
+      gender: normalizeGender(values?.gender),
       blood_type: values?.blood_type || BLOOD_TYPES[0],
       address: values?.address || "",
       phone: values?.phone || "",
@@ -61,31 +71,34 @@ export default function ParentUpsertForm({ handleSubmit, values, onCancel }) {
       id: values?.id || undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values?.id]);
+  }, [values?.id, values?.gender]);
 
   const { setError, formState: { isSubmitting } } = form;
 
   const onSubmit = async (formData) => {
     const loader = toast.loading(isUpdate ? "Mise à jour du parent..." : "Création du parent...");
     try {
-      formData.role = "parent";
-      if (isUpdate && !formData.password) delete formData.password;
-      if (isUpdate) formData.id = values.id;
+      const payload = { ...formData, role: "parent", gender: normalizeGender(formData.gender) };
+      if (!payload.password || !String(payload.password).trim()) {
+        delete payload.password;
+      }
+      if (isUpdate) payload.id = values.id;
 
       // Trim scalar strings
       ["firstname","lastname","email","address","phone"].forEach((k) => {
-        if (typeof formData[k] === "string") formData[k] = formData[k].trim();
+        if (typeof payload[k] === "string") payload[k] = payload[k].trim();
       });
+      if (isUpdate && !payload.phone) payload.phone = null;
 
       // Normalize date: "" or "0000-00-00" -> remove (backend treats missing as null)
-      const dob = (formData.date_of_birth ?? "").trim();
+      const dob = (payload.date_of_birth ?? "").trim();
       if (!dob || dob === "0000-00-00") {
-        delete formData.date_of_birth;
+        delete payload.date_of_birth;
       } else {
-        formData.date_of_birth = dob; // YYYY-MM-DD from <input type="date">
+        payload.date_of_birth = dob; // YYYY-MM-DD from <input type="date">
       }
 
-      const { status, data } = await handleSubmit(formData);
+      const { status, data } = await handleSubmit(payload);
       if (status === 200 || status === 201) {
         toast.success(data?.message || "Enregistré !");
         form.reset();
@@ -138,12 +151,32 @@ export default function ParentUpsertForm({ handleSubmit, values, onCancel }) {
           <FormField control={form.control} name="gender" render={({ field }) => (
             <FormItem>
               <FormLabel>Sexe</FormLabel>
-              <FormControl>
-                <RadioGroup onValueChange={field.onChange} value={field.value} className="flex gap-6">
-                  <label className="flex items-center gap-2"><RadioGroupItem value="m" /> Masculin</label>
-                  <label className="flex items-center gap-2"><RadioGroupItem value="f" /> Féminin</label>
-                </RadioGroup>
-              </FormControl>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={field.value === "m"}
+                  onClick={() => field.onChange("m")}
+                  className={`h-10 rounded-lg border text-sm font-medium transition ${
+                    field.value === "m"
+                      ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                      : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  Masculin
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={field.value === "f"}
+                  onClick={() => field.onChange("f")}
+                  className={`h-10 rounded-lg border text-sm font-medium transition ${
+                    field.value === "f"
+                      ? "border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300"
+                      : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  Féminin
+                </button>
+              </div>
               <FormMessage />
             </FormItem>
           )} />

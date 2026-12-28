@@ -357,6 +357,7 @@ class InfoEnrollmentService
                 'firstname'               => $firstName,
                 'lastname'                => $lastName,
                 'email'                   => $email,
+                'gender'                  => in_array(($data['gender'] ?? null), ['m', 'f'], true) ? $data['gender'] : 'm',
                 'phone'                   => $phone,
                 'password'                => Hash::make($plainPassword),
                 'degree_id'               => $degreeId,

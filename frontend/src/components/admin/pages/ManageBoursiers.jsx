@@ -93,6 +93,8 @@ export default function ManageBoursier() {
         lastName: row.user?.lastname ?? "",
         email: row.user?.email ?? "",
         phone: row.user?.phone ?? "",
+        gender: row.user?.gender ?? "m",
+        dateOfBirth: row.user?.date_of_birth ?? "",
         finalSchoolYear: row.final_school_year ?? "",
         password: "",
       },
@@ -126,14 +128,20 @@ export default function ManageBoursier() {
 
     try {
       if (editTarget) {
-        // UPDATE
-        await updateBoursier(editTarget.id, {
-          firstname: payload.firstName,
-          lastname: payload.lastName,
+        // UPDATE (omit empty password so current password is preserved)
+        const updatePayload = {
+          first_name: payload.firstName,
+          last_name: payload.lastName,
           email: payload.email,
-          phone: payload.phone,
+          phone: payload.phone || null,
+          gender: payload.gender,
+          date_of_birth: payload.dateOfBirth || null,
           final_school_year: payload.finalSchoolYear,
-        });
+        };
+        if (payload.password && String(payload.password).trim()) {
+          updatePayload.password = payload.password;
+        }
+        await updateBoursier(editTarget.id, updatePayload);
         notify("Boursier mis à jour");
       } else {
         // CREATE + SCHOLARSHIP LOGIC
@@ -142,7 +150,9 @@ export default function ManageBoursier() {
           last_name: payload.lastName,
           email: payload.email,
           password: payload.password,
-          phone: payload.phone,
+          phone: payload.phone || null,
+          gender: payload.gender,
+          date_of_birth: payload.dateOfBirth || null,
           final_school_year: payload.finalSchoolYear,
 
           // 🔥 Scholarship logic

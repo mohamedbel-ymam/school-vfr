@@ -533,6 +533,7 @@ export default function AdminInfoSessionsPage() {
     first_name: "",
     last_name: "",
     email: "",
+    gender: "m",
     degree_id: "",
     group_id: "",
     phone: "",
@@ -967,6 +968,7 @@ export default function AdminInfoSessionsPage() {
         first_name: manualStudentForm.first_name.trim(),
         last_name: manualStudentForm.last_name.trim(),
         email: manualStudentForm.email.trim().toLowerCase(),
+        gender: manualStudentForm.gender || "m",
         degree_id: Number(manualStudentForm.degree_id),
         group_id: manualStudentForm.group_id ? Number(manualStudentForm.group_id) : null,
         phone: manualStudentForm.phone.trim() || null,
@@ -981,6 +983,7 @@ export default function AdminInfoSessionsPage() {
         first_name: "",
         last_name: "",
         email: "",
+        gender: "m",
         degree_id: "",
         group_id: "",
         phone: "",
@@ -2110,6 +2113,36 @@ export default function AdminInfoSessionsPage() {
                   className="rounded-xl"
                   required
                 />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs">Sexe *</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={manualStudentForm.gender === "m"}
+                  onClick={() => setManualStudentForm((p) => ({ ...p, gender: "m" }))}
+                  className={`h-9 rounded-xl border text-xs font-semibold transition ${
+                    manualStudentForm.gender === "m"
+                      ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                      : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  Masculin
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manualStudentForm.gender === "f"}
+                  onClick={() => setManualStudentForm((p) => ({ ...p, gender: "f" }))}
+                  className={`h-9 rounded-xl border text-xs font-semibold transition ${
+                    manualStudentForm.gender === "f"
+                      ? "border-pink-500 bg-pink-500/15 text-pink-700 dark:text-pink-300"
+                      : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                  }`}
+                >
+                  Féminin
+                </button>
               </div>
             </div>
 

@@ -14,10 +14,18 @@ class StoreManualInfoStudentRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $rawGender = mb_strtolower(trim((string) $this->input('gender', '')));
+        $normGender = match ($rawGender) {
+            'm', 'male', 'masculin', 'homme' => 'm',
+            'f', 'female', 'feminin', 'féminin', 'femme' => 'f',
+            default => $rawGender ?: null,
+        };
+
         $this->merge([
             'first_name'   => trim((string) $this->input('first_name', '')),
             'last_name'    => trim((string) $this->input('last_name', '')),
             'email'        => mb_strtolower(trim((string) $this->input('email', ''))),
+            'gender'       => $normGender,
             'phone'        => trim((string) $this->input('phone', '')) ?: null,
             'parent_name'  => trim((string) $this->input('parent_name', '')) ?: null,
             'parent_email' => mb_strtolower(trim((string) $this->input('parent_email', ''))) ?: null,
@@ -39,6 +47,7 @@ class StoreManualInfoStudentRequest extends FormRequest
             ],
             'degree_id'    => ['required', 'integer', 'exists:degrees,id'],
             'group_id'     => ['nullable', 'integer', 'exists:groups,id'],
+            'gender'       => ['nullable', 'in:m,f'],
             'phone'        => ['nullable', 'string', 'regex:/^[0-9+\s\-().]{8,20}$/', 'unique:users,phone'],
             'parent_name'  => ['nullable', 'string', 'min:2', 'max:200'],
             'parent_email' => ['nullable', 'string', 'email:rfc', 'max:190', 'different:email'],

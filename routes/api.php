@@ -196,6 +196,7 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::get('dashboard/summary', AdminDashboardSummaryController::class);
 
             // Users CRUD (+ ?role=student|teacher|parent|admin)
+            Route::post('users/bulk-gender', [UserController::class, 'bulkUpdateGender']);
             Route::apiResource('users', UserController::class);
 
             // Admin role helpers

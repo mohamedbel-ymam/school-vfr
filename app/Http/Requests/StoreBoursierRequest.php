@@ -14,6 +14,9 @@ class StoreBoursierRequest extends FormRequest {
         'name'           => ['nullable', 'string', 'max:255'], // optional, we'll recompute anyway
         'email'          => ['required', 'email', 'unique:users,email'],
         'password'       => ['required', 'string', 'min:8'],
+        'gender'         => ['nullable', 'string'],
+        'phone'          => ['nullable', 'string', 'max:50'],
+        'date_of_birth'  => ['nullable', 'date'],
         'university'     => ['nullable', 'string', 'max:255'],
         'field_of_study' => ['nullable', 'string', 'max:255'],
         'start_year'     => ['nullable', 'digits:4'],

@@ -168,6 +168,12 @@ export default function ManageStudents() {
                   data={students}
                   onEdit={handleEditStudent}
                   onDeleted={(id) => setStudents((prev) => prev.filter((s) => s.id !== id))}
+                  onGenderUpdated={(ids, gender) => {
+                    const idSet = new Set(ids);
+                    setStudents((prev) =>
+                      prev.map((s) => (idSet.has(s.id) ? { ...s, gender } : s))
+                    );
+                  }}
                 />
               )}
             </CardContent>
