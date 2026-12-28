@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\StudentDeploy;
 use App\Http\Controllers\Controller;
 use App\Models\StudentDeployment;
 use App\Services\StudentDeploy\ProjectArchiveValidator;
+use App\Services\StudentDeploy\StudentDeployAiAuditService;
 use App\Services\StudentDeploy\StudentDeployPublisher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -38,6 +39,7 @@ class TeacherStudentDeployController extends Controller
     public function __construct(
         private readonly ProjectArchiveValidator $validator,
         private readonly StudentDeployPublisher $publisher,
+        private readonly StudentDeployAiAuditService $aiAudit,
     ) {
     }
 
@@ -164,6 +166,27 @@ class TeacherStudentDeployController extends Controller
             'X-Frame-Options'         => 'SAMEORIGIN',
             'Content-Security-Policy' => "sandbox allow-scripts; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:;",
             'Cache-Control'           => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * POST /api/teacher/student-projects/{deployment}/ai-scan
+     * Runs deterministic preflight checks + Gemini AI review before teacher approval.
+     */
+    public function aiScan(StudentDeployment $deployment)
+    {
+        $report = $this->aiAudit->auditAndSave($deployment);
+
+        return response()->json([
+            'message' => $report['ai_used']
+                ? 'Audit IA Gemini + vérifications techniques terminé.'
+                : 'Vérifications techniques automatiques terminées.',
+            'report'  => $report,
+            'data'    => $deployment->fresh([
+                'student:id,firstname,lastname,email,degree_id,group_id',
+                'student.degree:id,name',
+                'reviewer:id,firstname,lastname',
+            ]),
         ]);
     }
 

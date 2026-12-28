@@ -24,6 +24,7 @@ import {
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import StudentDeployApi from "../../services/api/StudentDeployApi";
+import AiAuditReportCard from "./AiAuditReportCard";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -142,7 +143,9 @@ export default function StudentDeployPage() {
   const [inlineTemplateHtml, setInlineTemplateHtml] = useState(DEFAULT_FLASK_TEMPLATE);
 
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [checkingAi, setCheckingAi] = useState(false);
 
   // Staged file viewer
   const [selectedFile, setSelectedFile] = useState(null);
@@ -212,8 +215,11 @@ export default function StudentDeployPage() {
 
   const handleDeploy = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     if (!title.trim()) {
-      toast.error("Veuillez donner un titre à votre projet.");
+      const msg = "Veuillez donner un titre à votre projet.";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -282,15 +288,33 @@ export default function StudentDeployPage() {
       }
 
       toast.success(res?.data?.message || "Projet envoyé pour validation !");
+      setSubmitError("");
       setArchiveFile(null);
       setMultiFiles([]);
       await loadMyProject();
     } catch (err) {
       const errors = err?.response?.data?.errors;
       const firstErr = errors ? Object.values(errors).flat()[0] : null;
-      toast.error(firstErr || err?.response?.data?.message || "Erreur lors du déploiement.");
+      const msg = firstErr || err?.response?.data?.message || "Erreur lors du déploiement.";
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleStudentAiCheck = async () => {
+    setCheckingAi(true);
+    try {
+      const res = await StudentDeployApi.aiCheckMyProject();
+      if (res?.data?.data) {
+        setDeployment(res.data.data);
+      }
+      toast.success(res?.data?.message || "Vérification IA terminée !");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible d'analyser votre projet pour le moment.");
+    } finally {
+      setCheckingAi(false);
     }
   };
 
@@ -428,7 +452,17 @@ export default function StudentDeployPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={checkingAi}
+                        onClick={handleStudentAiCheck}
+                        className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+                      >
+                        {checkingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                        Vérifier avec l&apos;IA
+                      </Button>
                       <Button variant="outline" size="sm" className="rounded-xl" onClick={loadMyProject}>
                         <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                         Actualiser
@@ -445,6 +479,10 @@ export default function StudentDeployPage() {
                       </Button>
                     </div>
                   </div>
+
+                  {deployment.ai_report && (
+                    <AiAuditReportCard report={deployment.ai_report} audience="student" />
+                  )}
 
                   {deployment.review_feedback && (
                     <div
@@ -623,8 +661,8 @@ export default function StudentDeployPage() {
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {projectType === "python_flask"
-                          ? "Doit contenir app.py (et optionnellement templates/, static/, requirements.txt)."
-                          : "Doit contenir index.html (et vos fichiers CSS, JS, images)."}
+                          ? "Doit contenir app.py (et optionnellement templates/, static/, requirements.txt). Les dossiers .venv, .git et __pycache__ sont ignorés automatiquement."
+                          : "Doit contenir index.html (et vos fichiers CSS, JS, images). Les dossiers .git et node_modules sont ignorés automatiquement."}
                       </p>
                       <Input
                         type="file"
@@ -718,6 +756,12 @@ export default function StudentDeployPage() {
                           className="font-mono text-xs bg-slate-950 text-slate-100 rounded-xl"
                         />
                       </div>
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive">
+                      {submitError}
                     </div>
                   )}
 

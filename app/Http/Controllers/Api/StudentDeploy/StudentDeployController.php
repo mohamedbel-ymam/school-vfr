@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\StudentDeploy;
 use App\Http\Controllers\Controller;
 use App\Models\StudentDeployment;
 use App\Services\StudentDeploy\ProjectArchiveValidator;
+use App\Services\StudentDeploy\StudentDeployAiAuditService;
 use App\Services\StudentDeploy\StudentDeployPublisher;
 use App\Services\StudentDeploy\StudentSlugService;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ class StudentDeployController extends Controller
         private readonly StudentSlugService $slugs,
         private readonly ProjectArchiveValidator $validator,
         private readonly StudentDeployPublisher $publisher,
+        private readonly StudentDeployAiAuditService $aiAudit,
     ) {
     }
 
@@ -62,7 +64,7 @@ class StudentDeployController extends Controller
             'description'  => ['nullable', 'string', 'max:1000'],
             'project_type' => ['required', Rule::in([StudentDeployment::TYPE_STATIC, StudentDeployment::TYPE_FLASK])],
             'source_mode'  => ['nullable', Rule::in(['upload', 'ide_publish'])],
-            'archive'      => ['nullable', 'file', 'mimes:zip', 'max:16384'],
+            'archive'      => ['nullable', 'file', 'mimes:zip', 'max:51200'],
             'files'        => ['nullable', 'array', 'max:100'],
             'files.*'      => ['file', 'max:10240'],
             'paths'        => ['nullable', 'array'],
@@ -113,6 +115,10 @@ class StudentDeployController extends Controller
                 'version'          => $existing->version + 1,
                 'submitted_at'     => now(),
                 'review_feedback'  => null,
+                'ai_verdict'       => null,
+                'ai_score'         => null,
+                'ai_report'        => null,
+                'ai_audited_at'    => null,
             ])->save();
             $deployment = $existing;
         } else {
@@ -163,6 +169,24 @@ class StudentDeployController extends Controller
         return response()->json([
             'path'    => $rel,
             'content' => File::get($target),
+        ]);
+    }
+
+    /**
+     * POST /api/student-projects/me/ai-check
+     * Allows the student to run Preflight + Gemini AI self-check on their staged project.
+     */
+    public function aiCheck(Request $request)
+    {
+        $deployment = StudentDeployment::where('user_id', $request->user()->id)->firstOrFail();
+        $report = $this->aiAudit->auditAndSave($deployment);
+
+        return response()->json([
+            'message' => $report['ai_used']
+                ? 'Analyse IA et tests techniques terminés.'
+                : 'Tests techniques automatiques terminés.',
+            'report'  => $report,
+            'data'    => $deployment->fresh(['reviewer:id,firstname,lastname']),
         ]);
     }
 

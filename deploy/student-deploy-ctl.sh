@@ -13,6 +13,7 @@ SLUG="${2:-}"
 PORT="${3:-}"
 
 SITES_ROOT="/var/www/student-sites"
+RUNTIME_ROOT="/var/lib/takwa-student-flask-data"
 MAP_FILE="/etc/nginx/conf.d/student-flask-ports.map"
 BASE_IMAGE="takwa-student-flask:latest"
 
@@ -44,6 +45,7 @@ case "$ACTION" in
         validate_port "$PORT"
 
         APP_DIR="${SITES_ROOT}/${SLUG}"
+        RUNTIME_DIR="${RUNTIME_ROOT}/${SLUG}"
         CONTAINER="takwa-flask-${SLUG}"
 
         if [[ ! -f "${APP_DIR}/app.py" ]]; then
@@ -51,10 +53,16 @@ case "$ACTION" in
             exit 1
         fi
 
+        # Prepare dedicated writable /app copy owned by student (UID 1000) so JSON/data files work
+        rm -rf "$RUNTIME_DIR"
+        mkdir -p "$RUNTIME_DIR"
+        cp -a "${APP_DIR}/." "${RUNTIME_DIR}/"
+        chown -R 1000:1000 "$RUNTIME_DIR"
+
         # Remove previous container if present
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 
-        # Start ultra-hardened, isolated student Flask container (read-only code mount, no outbound network)
+        # Start ultra-hardened, isolated student Flask container (read-only OS, writable /app copy)
         docker run -d \
             --name "$CONTAINER" \
             --restart unless-stopped \
@@ -67,7 +75,7 @@ case "$ACTION" in
             --cpus=0.25 \
             --pids-limit=32 \
             -p "127.0.0.1:${PORT}:8000" \
-            -v "${APP_DIR}:/app:ro" \
+            -v "${RUNTIME_DIR}:/app:rw" \
             "$BASE_IMAGE" >/dev/null
 
         # Update Nginx map atomically
@@ -86,6 +94,7 @@ case "$ACTION" in
         CONTAINER="takwa-flask-${SLUG}"
 
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+        rm -rf "${RUNTIME_ROOT}/${SLUG}"
 
         TMP_MAP="$(mktemp)"
         grep -vE "^${SLUG}[[:space:]]" "$MAP_FILE" > "$TMP_MAP" || true

@@ -11,25 +11,38 @@ use ZipArchive;
 class ProjectArchiveValidator
 {
     private const STATIC_EXTENSIONS = [
-        'html', 'htm', 'css', 'js', 'mjs', 'json', 'svg',
-        'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico',
+        'html', 'htm', 'css', 'js', 'mjs', 'json', 'svg', 'md', 'csv', 'xml', 'webmanifest',
+        'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico',
         'woff', 'woff2', 'ttf', 'txt', 'mp3', 'mp4', 'pdf',
     ];
 
     private const FLASK_EXTENSIONS = [
-        'py', 'html', 'htm', 'css', 'js', 'json', 'txt', 'svg',
-        'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'woff', 'woff2', 'ttf',
+        'py', 'html', 'htm', 'css', 'js', 'mjs', 'json', 'txt', 'md', 'csv', 'xml',
+        'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'woff', 'woff2', 'ttf',
+    ];
+
+    /**
+     * Dev/virtualenv/IDE folders & files automatically stripped from student ZIP/folder uploads
+     * so right-clicking a VS Code project folder works effortlessly.
+     */
+    private const IGNORED_SEGMENTS = [
+        '.git', '.github', '.venv', 'venv', 'env', '__pycache__', '.vscode', '.idea',
+        'node_modules', '.pytest_cache', '.mypy_cache', '__macosx',
+    ];
+
+    private const IGNORED_BASENAMES = [
+        '.ds_store', 'thumbs.db', 'desktop.ini', '.gitignore', '.gitattributes',
+        '.editorconfig', '.python-version', '.flake8',
+    ];
+
+    private const IGNORED_EXTENSIONS = [
+        'pyc', 'pyo', 'pyd',
     ];
 
     private const ALWAYS_FORBIDDEN_EXTENSIONS = [
         'php', 'phtml', 'phar', 'sh', 'bash', 'zsh', 'bat', 'cmd', 'ps1',
         'exe', 'dll', 'so', 'dylib', 'cgi', 'pl', 'rb', 'htaccess', 'htpasswd',
         'env', 'sql', 'sqlite', 'pem', 'key', 'crt',
-    ];
-
-    private const ALLOWED_FLASK_PACKAGES = [
-        'flask', 'jinja2', 'werkzeug', 'itsdangerous', 'markupsafe',
-        'click', 'blinker', 'gunicorn', 'markdown', 'pillow', 'pyyaml', 'tabulate',
     ];
 
     /**
@@ -229,8 +242,8 @@ class ProjectArchiveValidator
                 }
                 $rawName = str_replace('\\', '/', (string) $stat['name']);
 
-                // Skip directories & macOS metadata junk
-                if (str_ends_with($rawName, '/') || str_starts_with($rawName, '__MACOSX/') || str_contains($rawName, '/__MACOSX/') || basename($rawName) === '.DS_Store') {
+                // Skip directories, virtualenvs (.venv/venv), .git, __pycache__, IDE junk
+                if (str_ends_with($rawName, '/') || $this->shouldIgnorePath($rawName)) {
                     continue;
                 }
 
@@ -296,6 +309,10 @@ class ProjectArchiveValidator
             $rawName = isset($paths[$idx]) && is_string($paths[$idx]) && trim($paths[$idx]) !== ''
                 ? $paths[$idx]
                 : $file->getClientOriginalName();
+
+            if ($this->shouldIgnorePath($rawName)) {
+                continue;
+            }
 
             $cleanPath = $this->sanitizeRelativePath($rawName);
             $content = file_get_contents($file->getRealPath());
@@ -429,6 +446,33 @@ class ProjectArchiveValidator
         }
     }
 
+    private function shouldIgnorePath(string $rawPath): bool
+    {
+        $norm = str_replace('\\', '/', trim($rawPath));
+        $segments = array_values(array_filter(explode('/', $norm), fn ($s) => $s !== '' && $s !== '.'));
+        if (empty($segments)) {
+            return true;
+        }
+
+        foreach ($segments as $seg) {
+            if (in_array(strtolower($seg), self::IGNORED_SEGMENTS, true)) {
+                return true;
+            }
+        }
+
+        $base = strtolower(end($segments));
+        if (in_array($base, self::IGNORED_BASENAMES, true)) {
+            return true;
+        }
+
+        $ext = strtolower(pathinfo($base, PATHINFO_EXTENSION));
+        if ($ext !== '' && in_array($ext, self::IGNORED_EXTENSIONS, true)) {
+            return true;
+        }
+
+        return false;
+    }
+
     private function auditRequirementsTxt(string $content): void
     {
         $lines = preg_split('/\r\n|\r|\n/', $content) ?: [];
@@ -437,16 +481,10 @@ class ProjectArchiveValidator
             if ($line === '') {
                 continue;
             }
+            // Block arbitrary pip flags, external URLs, VCS installs (e.g. git+https://, --extra-index-url)
             if (str_starts_with($line, '-') || str_contains($line, '://') || str_contains($line, 'git+')) {
                 throw ValidationException::withMessages([
                     'files' => ["requirements.txt : options pip ou URLs externes interdites (« {$line} »)."],
-                ]);
-            }
-            $pkg = strtolower(preg_split('/[=<>!~;\[\s]/', $line, 2)[0] ?? '');
-            if ($pkg === '' || !in_array($pkg, self::ALLOWED_FLASK_PACKAGES, true)) {
-                $allowed = implode(', ', self::ALLOWED_FLASK_PACKAGES);
-                throw ValidationException::withMessages([
-                    'files' => ["requirements.txt : paquet « {$pkg} » non autorisé. Paquets autorisés : {$allowed}."],
                 ]);
             }
         }

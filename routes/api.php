@@ -604,14 +604,16 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     Route::prefix('student-projects')
         ->middleware(['role:student', 'informatique.access:academy_student'])
         ->group(function () {
-            Route::get('me',      [StudentDeployController::class, 'me']);
-            Route::get('me/file', [StudentDeployController::class, 'readFile']);
-            Route::post('deploy', [StudentDeployController::class, 'deploy'])
-                ->middleware('throttle:15,1');
-            Route::delete('me',   [StudentDeployController::class, 'destroy']);
+            Route::get('me',           [StudentDeployController::class, 'me']);
+            Route::get('me/file',      [StudentDeployController::class, 'readFile']);
+            Route::post('me/ai-check', [StudentDeployController::class, 'aiCheck'])
+                ->middleware('throttle:5,60,student_ai_check');
+            Route::post('deploy',      [StudentDeployController::class, 'deploy'])
+                ->middleware('throttle:15,1,student_deploy');
+            Route::delete('me',        [StudentDeployController::class, 'destroy']);
         });
 
-    // Professeur d'informatique + Admin : prévisualisation, validation, publication & suspension
+    // Professeur d'informatique + Admin : prévisualisation, audit IA, validation, publication & suspension
     Route::prefix('teacher/student-projects')
         ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
         ->group(function () {
@@ -620,6 +622,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::get('{deployment}/file',            [TeacherStudentDeployController::class, 'readFile']);
             Route::get('{deployment}/preview/{path?}', [TeacherStudentDeployController::class, 'preview'])
                 ->where('path', '.*');
+            Route::post('{deployment}/ai-scan',        [TeacherStudentDeployController::class, 'aiScan'])
+                ->middleware('throttle:30,1,teacher_ai_scan');
             Route::post('{deployment}/approve',        [TeacherStudentDeployController::class, 'approve']);
             Route::post('{deployment}/reject',         [TeacherStudentDeployController::class, 'reject']);
             Route::post('{deployment}/suspend',        [TeacherStudentDeployController::class, 'suspend']);

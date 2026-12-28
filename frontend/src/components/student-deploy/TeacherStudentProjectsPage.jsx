@@ -18,10 +18,12 @@ import {
   ArrowLeft,
   FileCode2,
   Server,
+  Sparkles,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import StudentDeployApi from "../../services/api/StudentDeployApi";
+import AiAuditReportCard, { AiVerdictBadge } from "./AiAuditReportCard";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent } from "../ui/card";
@@ -82,6 +84,7 @@ export default function TeacherStudentProjectsPage() {
   const [loadingFile, setLoadingFile] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [acting, setActing] = useState(false);
+  const [scanningAi, setScanningAi] = useState(false);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -126,6 +129,23 @@ export default function TeacherStudentProjectsPage() {
       setFileContent("// Aperçu texte indisponible (fichier binaire ou trop volumineux).");
     } finally {
       setLoadingFile(false);
+    }
+  };
+
+  const handleAiScan = async (proj) => {
+    setScanningAi(true);
+    try {
+      const res = await StudentDeployApi.aiScan(proj.id);
+      const updated = res?.data?.data;
+      if (updated) {
+        setActiveProject(updated);
+        setProjects((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      }
+      toast.success(res?.data?.message || "Audit IA terminé.");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible de lancer l'audit IA.");
+    } finally {
+      setScanningAi(false);
     }
   };
 
@@ -314,6 +334,7 @@ export default function TeacherStudentProjectsPage() {
                       <th className="text-left p-3 font-semibold">Élève &amp; Classe</th>
                       <th className="text-left p-3 font-semibold">Projet &amp; Sous-domaine</th>
                       <th className="text-left p-3 font-semibold">Type &amp; Taille</th>
+                      <th className="text-left p-3 font-semibold">Audit IA</th>
                       <th className="text-left p-3 font-semibold">Statut</th>
                       <th className="text-right p-3 font-semibold">Actions</th>
                     </tr>
@@ -344,6 +365,9 @@ export default function TeacherStudentProjectsPage() {
                             <div className="text-[11px] text-muted-foreground">
                               {p.file_count} fichier(s) • {formatBytes(p.total_size_bytes)} • v{p.version}
                             </div>
+                          </td>
+                          <td className="p-3">
+                            <AiVerdictBadge verdict={p.ai_verdict} score={p.ai_score} />
                           </td>
                           <td className="p-3 space-y-1">
                             <Badge variant="outline" className={`text-[11px] ${st.cls}`}>
@@ -407,31 +431,60 @@ export default function TeacherStudentProjectsPage() {
               </DialogHeader>
 
               <div className="space-y-4">
-                {/* Preview vs Code tabs */}
-                <div className="flex items-center gap-2 border-b border-border pb-2">
-                  {activeProject.project_type === "static_web" && (
+                {/* Preview vs Code tabs + AI Scan button */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeProject.project_type === "static_web" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={reviewTab === "preview" ? "default" : "outline"}
+                        className="rounded-xl text-xs"
+                        onClick={() => setReviewTab("preview")}
+                      >
+                        <Eye className="h-3.5 w-3.5 mr-1.5" />
+                        Aperçu visuel (Sandbox)
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
-                      variant={reviewTab === "preview" ? "default" : "outline"}
+                      variant={reviewTab === "code" ? "default" : "outline"}
                       className="rounded-xl text-xs"
-                      onClick={() => setReviewTab("preview")}
+                      onClick={() => setReviewTab("code")}
                     >
-                      <Eye className="h-3.5 w-3.5 mr-1.5" />
-                      Aperçu visuel (Sandbox)
+                      <FileCode2 className="h-3.5 w-3.5 mr-1.5" />
+                      Inspecter le code ({activeProject.file_count} fichiers)
                     </Button>
-                  )}
+                  </div>
+
                   <Button
                     type="button"
                     size="sm"
-                    variant={reviewTab === "code" ? "default" : "outline"}
-                    className="rounded-xl text-xs"
-                    onClick={() => setReviewTab("code")}
+                    disabled={scanningAi}
+                    onClick={() => handleAiScan(activeProject)}
+                    className="rounded-xl text-xs bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
                   >
-                    <FileCode2 className="h-3.5 w-3.5 mr-1.5" />
-                    Inspecter le code ({activeProject.file_count} fichiers)
+                    {scanningAi ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {activeProject.ai_report ? "Relancer l'Audit IA + Tests" : "Scanner avec l'IA avant validation"}
                   </Button>
                 </div>
+
+                {/* AI + Preflight Audit Panel */}
+                {activeProject.ai_report && (
+                  <AiAuditReportCard
+                    report={activeProject.ai_report}
+                    audience="teacher"
+                    onCopyStudentFeedback={(text) => {
+                      setFeedback(text);
+                      toast.success("Conseils IA copiés dans la remarque élève.");
+                    }}
+                  />
+                )}
 
                 {/* Sandboxed Iframe Preview for Static Web */}
                 {reviewTab === "preview" && activeProject.project_type === "static_web" && (

@@ -4,6 +4,7 @@ const StudentDeployApi = {
   // Student endpoints (strictly Informatique students only)
   getMyProject: () => axiosClient.get("/student-projects/me"),
   readMyFile: (path) => axiosClient.get("/student-projects/me/file", { params: { path } }),
+  aiCheckMyProject: () => axiosClient.post("/student-projects/me/ai-check"),
   deployProject: (formData) =>
     axiosClient.post("/student-projects/deploy", formData, {
       headers: { "Content-Type": "multipart/form-data" },
@@ -18,6 +19,7 @@ const StudentDeployApi = {
     axiosClient.get(`/teacher/student-projects/${id}/file`, { params: { path } }),
   previewUrl: (id, entryFile = "index.html") =>
     `${API_BASE}/api/teacher/student-projects/${id}/preview/${encodeURIComponent(entryFile)}`,
+  aiScan: (id) => axiosClient.post(`/teacher/student-projects/${id}/ai-scan`),
   approve: (id, review_feedback = "") =>
     axiosClient.post(`/teacher/student-projects/${id}/approve`, {
       review_feedback: review_feedback || null,

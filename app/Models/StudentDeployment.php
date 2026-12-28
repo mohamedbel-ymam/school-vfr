@@ -41,6 +41,10 @@ class StudentDeployment extends Model
         'reviewed_by',
         'reviewed_at',
         'review_feedback',
+        'ai_verdict',
+        'ai_score',
+        'ai_report',
+        'ai_audited_at',
         'published_at',
     ];
 
@@ -52,6 +56,9 @@ class StudentDeployment extends Model
         'version'          => 'integer',
         'submitted_at'     => 'datetime',
         'reviewed_at'      => 'datetime',
+        'ai_score'         => 'integer',
+        'ai_report'        => 'array',
+        'ai_audited_at'    => 'datetime',
         'published_at'     => 'datetime',
     ];
 
