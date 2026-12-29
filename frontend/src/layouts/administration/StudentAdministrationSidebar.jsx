@@ -7,6 +7,7 @@ import SidebarNotificationsLink from "../../components/notifications/SidebarNoti
 import SidebarInformatiqueLink from "../../components/informatique/SidebarInformatiqueLink.jsx";
 import SidebarAcademyLink from "../../components/academy/SidebarAcademyLink.jsx";
 import ElabApi from "../../services/api/ElabApi.js";
+import StudentDeployApi from "../../services/api/StudentDeployApi.js";
 import { LOGIN_ROUTE } from "../../router/pahts.js";
 
 // Icons
@@ -38,6 +39,7 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
   const { user, logout } = useAuth();
   const canAccessInformatique = user?.can_access_informatique === true;
   const [elabRestricted, setElabRestricted] = useState(false);
+  const [deployLocked, setDeployLocked] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -49,10 +51,20 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
       .catch(() => {
         // Ignore network errors cleanly
       });
+
+    if (canAccessInformatique) {
+      StudentDeployApi.getMyProject()
+        .then((res) => {
+          if (!alive) return;
+          setDeployLocked(res?.data?.deploy_enabled === false);
+        })
+        .catch(() => {});
+    }
+
     return () => {
       alive = false;
     };
-  }, []);
+  }, [canAccessInformatique]);
 
   const items = [
     { label: "Tableau de bord", to: "/élève/tableau de bord", icon: House },
@@ -148,6 +160,11 @@ export function StudentAdministrationSidebar({ className, collapsed = false }) {
             >
               <Rocket className="h-4 w-4 shrink-0 text-indigo-500" />
               {!collapsed && <span className="truncate flex-1">Déployer mon site</span>}
+              {!collapsed && deployLocked && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 text-[10px] font-semibold">
+                  <Lock className="h-2.5 w-2.5" /> Fermé
+                </span>
+              )}
             </NavLink>
           </div>
         )}

@@ -102,6 +102,7 @@ const InformatiqueStudentPage = lazy(() => import("@/components/informatique/Inf
 const InformatiqueTeacherPage = lazy(() => import("@/components/informatique/InformatiqueTeacherPage.jsx"));
 const StudentDeployPage = lazy(() => import("@/components/student-deploy/StudentDeployPage.jsx"));
 const TeacherStudentProjectsPage = lazy(() => import("@/components/student-deploy/TeacherStudentProjectsPage.jsx"));
+const StaffShowcasePage = lazy(() => import("@/components/student-deploy/StaffShowcasePage.jsx"));
 const PublicRegistrationPage = lazy(() => import("@/pages/registration/PublicRegistrationPage.jsx"));
 const PublicRegistrationTrackPage = lazy(() => import("@/pages/registration/PublicRegistrationTrackPage.jsx"));
 const AdminRegistrationsPage = lazy(() => import("@/components/admin/pages/AdminRegistrationsPage.jsx"));
@@ -248,6 +249,7 @@ export const router = createBrowserRouter([
               { path: "attendance", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "attendance/:degreeId", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "elab", element: withSuspense(ElabHubPage) },
+              { path: "vitrine-projets", element: withSuspense(StaffShowcasePage) },
               {
                 element: <InformatiqueRoute />,
                 children: [
@@ -317,6 +319,7 @@ export const router = createBrowserRouter([
               { path: "notes/attribution/:degreeId", element: withSuspense(AdminGradesAttributionDegree) },
               { path: "notes/resultats/:degreeId", element: withSuspense(AdminGradesResultsDegree) },
               { path: "discipline", element: withSuspense(AdminDisciplineDashboard) },
+              { path: "vitrine-projets", element: withSuspense(StaffShowcasePage) },
               { path: "elab", element: withSuspense(ElabHubPage) },
               {
                 element: <InformatiqueRoute />,

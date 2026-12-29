@@ -119,6 +119,23 @@ export default function AcademyStudentDrawer({ student, sessions, open, onClose,
     }
   };
 
+  const handleRevokeFraud = async (penalty) => {
+    if (!penalty?.id) return;
+    if (!window.confirm(`Lever cette fraude et restituer +${penalty.penalty_xp} XP à ${student?.full_name} ?`)) {
+      return;
+    }
+    setBusyKey(`revoke:${penalty.id}`);
+    try {
+      const res = await academyApi.revokeFraudPenalty(penalty.id);
+      toast.success(res.data?.message || `Fraude levée (+${penalty.penalty_xp} XP restitués).`);
+      await Promise.all([onChanged(), loadPenalties()]);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Impossible de lever cette sanction.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const reasonLabel = (reason) => {
     switch (reason) {
       case "student_restricted":
@@ -305,33 +322,86 @@ export default function AcademyStudentDrawer({ student, sessions, open, onClose,
                       </Button>
                     </div>
 
-                    {/* Recent fraud penalties list */}
+                    {/* Recent fraud penalties list with 1-click "Lever la fraude" */}
                     {loadingPenalties ? (
                       <div className="text-[11px] text-muted-foreground pt-1">Chargement de l'historique...</div>
                     ) : penalties.length > 0 ? (
-                      <div className="pt-2 border-t border-red-200/70 dark:border-red-900/60 space-y-1.5 max-h-32 overflow-y-auto">
+                      <div className="pt-2 border-t border-red-200/70 dark:border-red-900/60 space-y-1.5 max-h-44 overflow-y-auto">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-red-700 dark:text-red-300">
-                          Sanctions précédentes
+                          Sanctions actives ({penalties.length})
                         </div>
-                        {penalties.slice(0, 5).map((p) => (
-                          <div
-                            key={p.id}
-                            className="flex items-start justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 text-[11px]"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-semibold text-foreground truncate">{p.reason}</div>
-                              <div className="text-[10px] text-muted-foreground">
-                                {p.task_title ? `${p.task_title} · ` : ""}{p.created_at}
+                        {penalties.map((p) => {
+                          const isRevoking = busyKey === `revoke:${p.id}`;
+                          return (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-red-200/60 dark:border-red-900/50 bg-background/90 px-2.5 py-2 text-[11px]"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-foreground truncate">{p.reason}</div>
+                                <div className="text-[10px] text-muted-foreground">
+                                  {p.task_title ? `${p.task_title} · ` : ""}
+                                  <span className="font-bold text-red-600 dark:text-red-400">-{p.penalty_xp} XP</span>
+                                </div>
                               </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={Boolean(busyKey)}
+                                onClick={() => handleRevokeFraud(p)}
+                                className="h-7 shrink-0 rounded-lg border-emerald-400/70 bg-emerald-500/10 px-2 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-700 dark:text-emerald-300"
+                              >
+                                {isRevoking ? (
+                                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="mr-1 h-3 w-3" />
+                                )}
+                                Lever (+{p.penalty_xp} XP)
+                              </Button>
                             </div>
-                            <span className="shrink-0 font-black text-red-600 dark:text-red-400">
-                              -{p.penalty_xp} XP
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : null}
                   </form>
+                )}
+
+                {/* Quick visible summary when fraud accordion is collapsed & student has active penalties */}
+                {!fraudOpen && penalties.length > 0 && (
+                  <div className="border-t border-red-200/70 dark:border-red-900/60 px-3.5 py-2 space-y-1.5">
+                    {penalties.slice(0, 3).map((p) => {
+                      const isRevoking = busyKey === `revoke:${p.id}`;
+                      return (
+                        <div
+                          key={p.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 text-[11px]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-semibold text-foreground truncate block">{p.reason}</span>
+                            <span className="text-[10px] font-bold text-red-600 dark:text-red-400">
+                              -{p.penalty_xp} XP
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={Boolean(busyKey)}
+                            onClick={() => handleRevokeFraud(p)}
+                            className="h-7 shrink-0 rounded-lg border-emerald-400/70 bg-emerald-500/10 px-2 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-700 dark:text-emerald-300"
+                          >
+                            {isRevoking ? (
+                              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                            ) : (
+                              <RotateCcw className="mr-1 h-3 w-3" />
+                            )}
+                            Lever la fraude
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>

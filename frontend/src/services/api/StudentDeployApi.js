@@ -14,6 +14,8 @@ const StudentDeployApi = {
 
   // Teacher / Admin moderation endpoints
   listAll: (params = {}) => axiosClient.get("/teacher/student-projects", { params }),
+  toggleStudentAccess: (enabled) =>
+    axiosClient.patch("/teacher/student-projects/settings", { enabled }),
   show: (id) => axiosClient.get(`/teacher/student-projects/${id}`),
   readProjectFile: (id, path) =>
     axiosClient.get(`/teacher/student-projects/${id}/file`, { params: { path } }),
@@ -32,8 +34,8 @@ const StudentDeployApi = {
     }),
   remove: (id) => axiosClient.delete(`/teacher/student-projects/${id}`),
 
-  // Public showcase feed
-  publicShowcase: () => axiosClient.get("/public/student-projects"),
+  // Private showcase feed (Teachers & Admins ONLY)
+  staffShowcase: () => axiosClient.get("/staff/student-projects/showcase"),
 };
 
 export default StudentDeployApi;

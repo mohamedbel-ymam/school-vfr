@@ -446,6 +446,20 @@ class AcademyTeacherController extends Controller
         ]);
     }
 
+    /**
+     * Teacher lifts / revokes a previously recorded fraud penalty and refunds the student's XP.
+     */
+    public function revokeFraudPenalty(Request $request, AcademyXpPenalty $penalty): JsonResponse
+    {
+        $studentName = $penalty->student?->full_name ?? 'l\'élève';
+        $result = $this->gamification->revokeFraudPenalty($penalty, $request->user());
+
+        return response()->json([
+            'message' => "Fraude levée pour {$studentName} : +{$result['refunded_xp']} XP restitués. Nouveau solde : {$result['academy_xp_points']} XP.",
+            'data'    => $result,
+        ]);
+    }
+
     protected function validateSessionPayload(Request $request, bool $isUpdate = false): array
     {
         $req = $isUpdate ? ['sometimes', 'required'] : ['required'];

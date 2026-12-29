@@ -28,6 +28,7 @@ class StudentProjectDeploymentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Support\Facades\Cache::flush();
 
         foreach (['superadmin', 'admin', 'teacher', 'student', 'parent', 'boursier'] as $role) {
             Role::findOrCreate($role, 'web');
@@ -150,9 +151,16 @@ class StudentProjectDeploymentTest extends TestCase
 
         $deploymentId = $deployRes->json('data.id');
 
-        // Not yet live & not in public showcase
+        // Not yet live & showcase is NEVER public (404 on old public endpoint, 401 unauthenticated, 403 for students)
         $this->assertFalse(File::exists($this->tempSitesRoot . '/youssef-alami/index.html'));
-        $this->getJson('/api/public/student-projects')
+        $this->getJson('/api/public/student-projects')->assertStatus(404);
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->getJson('/api/staff/student-projects/showcase')
+            ->assertStatus(403);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/staff/student-projects/showcase')->assertStatus(401);
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->getJson('/api/staff/student-projects/showcase')
             ->assertOk()
             ->assertJsonCount(0, 'data');
 
@@ -173,8 +181,14 @@ class StudentProjectDeploymentTest extends TestCase
 
         $this->assertTrue(File::exists($this->tempSitesRoot . '/youssef-alami/index.html'));
         $this->assertTrue(File::exists($this->tempSitesRoot . '/showcase/index.html'));
+        // Showcase HTML on takwa-projets.com must NEVER expose student projects publicly
+        $showcaseHtml = File::get($this->tempSitesRoot . '/showcase/index.html');
+        $this->assertStringNotContainsString('Mon Portfolio', $showcaseHtml);
+        $this->assertStringNotContainsString('youssef-alami.takwa-projets.com', $showcaseHtml);
 
-        $this->getJson('/api/public/student-projects')
+        // Staff (any teacher & admin) CAN view the private showcase gallery
+        $this->actingAs($this->mathTeacher, 'sanctum')
+            ->getJson('/api/staff/student-projects/showcase')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.live_url', 'https://youssef-alami.takwa-projets.com');
@@ -359,5 +373,48 @@ class StudentProjectDeploymentTest extends TestCase
             ->assertJsonPath('report.verdict', 'ready')
             ->assertJsonPath('report.ai_used', true)
             ->assertJsonPath('data.ai_verdict', 'ready');
+    }
+
+    public function test_cs_teacher_can_lock_and_unlock_student_deploy_access(): void
+    {
+        // Non-CS teacher cannot toggle lock
+        $this->actingAs($this->mathTeacher, 'sanctum')
+            ->patchJson('/api/teacher/student-projects/settings', ['enabled' => false])
+            ->assertStatus(403);
+
+        // CS teacher locks student web project deployment
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->patchJson('/api/teacher/student-projects/settings', ['enabled' => false])
+            ->assertOk()
+            ->assertJsonPath('deploy_enabled', false);
+
+        // Student sees deploy_enabled=false and cannot deploy
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->getJson('/api/student-projects/me')
+            ->assertOk()
+            ->assertJsonPath('deploy_enabled', false);
+
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->postJson('/api/student-projects/deploy', [
+                'title'        => 'Blocked Site',
+                'project_type' => 'static_web',
+                'inline_files' => ['index.html' => '<h1>Blocked</h1>'],
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'student_deploy_locked');
+
+        // CS teacher unlocks -> student can deploy again
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->patchJson('/api/teacher/student-projects/settings', ['enabled' => true])
+            ->assertOk()
+            ->assertJsonPath('deploy_enabled', true);
+
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->postJson('/api/student-projects/deploy', [
+                'title'        => 'Allowed Site',
+                'project_type' => 'static_web',
+                'inline_files' => ['index.html' => '<h1>Allowed</h1>'],
+            ])
+            ->assertCreated();
     }
 }

@@ -343,4 +343,64 @@ class AcademyCooldownFraudDocsTest extends TestCase
             ->assertJsonPath('data.already_unlocked', true)
             ->assertJsonPath('data.academy_xp_points', $expectedRemaining);
     }
+
+    public function test_teacher_can_lift_standalone_and_submission_fraud_and_restore_xp(): void
+    {
+        $this->student->forceFill(['academy_xp_points' => 40])->save();
+
+        // 1. Standalone fraud penalty (-100 XP -> balance -60)
+        $fraudRes = $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/students/{$this->student->id}/fraud-penalty", [
+                'base_xp' => 50,
+                'reason'  => 'Erreur de signalement',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.academy_xp_points', -60);
+
+        $penaltyId = $fraudRes->json('data.penalty.id');
+
+        // Student cannot lift their own fraud -> 403
+        $this->actingAs($this->student)
+            ->deleteJson("/api/academy/teacher/penalties/{$penaltyId}")
+            ->assertStatus(403);
+
+        // Teacher lifts standalone fraud -> +100 XP refunded, back to 40 XP, penalty deleted
+        $this->actingAs($this->teacher)
+            ->deleteJson("/api/academy/teacher/penalties/{$penaltyId}")
+            ->assertOk()
+            ->assertJsonPath('data.refunded_xp', 100)
+            ->assertJsonPath('data.academy_xp_points', 40);
+
+        $this->assertSame(40, (int) $this->student->fresh()->academy_xp_points);
+        $this->assertDatabaseMissing('academy_xp_penalties', ['id' => $penaltyId]);
+
+        // 2. Submission-level fraud (-100 XP -> balance -60) lifted via lift-fraud endpoint
+        $sub = $this->actingAs($this->student)
+            ->postJson("/api/academy/student/tasks/{$this->task->id}/submit", [
+                'submission_text' => '<h1>Mon Code</h1>',
+            ])
+            ->assertOk();
+
+        $subId = $sub->json('data.id') ?? $sub->json('submission.id');
+
+        $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/submissions/{$subId}/review", [
+                'decision' => 'fraud',
+                'feedback' => 'Suspicion de copie',
+                'base_xp'  => 50,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.student_xp', -60);
+
+        $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/submissions/{$subId}/lift-fraud")
+            ->assertOk()
+            ->assertJsonPath('data.refunded_xp', 100)
+            ->assertJsonPath('data.academy_xp_points', 40)
+            ->assertJsonPath('data.submission.is_fraud', false)
+            ->assertJsonPath('data.submission.fraud_penalty_xp', 0);
+
+        $this->assertSame(40, (int) $this->student->fresh()->academy_xp_points);
+        $this->assertSame(0, AcademyXpPenalty::where('student_id', $this->student->id)->count());
+    }
 }

@@ -8,8 +8,8 @@ use App\Models\StudentDeployment;
 class PublicStudentDeployController extends Controller
 {
     /**
-     * GET /api/public/student-projects
-     * Public showcase feed — strictly exposes ONLY approved & published projects with zero PII.
+     * GET /api/staff/student-projects/showcase
+     * Private showcase gallery — strictly authenticated Teachers & Admins ONLY (no public/student/parent access).
      */
     public function index()
     {
@@ -19,8 +19,7 @@ class PublicStudentDeployController extends Controller
             ->orderByDesc('published_at')
             ->get()
             ->map(function (StudentDeployment $p) {
-                $first = trim((string) ($p->student?->firstname ?? 'Élève'));
-                $lastInitial = mb_substr(trim((string) ($p->student?->lastname ?? '')), 0, 1);
+                $fullName = trim(($p->student?->firstname ?? '') . ' ' . ($p->student?->lastname ?? '')) ?: 'Élève';
 
                 return [
                     'id'           => $p->id,
@@ -29,8 +28,10 @@ class PublicStudentDeployController extends Controller
                     'description'  => $p->description,
                     'project_type' => $p->project_type,
                     'live_url'     => $p->live_url,
-                    'author_label' => $lastInitial !== '' ? "{$first} {$lastInitial}." : $first,
+                    'author_label' => $fullName,
                     'degree_name'  => $p->student?->degree?->name,
+                    'ai_verdict'   => $p->ai_verdict,
+                    'ai_score'     => $p->ai_score,
                     'published_at' => optional($p->published_at)->toIso8601String(),
                 ];
             });

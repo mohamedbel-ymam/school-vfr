@@ -143,10 +143,6 @@ Route::prefix('public/info-sessions')->middleware('api')->group(function () {
         ->middleware('throttle:public-write');
 });
 
-// Public showcase of approved & published student projects (*.takwa-projets.com)
-Route::get('/public/student-projects', [PublicStudentDeployController::class, 'index'])
-    ->middleware(['api', 'throttle:public-read']);
-
 Route::prefix('lab')
     ->middleware(['api', 'throttle:public-read'])
     ->group(function () {
@@ -565,10 +561,12 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::patch('students/{student}/restriction',     [AcademyTeacherController::class, 'toggleStudentRestriction']);
             Route::post('students/{student}/fraud-penalty',    [AcademyTeacherController::class, 'applyFraudPenalty']);
             Route::get('students/{student}/penalties',         [AcademyTeacherController::class, 'studentPenalties']);
+            Route::delete('penalties/{penalty}',               [AcademyTeacherController::class, 'revokeFraudPenalty']);
 
             // Phase 2 : Mode Séance en classe (Projecteur Énigme/Podium, Support Prof 15m, File de validation)
             Route::get('sessions/{session}/live',              [AcademyLiveController::class, 'live']);
             Route::post('submissions/{submission}/review',     [AcademyLiveController::class, 'reviewSubmission']);
+            Route::post('submissions/{submission}/lift-fraud', [AcademyLiveController::class, 'liftSubmissionFraud']);
 
             // Centre de Débogage & Indices à XP (CRUD Professeur)
             Route::get('sessions/{session}/help-resources',    [AcademyHelpController::class, 'indexForSession']);
@@ -613,11 +611,16 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::delete('me',        [StudentDeployController::class, 'destroy']);
         });
 
-    // Professeur d'informatique + Admin : prévisualisation, audit IA, validation, publication & suspension
+    // Vitrine privée des projets publiés — UNIQUEMENT pour Enseignants & Administration (pas d'accès public ni élève/parent)
+    Route::get('staff/student-projects/showcase', [PublicStudentDeployController::class, 'index'])
+        ->middleware('role:teacher|admin|superadmin');
+
+    // Professeur d'informatique + Admin : verrouillage, prévisualisation, audit IA, validation, publication & suspension
     Route::prefix('teacher/student-projects')
         ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher'])
         ->group(function () {
             Route::get('/',                            [TeacherStudentDeployController::class, 'index']);
+            Route::patch('settings',                   [TeacherStudentDeployController::class, 'toggleStudentAccess']);
             Route::get('{deployment}',                 [TeacherStudentDeployController::class, 'show']);
             Route::get('{deployment}/file',            [TeacherStudentDeployController::class, 'readFile']);
             Route::get('{deployment}/preview/{path?}', [TeacherStudentDeployController::class, 'preview'])

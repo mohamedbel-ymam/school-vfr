@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\StudentDeploy;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\StudentDeployment;
 use App\Services\StudentDeploy\ProjectArchiveValidator;
 use App\Services\StudentDeploy\StudentDeployAiAuditService;
@@ -38,11 +39,11 @@ class StudentDeployController extends Controller
         $domain = ltrim((string) config('services.student_deploy.domain', 'takwa-projets.com'), '.');
 
         return response()->json([
-            'data'          => $deployment,
-            'reserved_slug' => $slug,
-            'target_url'    => "{$scheme}://{$slug}.{$domain}",
-            'showcase_url'  => "{$scheme}://{$domain}",
-            'limits'        => [
+            'data'           => $deployment,
+            'deploy_enabled' => AppSetting::isStudentDeployAccessEnabled(),
+            'reserved_slug'  => $slug,
+            'target_url'     => "{$scheme}://{$slug}.{$domain}",
+            'limits'         => [
                 'max_static_mb' => (int) config('services.student_deploy.max_static_mb', 10),
                 'max_flask_mb'  => (int) config('services.student_deploy.max_flask_mb', 15),
                 'max_files'     => (int) config('services.student_deploy.max_files', 100),
@@ -59,6 +60,13 @@ class StudentDeployController extends Controller
      */
     public function deploy(Request $request)
     {
+        if (!AppSetting::isStudentDeployAccessEnabled()) {
+            return response()->json([
+                'message' => "L'espace Projets Web Élèves est actuellement verrouillé par votre professeur d'informatique.",
+                'error'   => 'student_deploy_locked',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'title'        => ['required', 'string', 'min:2', 'max:160'],
             'description'  => ['nullable', 'string', 'max:1000'],
@@ -178,6 +186,13 @@ class StudentDeployController extends Controller
      */
     public function aiCheck(Request $request)
     {
+        if (!AppSetting::isStudentDeployAccessEnabled()) {
+            return response()->json([
+                'message' => "L'espace Projets Web Élèves est actuellement verrouillé par votre professeur d'informatique.",
+                'error'   => 'student_deploy_locked',
+            ], 403);
+        }
+
         $deployment = StudentDeployment::where('user_id', $request->user()->id)->firstOrFail();
         $report = $this->aiAudit->auditAndSave($deployment);
 
@@ -195,6 +210,13 @@ class StudentDeployController extends Controller
      */
     public function destroy(Request $request)
     {
+        if (!AppSetting::isStudentDeployAccessEnabled()) {
+            return response()->json([
+                'message' => "L'espace Projets Web Élèves est actuellement verrouillé par votre professeur d'informatique.",
+                'error'   => 'student_deploy_locked',
+            ], 403);
+        }
+
         $deployment = StudentDeployment::where('user_id', $request->user()->id)->first();
         if (!$deployment) {
             return response()->json(['message' => 'Aucun projet déployé trouvé.'], 404);

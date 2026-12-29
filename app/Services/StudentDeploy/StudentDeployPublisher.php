@@ -206,7 +206,9 @@ class StudentDeployPublisher
     }
 
     /**
-     * Rebuild the public showcase landing page served at https://takwa-projets.com.
+     * Write a private access-restricted landing page at https://takwa-projets.com
+     * so student projects are NEVER publicly listed (the showcase gallery is strictly
+     * reserved for authenticated Teachers & Admins inside takwaetablissement.com).
      */
     public function rebuildShowcase(): void
     {
@@ -216,47 +218,8 @@ class StudentDeployPublisher
                 File::makeDirectory($showcaseDir, 0755, true);
             }
 
-            $projects = StudentDeployment::query()
-                ->where('status', StudentDeployment::STATUS_PUBLISHED)
-                ->with(['student:id,firstname,lastname,degree_id', 'student.degree:id,name'])
-                ->orderByDesc('published_at')
-                ->get();
-
             $domain = e((string) config('services.student_deploy.domain', 'takwa-projets.com'));
-            $cardsHtml = '';
-
-            foreach ($projects as $p) {
-                $title = e($p->title);
-                $desc = e($p->description ?: 'Projet réalisé au club informatique de l\'Établissement Takwa.');
-                $author = e(trim(($p->student?->firstname ?? 'Élève') . ' ' . mb_substr((string) ($p->student?->lastname ?? ''), 0, 1) . '.'));
-                $degree = e($p->student?->degree?->name ?? 'Informatique');
-                $url = e($p->live_url);
-                $badge = $p->project_type === StudentDeployment::TYPE_FLASK ? 'Python Flask' : 'HTML / CSS / JS';
-                $badgeCls = $p->project_type === StudentDeployment::TYPE_FLASK
-                    ? 'background:#0284c722;color:#38bdf8;border:1px solid #38bdf844;'
-                    : 'background:#4f46e522;color:#a5b4fc;border:1px solid #818cf844;';
-
-                $cardsHtml .= <<<HTML
-                <a class="card" href="{$url}" target="_blank" rel="noopener noreferrer">
-                  <div class="card-top">
-                    <span class="badge" style="{$badgeCls}">{$badge}</span>
-                    <span class="degree">{$degree}</span>
-                  </div>
-                  <h3>{$title}</h3>
-                  <p>{$desc}</p>
-                  <div class="card-footer">
-                    <span>Par <strong>{$author}</strong></span>
-                    <span class="visit">Ouvrir &rarr;</span>
-                  </div>
-                </a>
-                HTML;
-            }
-
-            if ($cardsHtml === '') {
-                $cardsHtml = '<div class="empty">Les premiers projets validés des élèves apparaîtront bientôt ici.</div>';
-            }
-
-            $count = $projects->count();
+            $appUrl = e(rtrim((string) config('app.url', 'https://takwaetablissement.com'), '/'));
             $year = date('Y');
 
             $html = <<<HTML
@@ -265,41 +228,27 @@ class StudentDeployPublisher
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vitrine des Projets Élèves — {$domain}</title>
+  <title>Vitrine Privée — {$domain}</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at top, #1e1b4b, #020617 55%); color: #f8fafc; min-height: 100vh; }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 48px 20px 64px; }
-    header { text-align: center; margin-bottom: 40px; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at top, #1e1b4b, #020617 60%); color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .box { max-width: 520px; width: 100%; background: #0f172add; border: 1px solid #1e293b; border-radius: 22px; padding: 36px 28px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
     .pill { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #4f46e522; border: 1px solid #6366f144; color: #a5b4fc; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-    h1 { font-size: clamp(28px, 4vw, 44px); margin: 14px 0 10px; font-weight: 800; }
-    .sub { color: #94a3b8; max-width: 640px; margin: 0 auto; font-size: 15px; line-height: 1.6; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
-    .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; background: #0f172acc; border: 1px solid #1e293b; border-radius: 18px; padding: 20px; transition: transform .18s ease, border-color .18s ease; }
-    .card:hover { transform: translateY(-3px); border-color: #6366f1; }
-    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
-    .badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
-    .degree { font-size: 11px; color: #94a3b8; }
-    h3 { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #fff; }
-    p { margin: 0 0 18px; font-size: 13px; color: #94a3b8; line-height: 1.5; flex: 1; }
-    .card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1; border-top: 1px solid #1e293b; padding-top: 12px; }
-    .visit { color: #818cf8; font-weight: 700; }
-    .empty { grid-column: 1 / -1; text-align: center; padding: 48px 24px; border: 1px dashed #334155; border-radius: 18px; color: #94a3b8; }
-    footer { text-align: center; margin-top: 48px; font-size: 12px; color: #64748b; }
+    h1 { font-size: 26px; margin: 16px 0 10px; font-weight: 800; }
+    p { color: #94a3b8; font-size: 14px; line-height: 1.6; margin: 0 0 24px; }
+    a.btn { display: inline-block; padding: 12px 22px; border-radius: 12px; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; }
+    a.btn:hover { background: #6366f1; }
+    footer { margin-top: 24px; font-size: 12px; color: #64748b; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <span class="pill">Établissement Takwa • Club Informatique</span>
-      <h1>Projets Web &amp; Python des Élèves</h1>
-      <p class="sub">{$count} projet(s) validé(s) par les enseignants et hébergé(s) sur des sous-domaines isolés <strong>*.{$domain}</strong>.</p>
-    </header>
-    <main class="grid">
-      {$cardsHtml}
-    </main>
-    <footer>&copy; {$year} Établissement Takwa — Espace Projets Étudiants ({$domain})</footer>
+  <div class="box">
+    <span class="pill">Takwa Établissement • Accès Restreint</span>
+    <h1>Vitrine Privée des Projets</h1>
+    <p>L'annuaire des projets web des élèves n'est pas public. Il est strictement réservé aux <strong>enseignants</strong> et à <strong>l'administration</strong> depuis la plateforme principale.</p>
+    <a class="btn" href="{$appUrl}/connexion">Se connecter à la plateforme</a>
+    <footer>&copy; {$year} Takwa Établissement — {$domain}</footer>
   </div>
 </body>
 </html>

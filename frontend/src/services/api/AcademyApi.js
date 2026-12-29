@@ -38,12 +38,16 @@ export const academyApi = {
     axiosClient.post(`/academy/teacher/students/${studentId}/fraud-penalty`, payload),
   getStudentPenalties: (studentId) =>
     axiosClient.get(`/academy/teacher/students/${studentId}/penalties`),
+  revokeFraudPenalty: (penaltyId) =>
+    axiosClient.delete(`/academy/teacher/penalties/${penaltyId}`),
 
   // -------- Teacher Live Mode (Phase 2) --------
   getLiveSession: (sessionId, params = {}) =>
     axiosClient.get(`/academy/teacher/sessions/${sessionId}/live`, { params }),
   reviewSubmission: (submissionId, payload) =>
     axiosClient.post(`/academy/teacher/submissions/${submissionId}/review`, payload),
+  liftSubmissionFraud: (submissionId) =>
+    axiosClient.post(`/academy/teacher/submissions/${submissionId}/lift-fraud`),
 
   // -------- Teacher Help Center & Progressive Hints (XP) --------
   getSessionHelpResources: (sessionId) =>

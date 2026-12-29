@@ -6,6 +6,7 @@ import {
   Crown,
   Lightbulb,
   MessageSquare,
+  RotateCcw,
   Send,
   ShieldAlert,
   Trophy,
@@ -54,6 +55,7 @@ export default function ValidationQueueTab({
   onValidate,
   onReject,
   onFraud,
+  onLiftFraud,
 }) {
   const [rejectingId, setRejectingId] = useState(null);
   const [feedback, setFeedback] = useState("");
@@ -427,6 +429,21 @@ export default function ValidationQueueTab({
                 </div>
                 {sub.teacher_feedback && (
                   <div className="text-[11px] italic text-muted-foreground">« {sub.teacher_feedback} »</div>
+                )}
+                {sub.is_fraud && onLiftFraud && (
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={reviewingId === sub.id}
+                      onClick={() => onLiftFraud(sub)}
+                      className="h-7 w-full rounded-lg border-emerald-400/70 bg-emerald-500/10 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-700 dark:text-emerald-300"
+                    >
+                      <RotateCcw className="mr-1.5 h-3 w-3" />
+                      Lever la fraude (+{sub.fraud_penalty_xp || 0} XP)
+                    </Button>
+                  </div>
                 )}
               </div>
             ))

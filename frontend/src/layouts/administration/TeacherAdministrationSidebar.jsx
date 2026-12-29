@@ -23,6 +23,7 @@ import {
   FlaskConical,
   Gamepad2,
   Rocket,
+  Globe,
 } from "lucide-react";
 
 /**
@@ -45,6 +46,7 @@ export function TeacherAdministrationSidebar({ className, collapsed = false }) {
           { label: "Projets Web Élèves", to: "/informatique/projets", icon: Rocket },
         ]
       : []),
+    { label: "Vitrine Projets", to: "/enseignant/vitrine-projets", icon: Globe },
     { label: "Devoirs",         to: "/enseignant/devoirs",         icon: ClipboardList },
     { label: "Examens",         to: "/enseignant/tests",           icon: BookOpen },
     { label: "Notes",           to: "/enseignant/notes",           icon: BarChart2 },

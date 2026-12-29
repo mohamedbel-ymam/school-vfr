@@ -248,4 +248,23 @@ class AcademyLiveController extends Controller
             'data'    => $result,
         ]);
     }
+
+    /**
+     * 1-click teacher action to lift a fraud sanction from a reviewed submission and restore XP.
+     */
+    public function liftSubmissionFraud(Request $request, AcademyTaskSubmission $submission): JsonResponse
+    {
+        if (!$submission->is_fraud && (int) $submission->fraud_penalty_xp === 0) {
+            return response()->json([
+                'message' => 'Aucune sanction de fraude active sur cette soumission.',
+            ], 422);
+        }
+
+        $result = $this->gamification->revokeSubmissionFraud($submission, $request->user());
+
+        return response()->json([
+            'message' => "Fraude levée ! +{$result['refunded_xp']} XP restitués à l'élève. Nouveau solde : {$result['academy_xp_points']} XP.",
+            'data'    => $result,
+        ]);
+    }
 }

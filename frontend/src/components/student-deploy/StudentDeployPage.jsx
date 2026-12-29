@@ -20,6 +20,7 @@ import {
   FileCode2,
   Sparkles,
   RefreshCw,
+  Lock,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -123,8 +124,8 @@ export default function StudentDeployPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [deployment, setDeployment] = useState(null);
+  const [deployEnabled, setDeployEnabled] = useState(true);
   const [targetUrl, setTargetUrl] = useState("");
-  const [showcaseUrl, setShowcaseUrl] = useState("https://takwa-projets.com");
   const [limits, setLimits] = useState({ max_static_mb: 10, max_flask_mb: 15, max_files: 100 });
 
   // Deploy form state
@@ -158,8 +159,8 @@ export default function StudentDeployPage() {
       const res = await StudentDeployApi.getMyProject();
       const d = res?.data || {};
       setDeployment(d.data || null);
+      if (typeof d.deploy_enabled === "boolean") setDeployEnabled(d.deploy_enabled);
       setTargetUrl(d.target_url || "");
-      if (d.showcase_url) setShowcaseUrl(d.showcase_url);
       if (d.limits) setLimits(d.limits);
 
       if (d.data) {
@@ -369,13 +370,12 @@ export default function StudentDeployPage() {
               </Link>
             </Button>
           </div>
-          <Button asChild variant="ghost" size="sm" className="rounded-xl text-xs">
-            <a href={showcaseUrl} target="_blank" rel="noopener noreferrer">
-              <Globe className="h-3.5 w-3.5 mr-1.5" />
-              Vitrine takwa-projets.com
-              <ExternalLink className="h-3 w-3 ml-1" />
-            </a>
-          </Button>
+          {!deployEnabled && (
+            <Badge variant="outline" className="rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1.5 px-3 py-1">
+              <Lock className="h-3.5 w-3.5" />
+              Espace verrouillé par le professeur
+            </Badge>
+          )}
         </div>
 
         {/* Hero Banner */}
@@ -453,30 +453,34 @@ export default function StudentDeployPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={checkingAi}
-                        onClick={handleStudentAiCheck}
-                        className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
-                      >
-                        {checkingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                        Vérifier avec l&apos;IA
-                      </Button>
+                      {deployEnabled && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={checkingAi}
+                          onClick={handleStudentAiCheck}
+                          className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+                        >
+                          {checkingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                          Vérifier avec l&apos;IA
+                        </Button>
+                      )}
                       <Button variant="outline" size="sm" className="rounded-xl" onClick={loadMyProject}>
                         <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                         Actualiser
                       </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="rounded-xl"
-                        disabled={deleting}
-                        onClick={handleDelete}
-                      >
-                        {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Trash2 className="h-3.5 w-3.5 mr-1.5" />}
-                        Supprimer
-                      </Button>
+                      {deployEnabled && (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="rounded-xl"
+                          disabled={deleting}
+                          onClick={handleDelete}
+                        >
+                          {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Trash2 className="h-3.5 w-3.5 mr-1.5" />}
+                          Supprimer
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -544,7 +548,21 @@ export default function StudentDeployPage() {
               </Card>
             )}
 
-            {/* Deploy / Update Form */}
+            {/* Deploy / Update Form OR Locked Notice */}
+            {!deployEnabled ? (
+              <Card className="rounded-2xl border-amber-500/40 bg-amber-500/5">
+                <CardContent className="p-8 text-center space-y-3">
+                  <div className="h-12 w-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-300 grid place-items-center mx-auto">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <h2 className="text-lg font-bold">Déploiement de projets actuellement verrouillé</h2>
+                  <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                    Votre professeur d&apos;informatique a temporairement fermé l&apos;envoi de projets web.
+                    Continuez à préparer votre code dans l&apos;Espace Informatique : le déploiement sera débloqué en séance.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="rounded-2xl border-border/80">
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -782,6 +800,7 @@ export default function StudentDeployPage() {
                 </form>
               </CardContent>
             </Card>
+            )}
           </>
         )}
       </div>

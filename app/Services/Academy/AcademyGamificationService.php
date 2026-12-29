@@ -480,6 +480,119 @@ class AcademyGamificationService
     }
 
     /**
+     * Teacher lifts / revokes a fraud XP penalty atomically:
+     * - Refunds exact `penalty_xp` back to `users.academy_xp_points`
+     * - Clears fraud flag & revision cooldown on any linked task submission
+     * - Deletes the penalty record inside a locked transaction (prevents double-refund)
+     *
+     * @return array<string, mixed>
+     */
+    public function revokeFraudPenalty(AcademyXpPenalty $penalty, User $teacher): array
+    {
+        return DB::transaction(function () use ($penalty) {
+            /** @var AcademyXpPenalty $lockedPenalty */
+            $lockedPenalty = AcademyXpPenalty::query()
+                ->whereKey($penalty->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            /** @var User $lockedStudent */
+            $lockedStudent = User::query()
+                ->whereKey($lockedPenalty->student_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $refundXp = (int) $lockedPenalty->penalty_xp;
+            $lockedStudent->academy_xp_points = (int) $lockedStudent->academy_xp_points + $refundXp;
+            $lockedStudent->save();
+            $lockedStudent->refresh();
+
+            if ($lockedPenalty->academy_task_submission_id) {
+                $submission = AcademyTaskSubmission::query()
+                    ->whereKey($lockedPenalty->academy_task_submission_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($submission && $submission->is_fraud) {
+                    $submission->update([
+                        'is_fraud'              => false,
+                        'fraud_penalty_xp'      => 0,
+                        'resubmit_available_at' => null,
+                        'teacher_feedback'      => 'Sanction de fraude levée par le professeur.',
+                    ]);
+                }
+            }
+
+            $penaltyId = $lockedPenalty->id;
+            $lockedPenalty->delete();
+
+            return [
+                'revoked_penalty_id' => $penaltyId,
+                'student_id'         => $lockedStudent->id,
+                'refunded_xp'        => $refundXp,
+                'academy_xp_points'  => (int) $lockedStudent->academy_xp_points,
+                'level_stats'        => $this->levelStats((int) $lockedStudent->academy_xp_points),
+            ];
+        });
+    }
+
+    /**
+     * Teacher lifts fraud directly from a task submission in Live Session validation history.
+     *
+     * @return array<string, mixed>
+     */
+    public function revokeSubmissionFraud(AcademyTaskSubmission $submission, User $teacher): array
+    {
+        return DB::transaction(function () use ($submission) {
+            /** @var AcademyTaskSubmission $locked */
+            $locked = AcademyTaskSubmission::query()
+                ->whereKey($submission->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            /** @var User $lockedStudent */
+            $lockedStudent = User::query()
+                ->whereKey($locked->student_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $penalties = AcademyXpPenalty::query()
+                ->where('academy_task_submission_id', $locked->id)
+                ->lockForUpdate()
+                ->get();
+
+            $refundXp = $penalties->isNotEmpty()
+                ? (int) $penalties->sum('penalty_xp')
+                : (int) ($locked->is_fraud ? $locked->fraud_penalty_xp : 0);
+
+            if ($refundXp > 0) {
+                $lockedStudent->academy_xp_points = (int) $lockedStudent->academy_xp_points + $refundXp;
+                $lockedStudent->save();
+                $lockedStudent->refresh();
+            }
+
+            foreach ($penalties as $p) {
+                $p->delete();
+            }
+
+            $locked->update([
+                'is_fraud'              => false,
+                'fraud_penalty_xp'      => 0,
+                'resubmit_available_at' => null,
+                'teacher_feedback'      => 'Sanction de fraude levée par le professeur.',
+            ]);
+
+            return [
+                'submission'        => $locked->fresh(['task', 'student:id,firstname,lastname,academy_xp_points']),
+                'student_id'        => $lockedStudent->id,
+                'refunded_xp'       => $refundXp,
+                'academy_xp_points' => (int) $lockedStudent->academy_xp_points,
+                'level_stats'       => $this->levelStats((int) $lockedStudent->academy_xp_points),
+            ];
+        });
+    }
+
+    /**
      * Live podium of students who solved a session's logic riddle, ordered fastest first.
      *
      * @param  array<int>|null $filterStudentIds

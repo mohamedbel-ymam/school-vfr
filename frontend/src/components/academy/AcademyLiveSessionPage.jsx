@@ -350,6 +350,22 @@ export default function AcademyLiveSessionPage() {
     }
   };
 
+  const handleLiftFraudSubmission = async (sub) => {
+    if (!window.confirm(`Lever la fraude sur « ${sub.task_title} » et restituer +${sub.fraud_penalty_xp || 0} XP à ${sub.student_name} ?`)) {
+      return;
+    }
+    setReviewingId(sub.id);
+    try {
+      const res = await academyApi.liftSubmissionFraud(sub.id);
+      toast.success(res.data?.message || `Fraude levée (+${sub.fraud_penalty_xp || 0} XP restitués).`);
+      await fetchLive(true);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Impossible de lever la fraude.");
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   if (loading && !liveData) {
     return (
       <div className="p-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -715,6 +731,7 @@ export default function AcademyLiveSessionPage() {
           onValidate={handleValidateSubmission}
           onReject={handleRejectSubmission}
           onFraud={handleFraudSubmission}
+          onLiftFraud={handleLiftFraudSubmission}
         />
       )}
     </div>

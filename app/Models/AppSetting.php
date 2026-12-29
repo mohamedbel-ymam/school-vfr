@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 class AppSetting extends Model
 {
     public const KEY_ELAB_STUDENT_ACCESS = 'elab_student_access_enabled';
+    public const KEY_STUDENT_DEPLOY_ACCESS = 'student_deploy_access_enabled';
 
     protected $fillable = [
         'key',
@@ -71,5 +72,10 @@ class AppSetting extends Model
     {
         $default = (bool) config('services.elab.student_access_default', true);
         return self::getBool(self::KEY_ELAB_STUDENT_ACCESS, $default);
+    }
+
+    public static function isStudentDeployAccessEnabled(): bool
+    {
+        return self::getBool(self::KEY_STUDENT_DEPLOY_ACCESS, true);
     }
 }

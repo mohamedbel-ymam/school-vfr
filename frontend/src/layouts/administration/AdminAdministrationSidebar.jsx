@@ -39,6 +39,7 @@ import {
   ScanLine,
   Gamepad2,
   Rocket,
+  Globe,
 } from "lucide-react";
 
 // Local/fallback routes — keep or replace with your actual constants
@@ -103,6 +104,7 @@ export function AdminAdministrationSidebar({ className, collapsed = false }) {
         { label: "Espace Informatique", to: "/informatique/enseignant", icon: Terminal },
         { label: "Académie Pratique", to: "/admin/academie", icon: Gamepad2 },
         { label: "Projets Web Élèves", to: "/informatique/projets", icon: Rocket },
+        { label: "Vitrine Projets", to: "/admin/vitrine-projets", icon: Globe },
         { label: "Notes", to: ADMIN_GRADES_ROUTE, icon: BookOpen },
         // { label: "discipline", to:ADMIN_STUDENT_CONTACT, icon: UserCircleIcon }
 

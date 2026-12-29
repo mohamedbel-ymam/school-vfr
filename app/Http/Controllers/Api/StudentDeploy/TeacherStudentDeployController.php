@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\StudentDeploy;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\StudentDeployment;
 use App\Services\StudentDeploy\ProjectArchiveValidator;
 use App\Services\StudentDeploy\StudentDeployAiAuditService;
@@ -95,10 +96,39 @@ class TeacherStudentDeployController extends Controller
         ];
 
         return response()->json([
-            'data'         => $query->get(),
-            'counts'       => $counts,
-            'domain'       => (string) config('services.student_deploy.domain', 'takwa-projets.com'),
-            'flask_driver' => (string) config('services.student_deploy.flask_driver', 'mock'),
+            'data'           => $query->get(),
+            'counts'         => $counts,
+            'domain'         => (string) config('services.student_deploy.domain', 'takwa-projets.com'),
+            'flask_driver'   => (string) config('services.student_deploy.flask_driver', 'mock'),
+            'deploy_enabled' => AppSetting::isStudentDeployAccessEnabled(),
+        ]);
+    }
+
+    /**
+     * PATCH /api/teacher/student-projects/settings
+     * CS Teacher or Admin locks/unlocks student access to Projets Web Élèves.
+     */
+    public function toggleStudentAccess(Request $request)
+    {
+        $data = $request->validate([
+            'enabled' => ['sometimes', 'boolean'],
+        ]);
+
+        $current = AppSetting::isStudentDeployAccessEnabled();
+        $next = array_key_exists('enabled', $data) ? (bool) $data['enabled'] : !$current;
+
+        $setting = AppSetting::setBool(
+            AppSetting::KEY_STUDENT_DEPLOY_ACCESS,
+            $next,
+            $request->user()?->id
+        );
+
+        return response()->json([
+            'message'        => $next
+                ? "Espace « Projets Web Élèves » déverrouillé pour les élèves d'informatique."
+                : "Espace « Projets Web Élèves » verrouillé pour les élèves d'informatique.",
+            'deploy_enabled' => $next,
+            'updated_at'     => optional($setting->updated_at)->toIso8601String(),
         ]);
     }
 

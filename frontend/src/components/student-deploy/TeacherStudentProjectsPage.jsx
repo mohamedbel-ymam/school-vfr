@@ -19,6 +19,8 @@ import {
   FileCode2,
   Server,
   Sparkles,
+  Lock,
+  Unlock,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -71,6 +73,8 @@ export default function TeacherStudentProjectsPage() {
   const [projects, setProjects] = useState([]);
   const [counts, setCounts] = useState({ total: 0, pending_review: 0, published: 0, rejected: 0, suspended: 0 });
   const [domain, setDomain] = useState("takwa-projets.com");
+  const [deployEnabled, setDeployEnabled] = useState(true);
+  const [togglingLock, setTogglingLock] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -97,6 +101,9 @@ export default function TeacherStudentProjectsPage() {
       setProjects(res?.data?.data || []);
       if (res?.data?.counts) setCounts(res.data.counts);
       if (res?.data?.domain) setDomain(res.data.domain);
+      if (typeof res?.data?.deploy_enabled === "boolean") {
+        setDeployEnabled(res.data.deploy_enabled);
+      }
     } catch (err) {
       toast.error(err?.response?.data?.message || "Impossible de charger les projets étudiants.");
     } finally {
@@ -129,6 +136,23 @@ export default function TeacherStudentProjectsPage() {
       setFileContent("// Aperçu texte indisponible (fichier binaire ou trop volumineux).");
     } finally {
       setLoadingFile(false);
+    }
+  };
+
+  const handleToggleLock = async () => {
+    setTogglingLock(true);
+    try {
+      const next = !deployEnabled;
+      const res = await StudentDeployApi.toggleStudentAccess(next);
+      setDeployEnabled(res?.data?.deploy_enabled ?? next);
+      toast.success(
+        res?.data?.message ||
+          (next ? "Projets Web Élèves déverrouillés." : "Projets Web Élèves verrouillés.")
+      );
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible de modifier le verrouillage.");
+    } finally {
+      setTogglingLock(false);
     }
   };
 
@@ -231,17 +255,38 @@ export default function TeacherStudentProjectsPage() {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={togglingLock}
+              onClick={handleToggleLock}
+              variant={deployEnabled ? "outline" : "destructive"}
+              className={`rounded-xl gap-1.5 ${
+                deployEnabled
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                  : ""
+              }`}
+            >
+              {togglingLock ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : deployEnabled ? (
+                <Unlock className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5" />
+              )}
+              {deployEnabled ? "Déploiement Élèves : Ouvert (Verrouiller)" : "Déploiement Élèves : Verrouillé (Ouvrir)"}
+            </Button>
+
             <Button variant="outline" size="sm" className="rounded-xl" onClick={loadProjects}>
               <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
               Actualiser
             </Button>
             <Button asChild size="sm" className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white">
-              <a href={`https://${domain}`} target="_blank" rel="noopener noreferrer">
+              <Link to={isAdmin ? "/admin/vitrine-projets" : "/enseignant/vitrine-projets"}>
                 <Globe className="h-3.5 w-3.5 mr-1.5" />
-                Vitrine {domain}
-                <ExternalLink className="h-3 w-3 ml-1" />
-              </a>
+                Vitrine privée
+              </Link>
             </Button>
           </div>
         </div>
