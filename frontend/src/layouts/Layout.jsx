@@ -87,7 +87,7 @@ export default function Layout() {
                   Takwa Établissement
                 </span>
                 <span className="text-[11px] font-medium tracking-wide text-muted-foreground hidden sm:block">
-                  Groupe Scolaire d'Excellence
+                  Centre d&apos;Excellence
                 </span>
               </div>
             </Link>

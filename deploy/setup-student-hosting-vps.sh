@@ -32,9 +32,14 @@ install -m 0440 -o root -g root "${APP_DIR}/deploy/sudoers-takwa-student-deploy"
 visudo -cf /etc/sudoers.d/takwa-student-deploy
 
 echo ">>> [5/6] Configuring Nginx map & *.takwa-projets.com virtual host..."
-touch /etc/nginx/conf.d/student-flask-ports.map
-chmod 644 /etc/nginx/conf.d/student-flask-ports.map
-cp "${APP_DIR}/deploy/nginx-takwa-projets.conf" /etc/nginx/sites-available/takwa-projets.com
+touch /var/www/student-sites/student-flask-ports.map
+chmod 644 /var/www/student-sites/student-flask-ports.map
+if grep -q 'ssl_certificate' /etc/nginx/sites-available/takwa-projets.com 2>/dev/null; then
+    echo ">>> Existing HTTPS config detected in /etc/nginx/sites-available/takwa-projets.com — preserving SSL!"
+    sed -i 's|/etc/nginx/conf.d/student-flask-ports.map|/var/www/student-sites/student-flask-ports.map|g' /etc/nginx/sites-available/takwa-projets.com
+else
+    cp "${APP_DIR}/deploy/nginx-takwa-projets.conf" /etc/nginx/sites-available/takwa-projets.com
+fi
 ln -sf /etc/nginx/sites-available/takwa-projets.com /etc/nginx/sites-enabled/takwa-projets.com
 nginx -t
 systemctl reload nginx

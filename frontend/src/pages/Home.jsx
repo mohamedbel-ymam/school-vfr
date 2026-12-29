@@ -307,7 +307,7 @@ export default function Home() {
                   {/* Caption badge */}
                   <div className="absolute bottom-4 left-4 right-4 p-3 rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 text-white">
                     <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>Groupe Scolaire Takwa</span>
+                      <span>Centre d&apos;Excellence Takwa</span>
                       <span className="text-emerald-400 font-mono">En présentiel</span>
                     </div>
                     <p className="mt-1 text-[11px] text-white/80 line-clamp-1">
@@ -820,7 +820,7 @@ export default function Home() {
                 </div>
                 <div>
                   <div className="text-base font-bold text-white tracking-tight">Takwa Établissement</div>
-                  <div className="text-xs text-slate-400">Groupe Scolaire d'Excellence & Appui</div>
+                  <div className="text-xs text-slate-400">Centre d&apos;Excellence &amp; Appui Scolaire</div>
                 </div>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed max-w-sm">

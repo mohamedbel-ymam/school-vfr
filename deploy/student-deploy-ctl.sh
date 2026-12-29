@@ -14,7 +14,7 @@ PORT="${3:-}"
 
 SITES_ROOT="/var/www/student-sites"
 RUNTIME_ROOT="/var/lib/takwa-student-flask-data"
-MAP_FILE="/etc/nginx/conf.d/student-flask-ports.map"
+MAP_FILE="/var/www/student-sites/student-flask-ports.map"
 BASE_IMAGE="takwa-student-flask:latest"
 
 validate_slug() {
