@@ -8,6 +8,7 @@ use App\Models\Subject;
 use App\Models\Timetable;
 use App\Models\User;
 use Database\Seeders\LabExperimentSeeder;
+use Database\Seeders\MathFunctionsAnalysisElabSeeder;
 use Database\Seeders\MathSpatialGeometryElabSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -239,5 +240,63 @@ class ElabCourseDedicatedExperimentsTest extends TestCase
         ])->assertStatus(201);
 
         $this->actingAs($student2Bac)->getJson("/api/eleve/elab/sandbox/{$m5->slug}")->assertOk();
+    }
+
+    public function test_math_2bac_functions_analysis_seeder_is_idempotent_and_strictly_scoped_to_math_teacher(): void
+    {
+        $this->seed(MathFunctionsAnalysisElabSeeder::class);
+        $this->seed(MathFunctionsAnalysisElabSeeder::class); // idempotent
+
+        $seeded = LabExperiment::where('simulation_type', 'analysis_functions_3d')->get();
+        $this->assertCount(6, $seeded);
+
+        foreach ($seeded as $exp) {
+            $this->assertEquals('math', $exp->subject);
+            $this->assertTrue($exp->requires_assignment);
+            $this->assertEquals('2ème Année Bac', $exp->target_level);
+            $this->assertEquals('Les Fonctions', $exp->course_chapter);
+        }
+
+        $level2Bac = Degree::create(['name' => '2ème Année Bac', 'slug' => '2bac-math-fonctions']);
+        $mathSubject = Subject::create(['name' => 'Mathématiques', 'code' => 'MATH']);
+        $svtSubject = Subject::create(['name' => 'SVT', 'code' => 'SVT']);
+
+        $mathTeacher = User::factory()->create(['role' => 'teacher', 'subject_id' => $mathSubject->id]);
+        $mathTeacher->assignRole('teacher');
+
+        $svtTeacher = User::factory()->create(['role' => 'teacher', 'subject_id' => $svtSubject->id]);
+        $svtTeacher->assignRole('teacher');
+
+        Timetable::create([
+            'degree_id'   => $level2Bac->id,
+            'subject_id'  => $mathSubject->id,
+            'teacher_id'  => $mathTeacher->id,
+            'day_of_week' => 3,
+            'start_time'  => '08:00:00',
+            'end_time'    => '10:00:00',
+        ]);
+
+        $student2Bac = User::factory()->create(['role' => 'student', 'degree_id' => $level2Bac->id]);
+        $student2Bac->assignRole('student');
+
+        // Math teacher sees all 6; SVT teacher sees 0
+        $mathRes = $this->actingAs($mathTeacher)->getJson('/api/elab/experiments?per_page=100')->assertOk();
+        $this->assertCount(6, collect($mathRes->json('data'))->where('simulation_type', 'analysis_functions_3d'));
+
+        $svtRes = $this->actingAs($svtTeacher)->getJson('/api/elab/experiments?per_page=100')->assertOk();
+        $this->assertCount(0, collect($svtRes->json('data'))->where('simulation_type', 'analysis_functions_3d'));
+
+        // Student blocked before assignment, unlocked after Math teacher assigns Atelier 5
+        $a5 = LabExperiment::where('slug', 'math-2bac-fonctions-a5-volume-revolution')->firstOrFail();
+        $this->actingAs($student2Bac)->getJson("/api/eleve/elab/sandbox/{$a5->slug}")->assertStatus(403);
+
+        $this->actingAs($mathTeacher)->postJson('/api/enseignant/elab/assignments', [
+            'experiment_id' => $a5->id,
+            'class_id'      => $level2Bac->id,
+            'title'         => 'TP 2BAC — Volume de Révolution',
+            'max_score'     => 20,
+        ])->assertStatus(201);
+
+        $this->actingAs($student2Bac)->getJson("/api/eleve/elab/sandbox/{$a5->slug}")->assertOk();
     }
 }

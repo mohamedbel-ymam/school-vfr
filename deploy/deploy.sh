@@ -11,9 +11,12 @@ BRANCH="${1:-master}"
 cd "$APP_DIR"
 git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 
-echo ">>> [1/7] Récupération du code (branche: $BRANCH)..."
-git fetch origin "$BRANCH"
-git reset --hard "origin/$BRANCH"
+if [ "${DEPLOY_REEXEC:-0}" != "1" ]; then
+  echo ">>> [1/7] Récupération du code (branche: $BRANCH)..."
+  git fetch origin "$BRANCH"
+  git reset --hard "origin/$BRANCH"
+  exec env DEPLOY_REEXEC=1 bash "$APP_DIR/deploy/deploy.sh" "$BRANCH"
+fi
 
 echo ">>> [2/7] Installation des dépendances PHP (Composer --no-dev)..."
 COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
@@ -32,6 +35,7 @@ php artisan migrate --force --no-interaction
 php artisan db:seed --class=AllowedStudentsSeeder --force --no-interaction
 php artisan db:seed --class=LabExperimentSeeder --force --no-interaction
 php artisan db:seed --class=MathSpatialGeometryElabSeeder --force --no-interaction
+php artisan db:seed --class=MathFunctionsAnalysisElabSeeder --force --no-interaction
 php artisan db:seed --class=InfoLessonSeeder --force --no-interaction
 php artisan db:seed --class=InformatiqueLanguagesSeeder --force --no-interaction
 php artisan db:seed --class=AcademyTracksSeeder --force --no-interaction

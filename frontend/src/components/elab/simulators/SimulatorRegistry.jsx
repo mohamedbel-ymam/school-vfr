@@ -37,6 +37,9 @@ const DifferentialEquationsSim = lazy(() =>
 const SpatialGeometryArchitectApp = lazy(() =>
   import("./math/spatial3d/SpatialGeometryArchitectApp")
 );
+const AnalysisStudioApp = lazy(() =>
+  import("./math/analysis3d/AnalysisStudioApp")
+);
 
 // Physique (suite)
 const RCCircuitSim = lazy(() =>
@@ -150,6 +153,7 @@ const SIMULATOR_MAP = {
   conic_sections: ConicSectionsSim,
   differential_equations: DifferentialEquationsSim,
   spatial_geometry_3d: SpatialGeometryArchitectApp,
+  analysis_functions_3d: AnalysisStudioApp,
 
   // Physique (10)
   projectile_motion: ProjectileMotionSim,
