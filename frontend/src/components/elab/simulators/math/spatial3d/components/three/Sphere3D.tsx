@@ -1,0 +1,60 @@
+import React from "react";
+import { Html } from "@react-three/drei";
+import { formatVec3, mathToThree } from "../../engine/geometrySolver";
+import type { Vec3 } from "../../types/lab";
+
+interface Sphere3DProps {
+  omega: Vec3;
+  radius: number;
+}
+
+export const Sphere3D: React.FC<Sphere3DProps> = ({ omega, radius }) => {
+  const centerThree = mathToThree(omega);
+
+  return (
+    <group position={centerThree} name="sphere-S">
+      {/* Dual-mesh 1: PBR physical glassy translucent shell */}
+      <mesh renderOrder={2}>
+        <sphereGeometry args={[radius, 48, 36]} />
+        <meshPhysicalMaterial
+          color="#38bdf8"
+          transmission={0.65}
+          thickness={0.4}
+          roughness={0.1}
+          metalness={0.05}
+          transparent
+          opacity={0.25}
+          ior={1.25}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Dual-mesh 2: Subtle meridian/parallel wireframe to read 3D curvature & interior */}
+      <mesh renderOrder={1}>
+        <sphereGeometry args={[radius * 1.003, 24, 16]} />
+        <meshBasicMaterial
+          color="#7dd3fc"
+          wireframe
+          transparent
+          opacity={0.16}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Center point Omega */}
+      <mesh>
+        <sphereGeometry args={[0.13, 20, 20]} />
+        <meshStandardMaterial
+          color="#facc15"
+          emissive="#facc15"
+          emissiveIntensity={0.85}
+        />
+      </mesh>
+      <Html position={[0, 0.3, 0]} center style={{ pointerEvents: "none" }}>
+        <div className="select-none whitespace-nowrap rounded-md bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300 border border-amber-400/45">
+          Ω {formatVec3(omega, 1)} · R={radius.toFixed(1)}
+        </div>
+      </Html>
+    </group>
+  );
+};

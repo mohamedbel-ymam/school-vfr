@@ -31,6 +31,7 @@ php artisan storage:link 2>/dev/null || true
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=AllowedStudentsSeeder --force --no-interaction
 php artisan db:seed --class=LabExperimentSeeder --force --no-interaction
+php artisan db:seed --class=MathSpatialGeometryElabSeeder --force --no-interaction
 php artisan db:seed --class=InfoLessonSeeder --force --no-interaction
 php artisan db:seed --class=InformatiqueLanguagesSeeder --force --no-interaction
 php artisan db:seed --class=AcademyTracksSeeder --force --no-interaction

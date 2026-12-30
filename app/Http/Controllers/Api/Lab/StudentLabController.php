@@ -10,21 +10,33 @@ use App\Http\Resources\Lab\LabSubmissionResource;
 use App\Models\LabAssignment;
 use App\Models\LabExperiment;
 use App\Models\LabSubmission;
+use App\Services\Elab\ElabSubjectScopeService;
 use Illuminate\Http\Request;
 
 class StudentLabController extends Controller
 {
+    public function __construct(
+        protected ElabSubjectScopeService $scopeService
+    ) {}
+
     /**
-     * Sandbox / Free Explore: browse all active experiments across Physics, Chemistry, and Math.
+     * Sandbox / Free Explore: browse all OPEN (`requires_assignment = false`) active experiments.
+     * Course-dedicated experiments (`requires_assignment = true`) stay hidden from Free Explore
+     * and appear in "Mes TP assignés" ONLY once the concerned teacher assigns them to the student's level.
      */
     public function sandboxIndex(Request $request)
     {
         $this->authorize('viewAny', LabExperiment::class);
 
+        $user = $request->user();
+
         $query = LabExperiment::query()
             ->active()
             ->orderBy('subject')
             ->orderBy('title');
+
+        // Keep legacy/open experiments always open in Sandbox; hide course-dedicated ones from Free Explore for students
+        $this->scopeService->applyExperimentScope($query, $user, 'subject', sandboxOnlyForStudents: true);
 
         if ($request->filled('subject')) {
             $subject = strtolower(trim((string) $request->query('subject')));

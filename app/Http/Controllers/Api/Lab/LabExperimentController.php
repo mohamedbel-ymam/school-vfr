@@ -29,7 +29,10 @@ class LabExperimentController extends Controller
         $user = $request->user();
         $isAdmin = $user->isAdminOrSuperAdmin();
 
-        $query = LabExperiment::query()->orderBy('subject')->orderBy('title');
+        $query = LabExperiment::query()
+            ->when($isAdmin || $user->isTeacher(), fn ($q) => $q->orderByDesc('requires_assignment'))
+            ->orderBy('subject')
+            ->orderBy('title');
 
         // Strict per-subject scoping for teachers (Admin, Info Teacher, Student, Parent = full scope)
         $this->scopeService->applyExperimentScope($query, $user);
@@ -57,12 +60,18 @@ class LabExperimentController extends Controller
             }
         }
 
+        if ($request->filled('requires_assignment') && ($isAdmin || $user->isTeacher())) {
+            $query->where('requires_assignment', $request->boolean('requires_assignment'));
+        }
+
         if ($search = trim((string) $request->query('search', ''))) {
             $like = '%' . addcslashes($search, '%_\\') . '%';
             $query->where(function ($sub) use ($like) {
                 $sub->where('title', 'like', $like)
                     ->orWhere('description', 'like', $like)
-                    ->orWhere('simulation_type', 'like', $like);
+                    ->orWhere('simulation_type', 'like', $like)
+                    ->orWhere('target_level', 'like', $like)
+                    ->orWhere('course_chapter', 'like', $like);
             });
         }
 

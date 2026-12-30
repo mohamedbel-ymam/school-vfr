@@ -278,6 +278,16 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
                   svt: "Biologie & Géologie",
                 }[experiment.subject] || experiment.subject}
               </Badge>
+              {experiment.target_level && (
+                <Badge variant="outline" className="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30">
+                  {experiment.target_level}
+                </Badge>
+              )}
+              {experiment.course_chapter && (
+                <Badge variant="outline" className="text-[10px]">
+                  {experiment.course_chapter}
+                </Badge>
+              )}
               {submission?.status && (
                 <Badge className="text-[10px] capitalize">
                   {submission.status === "graded"
@@ -352,7 +362,7 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
       {/* SPLIT-SCREEN LAB BENCH */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT / MAIN PANEL: 60fps SIMULATOR + LIVE TELEMETRY */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className={experiment.simulation_type === "spatial_geometry_3d" ? "lg:col-span-8 space-y-4" : "lg:col-span-7 space-y-4"}>
           <Card className="rounded-2xl border border-border/70 bg-card/95 overflow-hidden">
             <CardContent className="p-4 space-y-4">
               <SimulatorViewport
@@ -385,7 +395,7 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
         </div>
 
         {/* RIGHT PANEL: PROTOCOL, RECORDED DATA TABLE & GRAPH, LAB REPORT */}
-        <div className="lg:col-span-5">
+        <div className={experiment.simulation_type === "spatial_geometry_3d" ? "lg:col-span-4" : "lg:col-span-5"}>
           <Card className="rounded-2xl border border-border/70 bg-card/95 overflow-hidden">
             {/* Tab Bar */}
             <div className="border-b border-border/60 p-2 flex gap-1 bg-muted/20">

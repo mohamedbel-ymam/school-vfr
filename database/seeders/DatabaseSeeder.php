@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             SubjectSeeder::class,
             RoomSeeder::class,
             LabExperimentSeeder::class,
+            MathSpatialGeometryElabSeeder::class,
         ]);
 
         // 2) Users (creates/updates admin@school.com, enseignant@school.com, etc.,

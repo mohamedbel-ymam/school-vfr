@@ -30,7 +30,7 @@ class TeacherLabAssignmentController extends Controller
 
         $query = LabAssignment::query()
             ->with([
-                'experiment:id,subject,title,slug,difficulty_level,simulation_type,default_parameters,instructions,is_active',
+                'experiment:id,subject,title,slug,difficulty_level,simulation_type,default_parameters,instructions,is_active,requires_assignment,target_level,course_chapter',
                 'schoolClass:id,name,slug',
                 'teacher:id,firstname,lastname',
             ])

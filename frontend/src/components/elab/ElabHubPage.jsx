@@ -26,6 +26,8 @@ import {
   Landmark,
   Scale,
   Terminal,
+  GraduationCap,
+  Unlock,
 } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -125,6 +127,7 @@ export default function ElabHubPage() {
   const isParent = anyRole(["parent"]);
 
   const [subject, setSubject] = useState("all");
+  const [catalogMode, setCatalogMode] = useState("all"); // "all" | "course" | "open"
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState(
     isStudent ? "assigned" : isTeacher ? "catalog" : "catalog"
@@ -244,10 +247,30 @@ export default function ElabHubPage() {
     }
   }
 
+  function normalizeLevelText(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
   function openAssignModal(exp) {
+    let defaultClassId = teacherClasses[0]?.id ? String(teacherClasses[0].id) : "";
+    if (exp?.target_level && teacherClasses.length > 0) {
+      const targetNorm = normalizeLevelText(exp.target_level);
+      const matched = teacherClasses.find((c) => {
+        const nameNorm = normalizeLevelText(c.name);
+        return nameNorm.includes(targetNorm) || targetNorm.includes(nameNorm);
+      });
+      if (matched?.id) {
+        defaultClassId = String(matched.id);
+      }
+    }
+
     setAssignTarget(exp);
     setAssignForm({
-      class_id: teacherClasses[0]?.id ? String(teacherClasses[0].id) : "",
+      class_id: defaultClassId,
       title: `TP — ${exp.title}`,
       due_date: "",
       max_score: 20,
@@ -626,6 +649,22 @@ export default function ElabHubPage() {
                           <h3 className="text-base font-bold text-foreground leading-snug">
                             {a.title}
                           </h3>
+                          {(a.experiment?.target_level || a.experiment?.course_chapter) && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {a.experiment?.target_level && (
+                                <Badge variant="outline" className="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30">
+                                  <GraduationCap className="h-3 w-3 mr-1" />
+                                  {a.experiment.target_level}
+                                </Badge>
+                              )}
+                              {a.experiment?.course_chapter && (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  <BookOpen className="h-3 w-3 mr-1" />
+                                  {a.experiment.course_chapter}
+                                </Badge>
+                              )}
+                            </div>
+                          )}
                           <p className="text-xs text-muted-foreground line-clamp-2">
                             {a.experiment?.description}
                           </p>
@@ -685,109 +724,240 @@ export default function ElabHubPage() {
             )
           ) : (
             /* CATALOG / SANDBOX / ADMIN MANAGEMENT GRID */
-            experiments.length === 0 ? (
-              isTeacher && elabScope && elabScope.total_available === 0 ? (
-                <EmptyState
-                  icon={FlaskConical}
-                  title={
-                    elabScope.teacher_subject_name
-                      ? `Aucun laboratoire E-Lab pour « ${elabScope.teacher_subject_name} » pour le moment`
-                      : "Aucune expérience E-Lab associée à votre spécialité"
-                  }
-                  description={
-                    elabScope.teacher_subject_name
-                      ? "Chaque enseignant accède uniquement aux expériences de sa spécialité. Vos laboratoires dédiés apparaîtront automatiquement ici dès leur ajout."
-                      : "Aucune matière E-Lab n'est encore rattachée à votre compte enseignant."
-                  }
-                />
-              ) : (
-                <EmptyState
-                  icon={FlaskConical}
-                  title="Aucune expérience trouvée"
-                  description="Modifiez vos filtres de matière ou de recherche."
-                />
-              )
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {experiments.map((exp) => {
-                  const subj = SUBJECT_META[exp.subject] || SUBJECT_META.physics;
-                  const SubjIcon = subj.icon;
-                  return (
-                    <Card
-                      key={exp.id}
-                      className={`rounded-2xl border bg-card/95 overflow-hidden transition-all flex flex-col ${
-                        exp.is_active
-                          ? "border-border/70 hover:border-primary/40"
-                          : "border-dashed border-border opacity-70"
-                      }`}
-                    >
-                      <div className={`h-1.5 w-full bg-gradient-to-r ${subj.bar}`} />
-                      <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge variant="outline" className={`text-[10px] ${subj.badge}`}>
-                              <SubjIcon className="h-3 w-3 mr-1" />
-                              {subj.label}
-                            </Badge>
-                            <Badge variant="secondary" className="text-[10px]">
-                              {DIFF_LABELS[exp.difficulty_level] || exp.difficulty_level}
-                            </Badge>
-                          </div>
+            (() => {
+              const hasCourseDedicated = experiments.some((e) => Boolean(e.requires_assignment));
+              const filteredExperiments =
+                (isTeacher || isAdmin) && hasCourseDedicated
+                  ? experiments.filter((e) => {
+                      if (catalogMode === "course") return Boolean(e.requires_assignment);
+                      if (catalogMode === "open") return !e.requires_assignment;
+                      return true;
+                    })
+                  : experiments;
 
-                          <h3 className="text-base font-bold text-foreground leading-snug">
-                            {exp.title}
-                          </h3>
-                          <p className="text-xs text-muted-foreground line-clamp-3">
-                            {exp.description}
-                          </p>
-                        </div>
+              const courseCount = experiments.filter((e) => Boolean(e.requires_assignment)).length;
+              const openCount = experiments.length - courseCount;
 
-                        <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                          <Button asChild size="sm" variant={isTeacher ? "outline" : "default"} className="flex-1 rounded-xl">
-                            <Link to={`${sandboxPrefix}/${exp.slug}`}>
-                              <Play className="h-3.5 w-3.5 mr-1.5" />
-                              {isStudent ? "Bac à sable" : "Tester"}
-                            </Link>
-                          </Button>
+              if (experiments.length === 0) {
+                return isTeacher && elabScope && elabScope.total_available === 0 ? (
+                  <EmptyState
+                    icon={FlaskConical}
+                    title={
+                      elabScope.teacher_subject_name
+                        ? `Aucun laboratoire E-Lab pour « ${elabScope.teacher_subject_name} » pour le moment`
+                        : "Aucune expérience E-Lab associée à votre spécialité"
+                    }
+                    description={
+                      elabScope.teacher_subject_name
+                        ? "Chaque enseignant accède uniquement aux expériences de sa spécialité. Vos laboratoires dédiés apparaîtront automatiquement ici dès leur ajout."
+                        : "Aucune matière E-Lab n'est encore rattachée à votre compte enseignant."
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    icon={FlaskConical}
+                    title="Aucune expérience trouvée"
+                    description="Modifiez vos filtres de matière ou de recherche."
+                  />
+                );
+              }
 
-                          {isTeacher && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="flex-1 rounded-xl"
-                              onClick={() => openAssignModal(exp)}
-                            >
-                              <Plus className="h-3.5 w-3.5 mr-1" />
-                              Assigner
-                            </Button>
-                          )}
+              return (
+                <div className="space-y-4">
+                  {(isTeacher || isAdmin) && hasCourseDedicated && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-muted/30 px-3.5 py-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCatalogMode("all")}
+                          className={`rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
+                            catalogMode === "all"
+                              ? "bg-primary text-primary-foreground shadow-xs"
+                              : "bg-background text-muted-foreground hover:text-foreground border border-border/60"
+                          }`}
+                        >
+                          Toutes ({experiments.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCatalogMode("course")}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
+                            catalogMode === "course"
+                              ? "bg-amber-600 text-white shadow-xs"
+                              : "bg-background text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 border border-amber-500/30"
+                          }`}
+                        >
+                          <Lock className="h-3 w-3" />
+                          Dédiées aux cours ({courseCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCatalogMode("open")}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold transition-all ${
+                            catalogMode === "open"
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "bg-background text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 border border-emerald-500/30"
+                          }`}
+                        >
+                          <Unlock className="h-3 w-3" />
+                          Bac à sable ouvert ({openCount})
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Les expériences dédiées aux cours restent verrouillées pour les élèves tant que vous ne les attribuez pas à leur niveau.
+                      </p>
+                    </div>
+                  )}
 
-                          {isAdmin && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={exp.is_active ? "outline" : "default"}
-                              className="rounded-xl"
-                              onClick={() => handleToggleExperiment(exp)}
-                            >
-                              {exp.is_active ? (
-                                <>
-                                  <ToggleRight className="h-4 w-4 mr-1 text-emerald-500" /> Actif
-                                </>
-                              ) : (
-                                <>
-                                  <ToggleLeft className="h-4 w-4 mr-1" /> Désactivé
-                                </>
-                              )}
-                            </Button>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )
+                  {filteredExperiments.length === 0 ? (
+                    <EmptyState
+                      icon={FlaskConical}
+                      title="Aucune expérience dans ce filtre"
+                      description="Basculez sur « Toutes » pour voir l'ensemble de votre catalogue."
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {filteredExperiments.map((exp) => {
+                        const subj = SUBJECT_META[exp.subject] || SUBJECT_META.physics;
+                        const SubjIcon = subj.icon;
+                        const assignedClasses = isTeacher
+                          ? assignments
+                              .filter((a) => Number(a.experiment_id) === Number(exp.id))
+                              .map((a) => a.school_class?.name)
+                              .filter(Boolean)
+                          : [];
+
+                        return (
+                          <Card
+                            key={exp.id}
+                            className={`rounded-2xl border bg-card/95 overflow-hidden transition-all flex flex-col ${
+                              exp.is_active
+                                ? exp.requires_assignment
+                                  ? "border-amber-500/40 hover:border-amber-500/70"
+                                  : "border-border/70 hover:border-primary/40"
+                                : "border-dashed border-border opacity-70"
+                            }`}
+                          >
+                            <div className={`h-1.5 w-full bg-gradient-to-r ${subj.bar}`} />
+                            <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <Badge variant="outline" className={`text-[10px] ${subj.badge}`}>
+                                    <SubjIcon className="h-3 w-3 mr-1" />
+                                    {subj.label}
+                                  </Badge>
+                                  <div className="flex items-center gap-1.5">
+                                    {(isTeacher || isAdmin) && exp.requires_assignment && (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/35"
+                                      >
+                                        <Lock className="h-2.5 w-2.5 mr-1" />
+                                        Dédié au cours
+                                      </Badge>
+                                    )}
+                                    {(isTeacher || isAdmin) && !exp.requires_assignment && (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                      >
+                                        <Unlock className="h-2.5 w-2.5 mr-1" />
+                                        Ouvert
+                                      </Badge>
+                                    )}
+                                    <Badge variant="secondary" className="text-[10px]">
+                                      {DIFF_LABELS[exp.difficulty_level] || exp.difficulty_level}
+                                    </Badge>
+                                  </div>
+                                </div>
+
+                                <h3 className="text-base font-bold text-foreground leading-snug">
+                                  {exp.title}
+                                </h3>
+
+                                {(exp.target_level || exp.course_chapter) && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {exp.target_level && (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30"
+                                      >
+                                        <GraduationCap className="h-3 w-3 mr-1" />
+                                        {exp.target_level}
+                                      </Badge>
+                                    )}
+                                    {exp.course_chapter && (
+                                      <Badge variant="secondary" className="text-[10px]">
+                                        <BookOpen className="h-3 w-3 mr-1" />
+                                        {exp.course_chapter}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                )}
+
+                                <p className="text-xs text-muted-foreground line-clamp-3">
+                                  {exp.description}
+                                </p>
+
+                                {isTeacher && assignedClasses.length > 0 && (
+                                  <div className="pt-1 flex flex-wrap items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="font-medium">
+                                      Attribué à : {[...new Set(assignedClasses)].join(", ")}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                                <Button asChild size="sm" variant={isTeacher ? "outline" : "default"} className="flex-1 rounded-xl">
+                                  <Link to={`${sandboxPrefix}/${exp.slug}`}>
+                                    <Play className="h-3.5 w-3.5 mr-1.5" />
+                                    {isStudent ? "Bac à sable" : "Tester"}
+                                  </Link>
+                                </Button>
+
+                                {isTeacher && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="flex-1 rounded-xl"
+                                    onClick={() => openAssignModal(exp)}
+                                  >
+                                    <Plus className="h-3.5 w-3.5 mr-1" />
+                                    {exp.requires_assignment ? "Attribuer" : "Assigner"}
+                                  </Button>
+                                )}
+
+                                {isAdmin && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={exp.is_active ? "outline" : "default"}
+                                    className="rounded-xl"
+                                    onClick={() => handleToggleExperiment(exp)}
+                                  >
+                                    {exp.is_active ? (
+                                      <>
+                                        <ToggleRight className="h-4 w-4 mr-1 text-emerald-500" /> Actif
+                                      </>
+                                    ) : (
+                                      <>
+                                        <ToggleLeft className="h-4 w-4 mr-1" /> Désactivé
+                                      </>
+                                    )}
+                                  </Button>
+                                )}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )}
         </>
       )}
@@ -815,8 +985,22 @@ export default function ElabHubPage() {
             </div>
 
             <form onSubmit={handleCreateAssignment} className="p-5 space-y-4">
+              {assignTarget.requires_assignment && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    Expérience dédiée au cours (attribution requise)
+                  </p>
+                  <p className="text-[11px] opacity-90">
+                    Cette expérience sera débloquée uniquement pour les élèves du niveau sélectionné ci-dessous.
+                    {assignTarget.target_level ? ` Niveau conseillé : ${assignTarget.target_level}.` : ""}
+                    {assignTarget.course_chapter ? ` Chapitre : ${assignTarget.course_chapter}.` : ""}
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Classe cible</label>
+                <label className="text-xs font-semibold text-foreground">Classe / Niveau cible</label>
                 <select
                   required
                   value={assignForm.class_id}

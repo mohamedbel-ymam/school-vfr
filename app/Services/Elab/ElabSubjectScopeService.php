@@ -2,6 +2,7 @@
 
 namespace App\Services\Elab;
 
+use App\Models\LabAssignment;
 use App\Models\LabExperiment;
 use App\Models\Subject;
 use App\Models\User;
@@ -114,6 +115,19 @@ class ElabSubjectScopeService
 
     /**
      * Check whether the user can view/use/assign a specific LabExperiment.
+     *
+     * Rules:
+     * - Admins & SuperAdmins: always allowed.
+     * - Inactive experiments: blocked for non-admins.
+     * - Teachers: strictly scoped to their allowed E-Lab disciplines (both open AND course-dedicated experiments
+     *   so they can preview and assign course-dedicated experiments to their target classes/levels).
+     * - Students:
+     *   - Open experiments (`requires_assignment = false`): always accessible in Sandbox.
+     *   - Course-dedicated experiments (`requires_assignment = true`): ONLY accessible if the teacher
+     *     has assigned this experiment to the student's level/class (`degree_id`).
+     * - Parents:
+     *   - Course-dedicated experiments (`requires_assignment = true`): ONLY accessible if assigned to
+     *     at least one of their children's classes.
      */
     public function canAccessExperiment(?User $user, LabExperiment $experiment): bool
     {
@@ -129,25 +143,129 @@ class ElabSubjectScopeService
             return false;
         }
 
-        return $this->canAccessSubject($user, (string) $experiment->subject);
+        if (!$this->canAccessSubject($user, (string) $experiment->subject)) {
+            return false;
+        }
+
+        if ($experiment->requires_assignment) {
+            if ($user->isStudent()) {
+                if (!$user->degree_id) {
+                    return false;
+                }
+
+                return LabAssignment::query()
+                    ->where('experiment_id', $experiment->id)
+                    ->where('class_id', $user->degree_id)
+                    ->exists();
+            }
+
+            if ($user->isParent()) {
+                $childDegreeIds = $user->children()
+                    ->whereNotNull('degree_id')
+                    ->pluck('degree_id')
+                    ->unique()
+                    ->all();
+
+                if (empty($childDegreeIds)) {
+                    return false;
+                }
+
+                return LabAssignment::query()
+                    ->where('experiment_id', $experiment->id)
+                    ->whereIn('class_id', $childDegreeIds)
+                    ->exists();
+            }
+        }
+
+        return true;
     }
 
     /**
-     * Scope a LabExperiment query to the user's allowed subjects.
+     * Scope a LabExperiment query to the user's allowed subjects AND assignment visibility rules.
+     * - For Admins & Teachers: only subject isolation applies (teachers see course-dedicated experiments
+     *   for their subject so they can test & assign them).
+     * - For Students:
+     *   - `$sandboxOnly = true` (Free Explore / Sandbox tab): strictly `requires_assignment = false`
+     *     (keeps all legacy/open experiments open; course-dedicated ones appear in "Mes TP assignés").
+     *   - `$sandboxOnly = false` (general catalog): open experiments OR course-dedicated experiments
+     *     explicitly assigned to the student's `degree_id`.
+     * - For Parents: open experiments OR course-dedicated experiments assigned to their children's degrees.
      */
-    public function applyExperimentScope(Builder $query, ?User $user, string $column = 'subject'): Builder
-    {
+    public function applyExperimentScope(
+        Builder $query,
+        ?User $user,
+        string $column = 'subject',
+        bool $sandboxOnlyForStudents = false
+    ): Builder {
         $allowed = $this->allowedSubjectsFor($user);
 
-        if ($allowed === null) {
-            return $query;
+        if ($allowed !== null) {
+            if (empty($allowed)) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $query->whereIn($column, $allowed);
         }
 
-        if (empty($allowed)) {
-            return $query->whereRaw('1 = 0');
+        if ($user && !$user->isAdminOrSuperAdmin() && !$user->isTeacher()) {
+            $this->applyStudentOrParentVisibility($query, $user, $sandboxOnlyForStudents);
         }
 
-        return $query->whereIn($column, $allowed);
+        return $query;
+    }
+
+    /**
+     * Filter `requires_assignment = true` experiments for Students and Parents.
+     */
+    public function applyStudentOrParentVisibility(
+        Builder $query,
+        User $user,
+        bool $sandboxOnly = false
+    ): Builder {
+        if ($sandboxOnly) {
+            return $query->where('requires_assignment', false);
+        }
+
+        if ($user->isStudent()) {
+            $degreeId = $user->degree_id;
+            if (!$degreeId) {
+                return $query->where('requires_assignment', false);
+            }
+
+            return $query->where(function (Builder $sub) use ($degreeId) {
+                $sub->where('requires_assignment', false)
+                    ->orWhereExists(function ($exists) use ($degreeId) {
+                        $exists->select(DB::raw(1))
+                            ->from('lab_assignments')
+                            ->whereColumn('lab_assignments.experiment_id', 'lab_experiments.id')
+                            ->where('lab_assignments.class_id', $degreeId);
+                    });
+            });
+        }
+
+        if ($user->isParent()) {
+            $childDegreeIds = $user->children()
+                ->whereNotNull('degree_id')
+                ->pluck('degree_id')
+                ->unique()
+                ->all();
+
+            if (empty($childDegreeIds)) {
+                return $query->where('requires_assignment', false);
+            }
+
+            return $query->where(function (Builder $sub) use ($childDegreeIds) {
+                $sub->where('requires_assignment', false)
+                    ->orWhereExists(function ($exists) use ($childDegreeIds) {
+                        $exists->select(DB::raw(1))
+                            ->from('lab_assignments')
+                            ->whereColumn('lab_assignments.experiment_id', 'lab_experiments.id')
+                            ->whereIn('lab_assignments.class_id', $childDegreeIds);
+                    });
+            });
+        }
+
+        return $query->where('requires_assignment', false);
     }
 
     /**
@@ -161,9 +279,15 @@ class ElabSubjectScopeService
         $allowed = $this->allowedSubjectsFor($user);
         $disciplinesConfig = config('elab.disciplines', []);
 
-        // Count active experiments per discipline in 1 SQL query
-        $counts = LabExperiment::query()
-            ->when(!$user?->isAdminOrSuperAdmin(), fn ($q) => $q->active())
+        // Count active experiments visible to this user per discipline in 1 SQL query
+        $countsQuery = LabExperiment::query()
+            ->when(!$user?->isAdminOrSuperAdmin(), fn ($q) => $q->active());
+
+        if ($user && !$user->isAdminOrSuperAdmin() && !$user->isTeacher()) {
+            $this->applyStudentOrParentVisibility($countsQuery, $user, false);
+        }
+
+        $counts = $countsQuery
             ->selectRaw('subject, COUNT(*) as total')
             ->groupBy('subject')
             ->pluck('total', 'subject')

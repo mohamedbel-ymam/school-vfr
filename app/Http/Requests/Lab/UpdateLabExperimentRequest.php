@@ -26,9 +26,12 @@ class UpdateLabExperimentRequest extends FormRequest
             'description'        => ['sometimes', 'string', 'max:4000'],
             'difficulty_level'   => ['sometimes', 'string', Rule::in(LabExperiment::DIFFICULTIES)],
             'simulation_type'    => ['sometimes', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
-            'default_parameters' => ['sometimes', 'array', 'max:40', new SafeJsonPayload(maxBytes: 16384, maxDepth: 4, maxNodes: 200)],
-            'instructions'       => ['sometimes', 'array', 'max:30', new SafeJsonPayload(maxBytes: 32768, maxDepth: 4, maxNodes: 250, maxStringLength: 2000)],
-            'is_active'          => ['sometimes', 'boolean'],
+            'default_parameters'  => ['sometimes', 'array', 'max:40', new SafeJsonPayload(maxBytes: 16384, maxDepth: 4, maxNodes: 200)],
+            'instructions'        => ['sometimes', 'array', 'max:30', new SafeJsonPayload(maxBytes: 32768, maxDepth: 4, maxNodes: 250, maxStringLength: 2000)],
+            'is_active'           => ['sometimes', 'boolean'],
+            'requires_assignment' => ['sometimes', 'boolean'],
+            'target_level'        => ['nullable', 'string', 'max:120'],
+            'course_chapter'      => ['nullable', 'string', 'max:200'],
         ];
     }
 }

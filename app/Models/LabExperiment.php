@@ -35,12 +35,16 @@ class LabExperiment extends Model
         'default_parameters',
         'instructions',
         'is_active',
+        'requires_assignment',
+        'target_level',
+        'course_chapter',
     ];
 
     protected $casts = [
-        'default_parameters' => 'array',
-        'instructions'       => 'array',
-        'is_active'          => 'boolean',
+        'default_parameters'  => 'array',
+        'instructions'        => 'array',
+        'is_active'           => 'boolean',
+        'requires_assignment' => 'boolean',
     ];
 
     public function assignments(): HasMany
@@ -51,6 +55,16 @@ class LabExperiment extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeOpenForSandbox(Builder $query): Builder
+    {
+        return $query->where('requires_assignment', false);
+    }
+
+    public function scopeCourseDedicated(Builder $query): Builder
+    {
+        return $query->where('requires_assignment', true);
     }
 
     public function scopeForSubject(Builder $query, string $subject): Builder
