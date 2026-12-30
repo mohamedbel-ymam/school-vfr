@@ -247,7 +247,17 @@ export const LabScene: React.FC = () => {
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener(
+          "webglcontextlost",
+          (e) => {
+            e.preventDefault();
+          },
+          false
+        );
+      }}
       camera={{ position: [8.8, 6.6, 8.8], fov: 44, near: 0.1, far: 120 }}
       className="h-full w-full touch-none"
       style={{ touchAction: "none" }}

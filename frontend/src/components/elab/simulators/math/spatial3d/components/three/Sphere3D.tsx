@@ -20,18 +20,17 @@ export const Sphere3D: React.FC<Sphere3DProps> = ({ omega, radius }) => {
 
   return (
     <group position={centerThree} name="sphere-S">
-      {/* Dual-mesh 1: PBR physical glassy translucent shell */}
+      {/* Dual-mesh 1: Lightweight PBR glossy shell (no heavy transmission FBO -> zero WebGL Context Lost) */}
       <mesh renderOrder={2}>
-        <sphereGeometry args={[radius, 48, 36]} />
+        <sphereGeometry args={[radius, 40, 28]} />
         <meshPhysicalMaterial
           color="#38bdf8"
-          transmission={0.65}
-          thickness={0.4}
-          roughness={0.1}
-          metalness={0.05}
+          clearcoat={1}
+          clearcoatRoughness={0.12}
+          roughness={0.12}
+          metalness={0.08}
           transparent
-          opacity={0.25}
-          ior={1.25}
+          opacity={0.26}
           depthWrite={false}
         />
       </mesh>

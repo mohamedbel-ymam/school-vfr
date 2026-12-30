@@ -74,18 +74,18 @@ export const RevolutionSolidWorkshop: React.FC = () => {
         <Line points={leadingEdgePts} color="#22d3ee" lineWidth={3.6} />
       )}
 
-      {/* PBR Glass LatheGeometry solid of revolution around (Ox) */}
+      {/* Lightweight PBR glossy LatheGeometry solid of revolution (no heavy transmission FBO -> zero Context Lost) */}
       {revolutionAngle > 2 && (
         <group rotation={[0, 0, -Math.PI / 2]}>
           <mesh geometry={latheGeom} renderOrder={2}>
             <meshPhysicalMaterial
               color="#38bdf8"
-              transmission={0.58}
-              thickness={0.35}
-              roughness={0.12}
-              metalness={0.08}
+              clearcoat={1}
+              clearcoatRoughness={0.14}
+              roughness={0.14}
+              metalness={0.1}
               transparent
-              opacity={0.35}
+              opacity={0.34}
               side={THREE.DoubleSide}
               depthWrite={false}
             />

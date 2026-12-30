@@ -151,6 +151,44 @@ export const AiFormulaAssistant: React.FC<AiFormulaAssistantProps> = ({
     }
   }, [open, mode, redrawCanvas]);
 
+  // Export crisp high-contrast BLACK ink on PURE WHITE background for optimal Gemini Vision OCR
+  const exportHighContrastPng = useCallback((): string => {
+    const canvas = canvasRef.current;
+    if (!canvas) return "";
+    const off = document.createElement("canvas");
+    off.width = canvas.width;
+    off.height = canvas.height;
+    const ctx = off.getContext("2d");
+    if (!ctx) return canvas.toDataURL("image/png");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, off.width, off.height);
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const stroke of strokesRef.current) {
+      if (stroke.length === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0].x, stroke[0].y);
+      if (stroke.length === 1) {
+        ctx.lineTo(stroke[0].x + 0.1, stroke[0].y + 0.1);
+      } else {
+        for (let i = 1; i < stroke.length - 1; i++) {
+          const midX = (stroke[i].x + stroke[i + 1].x) * 0.5;
+          const midY = (stroke[i].y + stroke[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(stroke[i].x, stroke[i].y, midX, midY);
+        }
+        const last = stroke[stroke.length - 1];
+        ctx.lineTo(last.x, last.y);
+      }
+      ctx.stroke();
+    }
+
+    return off.toDataURL("image/png");
+  }, []);
+
   const executeScan = useCallback(
     async (
       scanMode: "handwriting" | "keyboard",
@@ -165,12 +203,11 @@ export const AiFormulaAssistant: React.FC<AiFormulaAssistantProps> = ({
         let base64 = overrideImage?.base64 ?? "";
         const mime = overrideImage?.mime ?? "image/png";
         if (!base64) {
-          const canvas = canvasRef.current;
-          if (!canvas || strokesRef.current.length === 0) {
+          if (!canvasRef.current || strokesRef.current.length === 0) {
             setErrorMsg("Écrivez d'abord une formule sur l'ardoise.");
             return;
           }
-          base64 = canvas.toDataURL("image/png");
+          base64 = exportHighContrastPng();
         }
         payload = {
           context,
@@ -214,7 +251,7 @@ export const AiFormulaAssistant: React.FC<AiFormulaAssistantProps> = ({
         setScanning(false);
       }
     },
-    [cancelAutoTimer, context, keyboardInput]
+    [cancelAutoTimer, context, exportHighContrastPng, keyboardInput]
   );
 
   // Canvas pointer handlers (TBI Stylus, Touch, Mouse)
@@ -346,9 +383,9 @@ export const AiFormulaAssistant: React.FC<AiFormulaAssistantProps> = ({
         <span>{isStaff ? "Ardoise IA" : "Formule IA"}</span>
       </button>
 
-      {/* Floating Modal / Scratchpad */}
+      {/* Floating Modal / Scratchpad (no backdrop-blur over WebGL to avoid GPU context loss) */}
       {open && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3 sm:p-4">
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4">
           <div
             className={`w-full rounded-2xl border border-fuchsia-400/40 bg-slate-950/96 text-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
               boardMode ? "max-w-3xl" : "max-w-xl"

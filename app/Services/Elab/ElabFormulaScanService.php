@@ -58,38 +58,71 @@ class ElabFormulaScanService
 
         $endpoint = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
 
-        $response = Http::timeout(22)
-            ->acceptJson()
-            ->post($endpoint, [
-                'contents' => [
-                    ['role' => 'user', 'parts' => $parts],
-                ],
-                'generationConfig' => [
-                    'temperature'      => 0.1,
-                    'maxOutputTokens'  => 600,
-                    'responseMimeType' => 'application/json',
-                ],
-            ]);
+        $generationConfig = [
+            'temperature'      => 0.1,
+            'maxOutputTokens'  => 2048,
+            'responseMimeType' => 'application/json',
+        ];
 
-        if (!$response->successful()) {
-            Log::warning('[ELAB_FORMULA_SCAN] Gemini HTTP error', [
-                'status' => $response->status(),
-                'body'   => mb_substr((string) $response->body(), 0, 500),
+        // Gemini 2.5 models spend output tokens on hidden thinking unless thinkingBudget is 0
+        if (str_contains(strtolower($model), '2.5')) {
+            $generationConfig['thinkingConfig'] = ['thinkingBudget' => 0];
+        }
+
+        try {
+            $response = Http::timeout(25)
+                ->acceptJson()
+                ->post($endpoint, [
+                    'contents' => [
+                        ['parts' => $parts],
+                    ],
+                    'generationConfig' => $generationConfig,
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('[ELAB_FORMULA_SCAN] HTTP exception calling Gemini', [
+                'error' => $e->getMessage(),
             ]);
             throw new RuntimeException(
-                "Le service IA Gemini n'a pas répondu correctement (HTTP {$response->status()}). Réessayez dans un instant."
+                "Connexion au service IA Gemini impossible actuellement. Réessayez dans quelques secondes."
             );
         }
 
-        $rawText = (string) data_get($response->json(), 'candidates.0.content.parts.0.text', '');
+        if (!$response->successful()) {
+            $apiErr = (string) data_get($response->json(), 'error.message', '');
+            Log::warning('[ELAB_FORMULA_SCAN] Gemini HTTP error', [
+                'status' => $response->status(),
+                'model'  => $model,
+                'body'   => mb_substr((string) $response->body(), 0, 500),
+            ]);
+            $detail = $apiErr !== '' ? " ({$apiErr})" : " (HTTP {$response->status()})";
+            throw new RuntimeException(
+                "Erreur du service IA Gemini{$detail}."
+            );
+        }
+
+        // Collect all non-thought text parts (handles Gemini 2.5 multi-part responses safely)
+        $rawParts = data_get($response->json(), 'candidates.0.content.parts', []);
+        $rawText = '';
+        if (is_array($rawParts)) {
+            foreach ($rawParts as $part) {
+                if (!empty($part['thought'])) {
+                    continue;
+                }
+                if (isset($part['text']) && is_string($part['text'])) {
+                    $rawText .= $part['text'];
+                }
+            }
+        }
+
         $decoded = $this->decodeJson($rawText);
 
         if (!is_array($decoded)) {
             Log::warning('[ELAB_FORMULA_SCAN] Unparseable Gemini output', [
-                'raw' => mb_substr($rawText, 0, 400),
+                'model' => $model,
+                'raw'   => mb_substr($rawText, 0, 500),
             ]);
             throw new RuntimeException(
-                "Impossible de lire clairement cette formule. Écrivez un peu plus grand ou ajustez le texte."
+                "Impossible de lire clairement cette formule. Écrivez un peu plus grand et bien lisiblement."
             );
         }
 

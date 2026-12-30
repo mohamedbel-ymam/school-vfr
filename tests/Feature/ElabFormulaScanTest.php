@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -108,5 +109,46 @@ class ElabFormulaScanTest extends TestCase
             ])
             ->assertStatus(429)
             ->assertJsonPath('quota.remaining_today', 0);
+    }
+
+    public function test_gemini_25_flash_multipart_response_with_thinking_budget_zero_parses_cleanly(): void
+    {
+        config([
+            'services.smart_scan.driver'         => 'gemini',
+            'services.smart_scan.gemini.api_key' => 'test-key-123',
+            'services.smart_scan.gemini.model'   => 'gemini-2.5-flash',
+        ]);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [
+                            ['thought' => true, 'text' => 'internal reasoning'],
+                            ['text' => json_encode([
+                                'expression'  => 'sqrt(x^2 + 1)/(x - 2)',
+                                'latex'       => 'f(x) = \\dfrac{\\sqrt{x^2 + 1}}{x - 2}',
+                                'bounds'      => [-1, 5],
+                                'explanation' => 'Quotient avec racine carrée',
+                            ])],
+                        ],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $teacher = User::factory()->create(['role' => 'teacher']);
+        $teacher->assignRole('teacher');
+
+        $this->actingAs($teacher)
+            ->postJson('/api/elab/formula-scan', [
+                'context'      => 'analysis_function',
+                'mode'         => 'handwriting',
+                'image_base64' => 'data:image/png;base64,' . base64_encode('png-data'),
+                'mime_type'    => 'image/png',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.expression', 'sqrt(x^2 + 1)/(x - 2)')
+            ->assertJsonPath('data.bounds', [-1, 5]);
     }
 }
