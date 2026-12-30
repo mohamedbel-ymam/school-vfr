@@ -4,11 +4,14 @@ import {
   Camera,
   CheckCircle2,
   Compass,
+  Crosshair,
   Grid,
+  Lock,
   Maximize2,
   Minimize2,
   Presentation,
   RotateCcw,
+  Unlock,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -40,6 +43,7 @@ export const LabHUD: React.FC<LabHUDProps> = ({
   const lockedMission = useLabStore((s) => s.lockedMission);
   const freeMode = useLabStore((s) => s.freeMode);
   const boardMode = useLabStore((s) => s.boardMode);
+  const cameraLocked = useLabStore((s) => s.cameraLocked);
   const snapToGrid = useLabStore((s) => s.snapToGrid);
   const isMuted = useLabStore((s) => s.isMuted);
   const cameraPreset = useLabStore((s) => s.cameraPreset);
@@ -47,6 +51,8 @@ export const LabHUD: React.FC<LabHUDProps> = ({
 
   const setMission = useLabStore((s) => s.setMission);
   const toggleFreeMode = useLabStore((s) => s.toggleFreeMode);
+  const toggleCameraLocked = useLabStore((s) => s.toggleCameraLocked);
+  const requestAutoFrame = useLabStore((s) => s.requestAutoFrame);
   const toggleSnapToGrid = useLabStore((s) => s.toggleSnapToGrid);
   const toggleMute = useLabStore((s) => s.toggleMute);
   const setCameraPreset = useLabStore((s) => s.setCameraPreset);
@@ -128,6 +134,36 @@ export const LabHUD: React.FC<LabHUDProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Auto-frame / Recenter camera */}
+          <button
+            type="button"
+            onClick={requestAutoFrame}
+            className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-white/12 bg-slate-900/85 font-bold text-slate-200 hover:text-white ${btnPad}`}
+            title="Recentrer et ajuster automatiquement la caméra aux coordonnées saisies"
+          >
+            <Crosshair className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            <span className="hidden sm:inline">Recentrer</span>
+          </button>
+
+          {/* Lock Camera (prevents accidental rotation on TBI touchscreens) */}
+          <button
+            type="button"
+            onClick={toggleCameraLocked}
+            className={`shrink-0 inline-flex items-center gap-1 rounded-xl border font-bold transition-all ${btnPad} ${
+              cameraLocked
+                ? "border-rose-400 bg-rose-500/20 text-rose-200"
+                : "border-white/12 bg-slate-900/85 text-slate-300 hover:text-white"
+            }`}
+            title={cameraLocked ? "Déverrouiller la rotation 3D" : "Verrouiller la caméra (idéal sur écran tactile TBI)"}
+          >
+            {cameraLocked ? (
+              <Lock className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            ) : (
+              <Unlock className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            )}
+            <span className="hidden sm:inline">{cameraLocked ? "Caméra figée" : "Caméra"}</span>
+          </button>
 
           {/* Snap-to-Grid */}
           <button

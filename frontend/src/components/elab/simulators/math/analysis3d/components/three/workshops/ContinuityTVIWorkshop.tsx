@@ -14,6 +14,7 @@ import { MathFormula } from "../../../../spatial3d/components/common/MathFormula
 
 export const ContinuityTVIWorkshop: React.FC = () => {
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
   const paramK = useAnalysisStore((s) => s.paramK);
   const boundA = useAnalysisStore((s) => s.boundA);
   const boundB = useAnalysisStore((s) => s.boundB);
@@ -34,25 +35,32 @@ export const ContinuityTVIWorkshop: React.FC = () => {
   const marbleFallingRef = useRef<boolean>(false);
 
   const cont = useMemo(() => evaluatePiecewiseContinuity(paramK), [paramK]);
+  const evalOpts = useMemo(
+    () => ({ k: paramK, customExpr: customExpression }),
+    [paramK, customExpression]
+  );
   const tvi = useMemo(
-    () => evaluateTVI(selectedPreset, boundA, boundB, { k: paramK }),
-    [selectedPreset, boundA, boundB, paramK]
+    () => evaluateTVI(selectedPreset, boundA, boundB, evalOpts),
+    [selectedPreset, boundA, boundB, evalOpts]
   );
 
-  // Build left & right curve branches (for piecewise_k split cleanly at x = 1)
+  // Build left & right curve branches (dynamically adapts to boundA/boundB scale)
   const { leftPts, rightPts, mirrorPts } = useMemo(() => {
     const left: Array<[number, number, number]> = [];
     const right: Array<[number, number, number]> = [];
     const full: Array<[number, number, number]> = [];
 
-    const xMin = selectedPreset === "bac_x_ln" ? 0.12 : -3.8;
-    const xMax = 4.6;
-    const steps = 140;
+    const loB = Math.min(boundA, boundB);
+    const hiB = Math.max(boundA, boundB);
+    const xMin = selectedPreset === "bac_x_ln" ? 0.12 : Math.min(-3.8, loB - 1.5);
+    const xMax = Math.max(4.6, hiB + 1.5);
+    const yClip = Math.max(12, Math.abs(xMax - xMin) * 1.4);
+    const steps = 160;
 
     for (let i = 0; i <= steps; i++) {
       const x = xMin + ((xMax - xMin) * i) / steps;
-      const y = evaluateFunction(selectedPreset, x, { k: paramK });
-      if (y === null || Math.abs(y) > 9) continue;
+      const y = evaluateFunction(selectedPreset, x, evalOpts);
+      if (y === null || Math.abs(y) > yClip) continue;
 
       if (selectedPreset === "piecewise_k") {
         if (x < WELD_X - 0.015) {
@@ -64,7 +72,7 @@ export const ContinuityTVIWorkshop: React.FC = () => {
         left.push([x, y, 0]);
       }
 
-      if (x >= -2.5 && x <= 3.5) {
+      if (x >= Math.min(-2.5, loB) && x <= Math.max(3.5, hiB)) {
         full.push([x, y, 0]);
       }
     }
@@ -79,7 +87,7 @@ export const ContinuityTVIWorkshop: React.FC = () => {
     });
 
     return { leftPts: left, rightPts: right, mirrorPts: mirrored };
-  }, [selectedPreset, paramK, mirrorAngle]);
+  }, [selectedPreset, evalOpts, boundA, boundB, mirrorAngle]);
 
   // 60 FPS marble physics & golden weld spark animation via useAnalysisStore.getState()
   useFrame((state, delta) => {
@@ -126,7 +134,10 @@ export const ContinuityTVIWorkshop: React.FC = () => {
           marbleFallingRef.current = true;
           marbleFallYRef.current = pieceCont.leftLimit;
         } else {
-          const y = evaluateFunction(store.selectedPreset, x, { k: store.paramK });
+          const y = evaluateFunction(store.selectedPreset, x, {
+            k: store.paramK,
+            customExpr: store.customExpression,
+          });
           if (y !== null && Math.abs(y) < 7) {
             marbleRef.current.position.set(x, y, 0.08);
           }
@@ -137,8 +148,8 @@ export const ContinuityTVIWorkshop: React.FC = () => {
     void state;
   });
 
-  const fa = evaluateFunction(selectedPreset, boundA, { k: paramK });
-  const fb = evaluateFunction(selectedPreset, boundB, { k: paramK });
+  const fa = evaluateFunction(selectedPreset, boundA, evalOpts);
+  const fb = evaluateFunction(selectedPreset, boundB, evalOpts);
   const badgeCls = boardMode ? "px-2 py-0.5 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]";
 
   return (

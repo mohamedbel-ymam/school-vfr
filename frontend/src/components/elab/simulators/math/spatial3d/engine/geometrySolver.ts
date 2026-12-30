@@ -76,7 +76,7 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function snapVec3(v: Vec3, enabled: boolean, min = -5, max = 5): Vec3 {
+export function snapVec3(v: Vec3, enabled: boolean, min = -10000, max = 10000): Vec3 {
   const clamped: Vec3 = [
     clamp(v[0], min, max),
     clamp(v[1], min, max),
@@ -84,9 +84,9 @@ export function snapVec3(v: Vec3, enabled: boolean, min = -5, max = 5): Vec3 {
   ];
   if (!enabled) {
     return [
-      roundTo(clamped[0], 2),
-      roundTo(clamped[1], 2),
-      roundTo(clamped[2], 2),
+      roundTo(clamped[0], 3),
+      roundTo(clamped[1], 3),
+      roundTo(clamped[2], 3),
     ];
   }
   return [

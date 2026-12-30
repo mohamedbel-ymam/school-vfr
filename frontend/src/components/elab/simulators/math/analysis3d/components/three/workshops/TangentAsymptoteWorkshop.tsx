@@ -13,6 +13,7 @@ import { MathFormula } from "../../../../spatial3d/components/common/MathFormula
 
 export const TangentAsymptoteWorkshop: React.FC = () => {
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
   const paramK = useAnalysisStore((s) => s.paramK);
   const x0 = useAnalysisStore((s) => s.x0);
   const cameraMode = useAnalysisStore((s) => s.cameraMode);
@@ -23,18 +24,24 @@ export const TangentAsymptoteWorkshop: React.FC = () => {
   const lastFlashRef = useRef<number>(0);
   const flashAgeRef = useRef<number>(1);
 
+  const evalOpts = useMemo(
+    () => ({ k: paramK, customExpr: customExpression }),
+    [paramK, customExpression]
+  );
+
   const info = useMemo(
-    () => analyzeAtPoint(selectedPreset, x0, { k: paramK }),
-    [selectedPreset, x0, paramK]
+    () => analyzeAtPoint(selectedPreset, x0, evalOpts),
+    [selectedPreset, x0, evalOpts]
   );
 
   // Build concavity-colored 3D TubeGeometry segments (Cyan = convex f''>0, Violet = concave f''<0)
   const ribbonSegments = useMemo(() => {
     const isAsym = cameraMode === "asymptotic";
-    const xMin = selectedPreset === "bac_x_ln" ? 0.12 : isAsym ? -18 : -4.5;
-    const xMax = isAsym ? 26 : 5.0;
-    const steps = isAsym ? 220 : 140;
-    const yClip = isAsym ? 28 : 8.5;
+    const baseMin = selectedPreset === "bac_x_ln" ? 0.12 : isAsym ? -18 : Math.min(-4.5, x0 - 4);
+    const xMin = baseMin;
+    const xMax = isAsym ? Math.max(26, x0 + 10) : Math.max(5.0, x0 + 4);
+    const steps = isAsym ? 220 : 160;
+    const yClip = isAsym ? 36 : Math.max(12, Math.abs(info.value ?? 0) + 8);
 
     const groups: Array<{ color: string; pts: THREE.Vector3[] }> = [];
     let currentColor = "";
@@ -42,7 +49,7 @@ export const TangentAsymptoteWorkshop: React.FC = () => {
 
     for (let i = 0; i <= steps; i++) {
       const x = xMin + ((xMax - xMin) * i) / steps;
-      const y = evaluateFunction(selectedPreset, x, { k: paramK });
+      const y = evaluateFunction(selectedPreset, x, evalOpts);
       if (y === null || Math.abs(y) > yClip) {
         if (currentPts.length >= 2) {
           groups.push({ color: currentColor, pts: currentPts });
@@ -52,7 +59,19 @@ export const TangentAsymptoteWorkshop: React.FC = () => {
         continue;
       }
 
-      const ptAnalysis = analyzeAtPoint(selectedPreset, x, { k: paramK });
+      // Break tube cleanly across vertical asymptote jumps in custom rational functions
+      if (currentPts.length > 0) {
+        const prevY = currentPts[currentPts.length - 1].y;
+        if (Math.abs(y - prevY) > yClip * 0.45) {
+          if (currentPts.length >= 2) {
+            groups.push({ color: currentColor, pts: currentPts });
+          }
+          currentPts = [];
+          currentColor = "";
+        }
+      }
+
+      const ptAnalysis = analyzeAtPoint(selectedPreset, x, evalOpts);
       const segColor =
         ptAnalysis.concavity === "concave" ? "#a855f7" : "#22d3ee";
 
@@ -80,7 +99,7 @@ export const TangentAsymptoteWorkshop: React.FC = () => {
         false
       ),
     }));
-  }, [selectedPreset, paramK, cameraMode]);
+  }, [selectedPreset, evalOpts, cameraMode, x0, info.value]);
 
   // White flash burst at inflection point in useFrame (zero React re-renders)
   useFrame((_, delta) => {

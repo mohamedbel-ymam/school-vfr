@@ -7,6 +7,7 @@ import { useAnalysisStore } from "../../store/useAnalysisStore";
 
 export const CameraController: React.FC = () => {
   const isDragging = useAnalysisStore((s) => s.isDragging);
+  const cameraLocked = useAnalysisStore((s) => s.cameraLocked);
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
 
@@ -23,20 +24,30 @@ export const CameraController: React.FC = () => {
       animatingRef.current = true;
 
       if (state.cameraMode === "2D") {
+        const span = Math.max(4, Math.abs(state.boundB - state.boundA), Math.abs(state.x0));
+        const scale = Math.min(18, Math.max(1, span / 4.5));
         if (state.currentWorkshop === 3) {
           desiredPosRef.current.set(3.5, 3.2, 13.5);
           desiredTargetRef.current.set(3.5, 3.2, 0);
         } else {
-          desiredPosRef.current.set(0.6, 0.9, 11.8);
-          desiredTargetRef.current.set(0.6, 0.9, 0);
+          const midX =
+            state.currentWorkshop === 2
+              ? state.x0
+              : 0.5 * (state.boundA + state.boundB);
+          desiredPosRef.current.set(midX, 0.9 * scale, 11.8 * scale);
+          desiredTargetRef.current.set(midX, 0.9 * scale, 0);
         }
       } else if (state.cameraMode === "3D") {
+        const span = Math.max(4, Math.abs(state.boundB - state.boundA));
+        const scale = Math.min(15, Math.max(1, span / 4.5));
         if (state.currentWorkshop === 5) {
-          desiredPosRef.current.set(5.4, 3.6, 7.2);
-          desiredTargetRef.current.set(2.0, 0.0, 0);
+          const midX = 0.5 * (state.boundA + state.boundB);
+          desiredPosRef.current.set(midX + 3.4 * scale, 3.6 * scale, 7.2 * scale);
+          desiredTargetRef.current.set(midX, 0.0, 0);
         } else {
-          desiredPosRef.current.set(6.2, 4.2, 9.5);
-          desiredTargetRef.current.set(0.8, 0.8, 0);
+          const midX = 0.5 * (state.boundA + state.boundB);
+          desiredPosRef.current.set(midX + 5.2 * scale, 4.2 * scale, 9.5 * scale);
+          desiredTargetRef.current.set(midX, 0.8 * scale, 0);
         }
       } else if (state.cameraMode === "asymptotic") {
         desiredPosRef.current.set(14, 10, 38);
@@ -63,11 +74,11 @@ export const CameraController: React.FC = () => {
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enabled={!isDragging}
+      enabled={!isDragging && !cameraLocked}
       enableDamping
       dampingFactor={0.08}
-      minDistance={3}
-      maxDistance={90}
+      minDistance={2.5}
+      maxDistance={260}
       onStart={() => {
         animatingRef.current = false;
       }}

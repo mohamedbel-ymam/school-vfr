@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { ElabErrorBoundary } from "../../core/ElabErrorBoundary";
 import { StudioHUD } from "./components/hud/StudioHUD";
 import { StudioScene } from "./components/three/StudioScene";
 import {
@@ -41,6 +42,7 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
 
   const currentWorkshop = useAnalysisStore((s) => s.currentWorkshop);
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
   const paramK = useAnalysisStore((s) => s.paramK);
   const boundA = useAnalysisStore((s) => s.boundA);
   const boundB = useAnalysisStore((s) => s.boundB);
@@ -91,9 +93,10 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
   useEffect(() => {
     if (!onTelemetry) return;
 
+    const evalOpts = { k: paramK, customExpr: customExpression };
     if (currentWorkshop === 1) {
       const cont = evaluatePiecewiseContinuity(paramK);
-      const tvi = evaluateTVI(selectedPreset, boundA, boundB, { k: paramK });
+      const tvi = evaluateTVI(selectedPreset, boundA, boundB, evalOpts);
       onTelemetry({
         variables: {
           "Paramètre k": formatFrNumber(paramK, 2),
@@ -111,7 +114,7 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
         yLabel: "Écart de continuité",
       });
     } else if (currentWorkshop === 2) {
-      const d = analyzeAtPoint(selectedPreset, x0, { k: paramK });
+      const d = analyzeAtPoint(selectedPreset, x0, evalOpts);
       onTelemetry({
         variables: {
           "x0": formatFrNumber(x0, 2),
@@ -149,7 +152,7 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
         yLabel: "ln(x) / x^n",
       });
     } else if (currentWorkshop === 4) {
-      const r = computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, { k: paramK });
+      const r = computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, evalOpts);
       onTelemetry({
         variables: {
           N: riemannN,
@@ -167,7 +170,7 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
         yLabel: "Aire Riemann (u.a.)",
       });
     } else {
-      const r = computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, { k: paramK });
+      const r = computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, evalOpts);
       onTelemetry({
         variables: {
           "Angle θ": `${revolutionAngle}°`,
@@ -187,6 +190,7 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
     onTelemetry,
     currentWorkshop,
     selectedPreset,
+    customExpression,
     paramK,
     boundA,
     boundB,
@@ -199,20 +203,22 @@ export const AnalysisStudioApp: React.FC<AnalysisStudioAppProps> = ({
   ]);
 
   return (
-    <div
-      className={
-        isFullscreen
-          ? "fixed inset-0 z-50 bg-[#050a14] select-none"
-          : "relative h-[72vh] min-h-[470px] max-h-[760px] sm:h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner select-none"
-      }
-    >
-      <StudioScene />
-      <StudioHUD
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={handleToggleFullscreen}
-        onToggleBoardMode={handleToggleBoardMode}
-      />
-    </div>
+    <ElabErrorBoundary title="Le Studio des Courbes · Analyse 2BAC">
+      <div
+        className={
+          isFullscreen
+            ? "fixed inset-0 z-50 bg-[#050a14] select-none"
+            : "relative h-[72vh] min-h-[470px] max-h-[760px] sm:h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner select-none"
+        }
+      >
+        <StudioScene />
+        <StudioHUD
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          onToggleBoardMode={handleToggleBoardMode}
+        />
+      </div>
+    </ElabErrorBoundary>
   );
 };
 

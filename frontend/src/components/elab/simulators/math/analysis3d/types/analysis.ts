@@ -3,6 +3,7 @@ export type WorkshopId = 1 | 2 | 3 | 4 | 5;
 export type CameraMode = "2D" | "3D" | "asymptotic";
 
 export type FunctionPresetId =
+  | "custom"         // User-typed custom function f(x)
   | "bac_x_ln"       // f(x) = x - 1 + ln(x)
   | "bac_x_exp"      // f(x) = (x - 1)e^x
   | "bac_exp_quot"   // f(x) = (e^x - 1)/x

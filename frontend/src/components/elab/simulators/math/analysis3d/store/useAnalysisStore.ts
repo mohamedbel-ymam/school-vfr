@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { compileMathExpression } from "../../../core/mathExpressionParser";
 import {
   analyzeAtPoint,
   clamp,
@@ -170,7 +171,10 @@ export interface AnalysisStoreState {
   currentWorkshop: WorkshopId;
   lockedWorkshop: WorkshopId | null;
   selectedPreset: FunctionPresetId;
+  customExpression: string;
+  customError: string | null;
   isDragging: boolean;
+  cameraLocked: boolean;
   cameraMode: CameraMode;
   cameraRequestId: number;
   boardMode: boolean;
@@ -204,7 +208,10 @@ export interface AnalysisStoreState {
   // Actions
   setWorkshop: (w: WorkshopId) => void;
   setPreset: (preset: FunctionPresetId) => void;
+  setCustomExpression: (expr: string) => void;
   setDragging: (dragging: boolean) => void;
+  toggleCameraLocked: () => void;
+  requestAutoFrame: () => void;
   setCameraMode: (mode: CameraMode) => void;
   toggleBoardMode: () => void;
   setBoardMode: (enabled: boolean) => void;
@@ -232,7 +239,10 @@ export interface AnalysisStoreState {
 export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
   currentWorkshop: 1,
   lockedWorkshop: null,
+  customExpression: "x^2 - 2x - 1",
+  customError: null,
   isDragging: false,
+  cameraLocked: false,
   cameraRequestId: 0,
   boardMode: false,
   isMuted: false,
@@ -275,7 +285,27 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
     });
   },
 
+  setCustomExpression: (expr) => {
+    const compiled = compileMathExpression(expr);
+    if (!compiled.ok) {
+      set({ customExpression: expr, customError: compiled.error });
+      return;
+    }
+    set({
+      customExpression: expr,
+      customError: null,
+      selectedPreset: "custom",
+    });
+  },
+
   setDragging: (dragging) => set({ isDragging: dragging }),
+
+  toggleCameraLocked: () => set((s) => ({ cameraLocked: !s.cameraLocked })),
+
+  requestAutoFrame: () =>
+    set((s) => ({
+      cameraRequestId: s.cameraRequestId + 1,
+    })),
 
   setCameraMode: (mode) =>
     set((s) => ({
@@ -335,10 +365,13 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
 
   setBoundA: (a) => {
     const state = get();
-    const minVal = state.selectedPreset === "bac_x_ln" ? 0.1 : state.selectedPreset === "rev_sqrt" ? 0 : -5;
+    const minVal = state.selectedPreset === "bac_x_ln" ? 0.01 : state.selectedPreset === "rev_sqrt" ? 0 : -10000;
     if (a < minVal) analysisSound.playBlockBeep();
-    const val = roundTo(clamp(a, minVal, 5), 2);
-    const tvi = evaluateTVI(state.selectedPreset, val, state.boundB, { k: state.paramK });
+    const val = roundTo(clamp(a, minVal, 10000), 3);
+    const tvi = evaluateTVI(state.selectedPreset, val, state.boundB, {
+      k: state.paramK,
+      customExpr: state.customExpression,
+    });
     const sliceX = clamp(state.sliceX, Math.min(val, state.boundB), Math.max(val, state.boundB));
     const patch: Partial<AnalysisStoreState> = { boundA: val, sliceX };
 
@@ -376,10 +409,13 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
 
   setBoundB: (b) => {
     const state = get();
-    const minVal = state.selectedPreset === "bac_x_ln" ? 0.1 : state.selectedPreset === "rev_sqrt" ? 0 : -5;
+    const minVal = state.selectedPreset === "bac_x_ln" ? 0.01 : state.selectedPreset === "rev_sqrt" ? 0 : -10000;
     if (b < minVal) analysisSound.playBlockBeep();
-    const val = roundTo(clamp(b, minVal, 5), 2);
-    const tvi = evaluateTVI(state.selectedPreset, state.boundA, val, { k: state.paramK });
+    const val = roundTo(clamp(b, minVal, 10000), 3);
+    const tvi = evaluateTVI(state.selectedPreset, state.boundA, val, {
+      k: state.paramK,
+      customExpr: state.customExpression,
+    });
     const sliceX = clamp(state.sliceX, Math.min(state.boundA, val), Math.max(state.boundA, val));
     const patch: Partial<AnalysisStoreState> = { boundB: val, sliceX };
 
@@ -424,7 +460,7 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
 
   setX0: (x) => {
     const state = get();
-    const minX = state.selectedPreset === "bac_x_ln" ? 0.1 : -4.5;
+    const minX = state.selectedPreset === "bac_x_ln" ? 0.01 : -10000;
     if (x < minX) {
       analysisSound.playBlockBeep();
       set({
@@ -439,8 +475,11 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
       return;
     }
 
-    const val = roundTo(clamp(x, minX, 4.5), 2);
-    const info = analyzeAtPoint(state.selectedPreset, val, { k: state.paramK });
+    const val = roundTo(clamp(x, minX, 10000), 3);
+    const info = analyzeAtPoint(state.selectedPreset, val, {
+      k: state.paramK,
+      customExpr: state.customExpression,
+    });
     const completed = { ...state.completedWorkshops };
     const patch: Partial<AnalysisStoreState> = { x0: val };
 
@@ -477,14 +516,14 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
     set(patch);
   },
 
-  setDuelN: (n) => set({ duelN: clamp(Math.round(n), 1, 3) }),
-  setDuelBaseA: (base) => set({ duelBaseA: roundTo(clamp(base, 0.3, 4), 2) }),
+  setDuelN: (n) => set({ duelN: clamp(Math.round(n), 1, 10) }),
+  setDuelBaseA: (base) => set({ duelBaseA: roundTo(clamp(base, 0.1, 100), 3) }),
 
   setDuelX: (x) => {
-    if (x <= 0.05) {
+    if (x <= 0.01) {
       analysisSound.playBlockBeep();
     }
-    const val = roundTo(clamp(x, 0.1, 20), 2);
+    const val = roundTo(clamp(x, 0.01, 1000000), 3);
     const state = get();
     const completed = { ...state.completedWorkshops };
     const patch: Partial<AnalysisStoreState> = { duelX: val };
@@ -530,7 +569,7 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
     set(patch);
   },
 
-  setPrimitiveC: (c) => set({ primitiveC: roundTo(clamp(c, -3, 3), 2) }),
+  setPrimitiveC: (c) => set({ primitiveC: roundTo(clamp(c, -1000, 1000), 3) }),
 
   setIntegralMode: (mode) => {
     const state = get();
@@ -539,7 +578,7 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
       state.boundA,
       state.boundB,
       state.riemannN,
-      { k: state.paramK }
+      { k: state.paramK, customExpr: state.customExpression }
     );
     const completed = { ...state.completedWorkshops };
     if (mode === "area") {
@@ -587,7 +626,7 @@ export const useAnalysisStore = create<AnalysisStoreState>((set, get) => ({
         state.boundA,
         state.boundB,
         state.riemannN,
-        { k: state.paramK }
+        { k: state.paramK, customExpr: state.customExpression }
       );
       patch.wasFullRevolution = true;
       patch.completedWorkshops = completed;

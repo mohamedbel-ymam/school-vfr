@@ -13,6 +13,7 @@ const MAX_SLICES = 200;
 
 export const IntegralSculptorWorkshop: React.FC = () => {
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
   const paramK = useAnalysisStore((s) => s.paramK);
   const boundA = useAnalysisStore((s) => s.boundA);
   const boundB = useAnalysisStore((s) => s.boundB);
@@ -26,16 +27,22 @@ export const IntegralSculptorWorkshop: React.FC = () => {
   const lo = Math.min(boundA, boundB);
   const hi = Math.max(boundA, boundB);
 
+  const evalOpts = useMemo(
+    () => ({ k: paramK, customExpr: customExpression }),
+    [paramK, customExpression]
+  );
+
   // Main curve (Cf) and superimposed antiderivative F(x) + C
   const { curvePts, primitivePts } = useMemo(() => {
-    const xMin = selectedPreset === "bac_x_ln" ? 0.15 : -4.2;
-    const xMax = 4.5;
-    const steps = 140;
+    const xMin = selectedPreset === "bac_x_ln" ? 0.15 : Math.min(-4.2, lo - 1.5);
+    const xMax = Math.max(4.5, hi + 1.5);
+    const yClip = Math.max(12, Math.abs(hi - lo) * 2);
+    const steps = 160;
     const pts: Array<[number, number, number]> = [];
     for (let i = 0; i <= steps; i++) {
       const x = xMin + ((xMax - xMin) * i) / steps;
-      const y = evaluateFunction(selectedPreset, x, { k: paramK });
-      if (y !== null && Math.abs(y) < 8.5) {
+      const y = evaluateFunction(selectedPreset, x, evalOpts);
+      if (y !== null && Math.abs(y) < yClip) {
         pts.push([x, y, 0.28]);
       }
     }
@@ -47,14 +54,14 @@ export const IntegralSculptorWorkshop: React.FC = () => {
       lo,
       primitiveC,
       110,
-      { k: paramK }
+      evalOpts
     );
     const primPts: Array<[number, number, number]> = primRaw
-      .filter(([, y]) => Math.abs(y) < 8.5)
+      .filter(([, y]) => Math.abs(y) < yClip)
       .map(([x, y]) => [x, y, -0.22]);
 
     return { curvePts: pts, primitivePts: primPts };
-  }, [selectedPreset, paramK, lo, primitiveC]);
+  }, [selectedPreset, evalOpts, lo, hi, primitiveC]);
 
   // Update 3D extruded InstancedMesh Riemann slices (Blue = +, Red = -, Area flips negative upward!)
   useEffect(() => {
@@ -80,8 +87,8 @@ export const IntegralSculptorWorkshop: React.FC = () => {
       }
 
       const xm = lo + (i + 0.5) * dx;
-      const fx = evaluateFunction(selectedPreset, xm, { k: paramK }) ?? 0;
-      const clampedY = Math.max(-7, Math.min(7, fx));
+      const fx = evaluateFunction(selectedPreset, xm, evalOpts) ?? 0;
+      const clampedY = Math.max(-20, Math.min(20, fx));
       const absH = Math.max(0.015, Math.abs(clampedY));
 
       const isNegative = clampedY < 0;
@@ -108,7 +115,7 @@ export const IntegralSculptorWorkshop: React.FC = () => {
 
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [selectedPreset, paramK, lo, hi, riemannN, integralMode]);
+  }, [selectedPreset, evalOpts, lo, hi, riemannN, integralMode]);
 
   const badgeCls = boardMode ? "px-2 py-0.5 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]";
 

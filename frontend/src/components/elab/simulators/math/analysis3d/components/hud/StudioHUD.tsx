@@ -2,13 +2,16 @@ import React from "react";
 import {
   Box,
   CheckCircle2,
+  Crosshair,
   Eye,
+  Lock,
   Maximize2,
   Minimize2,
   Presentation,
   RotateCcw,
   Sparkles,
   Telescope,
+  Unlock,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -39,6 +42,7 @@ export const StudioHUD: React.FC<StudioHUDProps> = ({
   const lockedWorkshop = useAnalysisStore((s) => s.lockedWorkshop);
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
   const cameraMode = useAnalysisStore((s) => s.cameraMode);
+  const cameraLocked = useAnalysisStore((s) => s.cameraLocked);
   const boardMode = useAnalysisStore((s) => s.boardMode);
   const isMuted = useAnalysisStore((s) => s.isMuted);
   const completedWorkshops = useAnalysisStore((s) => s.completedWorkshops);
@@ -46,6 +50,8 @@ export const StudioHUD: React.FC<StudioHUDProps> = ({
   const setWorkshop = useAnalysisStore((s) => s.setWorkshop);
   const setPreset = useAnalysisStore((s) => s.setPreset);
   const setCameraMode = useAnalysisStore((s) => s.setCameraMode);
+  const toggleCameraLocked = useAnalysisStore((s) => s.toggleCameraLocked);
+  const requestAutoFrame = useAnalysisStore((s) => s.requestAutoFrame);
   const toggleMute = useAnalysisStore((s) => s.toggleMute);
   const resetCurrentWorkshop = useAnalysisStore((s) => s.resetCurrentWorkshop);
 
@@ -143,6 +149,36 @@ export const StudioHUD: React.FC<StudioHUDProps> = ({
           >
             {cameraMode === "3D" ? <Box className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             <span>{cameraMode === "3D" ? "3D" : "2D"}</span>
+          </button>
+
+          {/* Auto-recenter */}
+          <button
+            type="button"
+            onClick={requestAutoFrame}
+            className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-white/15 bg-slate-900/85 font-bold text-slate-200 hover:text-white ${btnPad}`}
+            title="Recentrer et ajuster le zoom aux valeurs saisies"
+          >
+            <Crosshair className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            <span className="hidden sm:inline">Recentrer</span>
+          </button>
+
+          {/* Lock camera (TBI tactile safety) */}
+          <button
+            type="button"
+            onClick={toggleCameraLocked}
+            className={`shrink-0 inline-flex items-center gap-1 rounded-xl border font-bold transition-all ${btnPad} ${
+              cameraLocked
+                ? "border-rose-400 bg-rose-500/20 text-rose-200"
+                : "border-white/15 bg-slate-900/85 text-slate-200 hover:text-white"
+            }`}
+            title={cameraLocked ? "Déverrouiller la caméra" : "Figer la caméra (recommandé sur écran tactile TBI)"}
+          >
+            {cameraLocked ? (
+              <Lock className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            ) : (
+              <Unlock className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            )}
+            <span className="hidden sm:inline">{cameraLocked ? "Figée" : "Caméra"}</span>
           </button>
 
           {/* Mute */}

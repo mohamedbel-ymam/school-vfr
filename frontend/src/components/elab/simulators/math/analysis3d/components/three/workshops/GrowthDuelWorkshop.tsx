@@ -7,7 +7,11 @@ import {
   formatLatexNumber,
 } from "../../../engine/analysisSolver";
 import { useAnalysisStore } from "../../../store/useAnalysisStore";
-import { MathFormula } from "../../../../spatial3d/components/common/MathFormula";
+import { MathFormula } from "../../../../../core/MathFormula";
+import {
+  formatLargeExpLatex,
+  formatLargeNumberLatex,
+} from "../../../../../core/mathExpressionParser";
 
 const PLASMA_COUNT = 28;
 
@@ -170,7 +174,7 @@ export const GrowthDuelWorkshop: React.FC = () => {
         </mesh>
         <Html position={[0.9, 0.25, 0]} center style={{ pointerEvents: "none" }}>
           <span className={`select-none whitespace-nowrap rounded bg-amber-950/92 font-bold text-amber-200 border border-amber-400/55 ${badgeCls}`}>
-            <MathFormula tex={`x^{${duelN}} = ${formatLatexNumber(metrics.powVal, 1)}`} />
+            <MathFormula tex={`x^{${duelN}} = ${formatLargeNumberLatex(metrics.powVal, 1)}`} />
           </span>
         </Html>
       </group>
@@ -183,13 +187,7 @@ export const GrowthDuelWorkshop: React.FC = () => {
         </mesh>
         <Html position={[0.95, 0.2, 0]} center style={{ pointerEvents: "none" }}>
           <span className={`select-none whitespace-nowrap rounded bg-rose-950/92 font-bold text-rose-200 border border-rose-400/60 ${badgeCls}`}>
-            <MathFormula
-              tex={
-                metrics.expVal > 999
-                  ? "e^x \\to +\\infty"
-                  : `e^x = ${formatLatexNumber(metrics.expVal, 1)}`
-              }
-            />
+            <MathFormula tex={`e^x \\approx ${formatLargeExpLatex(duelX)}`} />
           </span>
         </Html>
       </group>

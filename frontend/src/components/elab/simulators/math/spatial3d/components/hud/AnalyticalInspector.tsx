@@ -5,11 +5,8 @@ import {
   SlidersHorizontal,
   ChevronRight,
   ChevronLeft,
-  Minus,
-  Plus,
 } from "lucide-react";
 import {
-  clamp,
   computeCrossProduct,
   computeDotProduct,
   formatLatexNumber,
@@ -23,194 +20,14 @@ import {
   linePointAt,
   planeFromNormalAndD,
   pointToPlaneProjection,
-  roundTo,
   vecSub,
 } from "../../engine/geometrySolver";
 import { useLabStore } from "../../store/useLabStore";
-import type { Vec3 } from "../../types/lab";
 import { MathFormula } from "../common/MathFormula";
-
-interface VecSliderRowProps {
-  labelTex: string;
-  subLabel?: string;
-  value: Vec3;
-  onChange: (next: Vec3) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-  highlighted?: boolean;
-  boardMode?: boolean;
-}
-
-const VecSliderGroup: React.FC<VecSliderRowProps> = ({
-  labelTex,
-  subLabel,
-  value,
-  onChange,
-  min = -4,
-  max = 4,
-  step = 0.5,
-  highlighted = false,
-  boardMode = false,
-}) => {
-  const axes: Array<{ idx: 0 | 1 | 2; axis: string; color: string }> = [
-    { idx: 0, axis: "x", color: "text-red-400" },
-    { idx: 1, axis: "y", color: "text-emerald-400" },
-    { idx: 2, axis: "z", color: "text-blue-400" },
-  ];
-
-  const nudge = (idx: 0 | 1 | 2, dir: -1 | 1) => {
-    const next: Vec3 = [...value];
-    next[idx] = roundTo(clamp(next[idx] + dir * step, min, max), 2);
-    onChange(next);
-  };
-
-  return (
-    <div
-      className={`rounded-xl border space-y-2 transition-colors ${
-        boardMode ? "p-3" : "p-2.5"
-      } ${
-        highlighted
-          ? "border-cyan-400/65 bg-cyan-950/30"
-          : "border-white/12 bg-slate-900/70"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2 text-slate-100">
-        <span className={`font-semibold flex items-center gap-1.5 ${boardMode ? "text-sm" : "text-xs"}`}>
-          <MathFormula tex={labelTex} />
-          {subLabel && <span className="text-[11px] font-normal text-slate-400">{subLabel}</span>}
-        </span>
-        <span className={`text-cyan-300 font-bold ${boardMode ? "text-sm" : "text-xs"}`}>
-          <MathFormula tex={formatVec3Latex(value, 1)} />
-        </span>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {axes.map(({ idx, axis, color }) => (
-          <div key={axis} className="space-y-1">
-            <div className={`flex items-center justify-between ${boardMode ? "text-xs" : "text-[11px]"}`}>
-              <span className={`font-bold ${color}`}>
-                <MathFormula tex={axis} />
-              </span>
-              <span className="font-mono font-semibold text-slate-200">
-                {formatLatexNumber(value[idx], 1).replace("{,}", ",")}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={min}
-              max={max}
-              step={step}
-              value={value[idx]}
-              onChange={(e) => {
-                const next: Vec3 = [...value];
-                next[idx] = parseFloat(e.target.value);
-                onChange(next);
-              }}
-              className={`w-full accent-cyan-400 cursor-pointer ${boardMode ? "h-3" : "h-2"}`}
-            />
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => nudge(idx, -1)}
-                className={`flex-1 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-                  boardMode ? "h-9" : "h-7"
-                }`}
-                aria-label={`Diminuer ${axis}`}
-              >
-                <Minus className={boardMode ? "h-4 w-4" : "h-3 w-3"} />
-              </button>
-              <button
-                type="button"
-                onClick={() => nudge(idx, 1)}
-                className={`flex-1 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-                  boardMode ? "h-9" : "h-7"
-                }`}
-                aria-label={`Augmenter ${axis}`}
-              >
-                <Plus className={boardMode ? "h-4 w-4" : "h-3 w-3"} />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-interface ScalarSliderProps {
-  labelTex: string;
-  labelText: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (val: number) => void;
-  highlighted?: boolean;
-  boardMode?: boolean;
-}
-
-const ScalarSlider: React.FC<ScalarSliderProps> = ({
-  labelTex,
-  labelText,
-  value,
-  min,
-  max,
-  step,
-  onChange,
-  highlighted = false,
-  boardMode = false,
-}) => (
-  <div
-    className={`rounded-xl border space-y-1.5 transition-colors ${
-      boardMode ? "p-3" : "p-2.5"
-    } ${
-      highlighted
-        ? "border-cyan-400/65 bg-cyan-950/30"
-        : "border-white/12 bg-slate-900/70"
-    }`}
-  >
-    <div className="flex items-center justify-between gap-2">
-      <span className={`font-semibold text-slate-200 flex items-center gap-1.5 ${boardMode ? "text-sm" : "text-xs"}`}>
-        <span>{labelText}</span>
-        <MathFormula tex={labelTex} className="text-sky-300" />
-      </span>
-      <span className={`font-bold text-amber-300 ${boardMode ? "text-base" : "text-xs"}`}>
-        <MathFormula tex={formatLatexNumber(value, 2)} />
-      </span>
-    </div>
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => onChange(roundTo(clamp(value - step, min, max), 2))}
-        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-          boardMode ? "h-10 w-10" : "h-8 w-8"
-        }`}
-        aria-label={`Diminuer ${labelText}`}
-      >
-        <Minus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      </button>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className={`flex-1 accent-amber-400 cursor-pointer ${boardMode ? "h-3" : "h-2"}`}
-      />
-      <button
-        type="button"
-        onClick={() => onChange(roundTo(clamp(value + step, min, max), 2))}
-        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-          boardMode ? "h-10 w-10" : "h-8 w-8"
-        }`}
-        aria-label={`Augmenter ${labelText}`}
-      >
-        <Plus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      </button>
-    </div>
-  </div>
-);
+import {
+  SmartScalarControl,
+  SmartVec3Control,
+} from "../../../../core/SmartNumericInput";
 
 export const AnalyticalInspector: React.FC = () => {
   // Collapsed by default on phones (<768px) so the 3D scene stays immediately usable by touch
@@ -247,6 +64,7 @@ export const AnalyticalInspector: React.FC = () => {
   const setPointC = useLabStore((s) => s.setPointC);
   const setLineDir = useLabStore((s) => s.setLineDir);
   const setLineT = useLabStore((s) => s.setLineT);
+  const setOmega = useLabStore((s) => s.setOmega);
   const setSphereR = useLabStore((s) => s.setSphereR);
 
   const step = snapToGrid ? 1 : 0.25;
@@ -358,7 +176,7 @@ export const AnalyticalInspector: React.FC = () => {
               </div>
             </div>
 
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="\vec{v}"
               subLabel="(manipulable)"
               value={v}
@@ -367,16 +185,15 @@ export const AnalyticalInspector: React.FC = () => {
               highlighted={lastModifiedField === "v"}
               boardMode={boardMode}
             />
-            {freeMode && (
-              <VecSliderGroup
-                labelTex="\vec{u}"
-                value={u}
-                onChange={setU}
-                step={step}
-                highlighted={lastModifiedField === "u"}
-                boardMode={boardMode}
-              />
-            )}
+            <SmartVec3Control
+              labelTex="\vec{u}"
+              subLabel="(libre)"
+              value={u}
+              onChange={setU}
+              step={step}
+              highlighted={lastModifiedField === "u"}
+              boardMode={boardMode}
+            />
           </div>
         )}
 
@@ -403,29 +220,29 @@ export const AnalyticalInspector: React.FC = () => {
               </div>
             </div>
 
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="\vec{n}"
               subLabel="vecteur normal"
               value={n}
               onChange={setN}
-              min={-3}
-              max={3}
+              sliderMin={-5}
+              sliderMax={5}
               step={step}
               highlighted={lastModifiedField === "n"}
               boardMode={boardMode}
             />
-            <ScalarSlider
-              labelText="Paramètre du plan"
+            <SmartScalarControl
+              label="Paramètre du plan"
               labelTex="d"
               value={planeD}
-              min={-6}
-              max={6}
+              sliderMin={-8}
+              sliderMax={8}
               step={0.25}
               onChange={setPlaneD}
               highlighted={lastModifiedField === "planeD"}
               boardMode={boardMode}
             />
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="A"
               subLabel="point libre"
               value={pointA}
@@ -488,26 +305,35 @@ export const AnalyticalInspector: React.FC = () => {
               ))}
             </div>
 
-            <ScalarSlider
-              labelText="Paramètre"
-              labelTex="t \in [-5\,;\,5]"
+            <SmartScalarControl
+              label="Paramètre"
+              labelTex="t"
               value={lineT}
-              min={-5}
-              max={5}
+              sliderMin={-6}
+              sliderMax={6}
               step={0.1}
               onChange={setLineT}
               highlighted={lastModifiedField === "lineT"}
               boardMode={boardMode}
             />
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="\vec{u}"
               subLabel="vecteur directeur"
               value={lineDir}
               onChange={setLineDir}
-              min={-3}
-              max={3}
+              sliderMin={-5}
+              sliderMax={5}
               step={step}
               highlighted={lastModifiedField === "lineDir"}
+              boardMode={boardMode}
+            />
+            <SmartVec3Control
+              labelTex="A"
+              subLabel="point de (D)"
+              value={pointA}
+              onChange={setPointA}
+              step={step}
+              highlighted={lastModifiedField === "pointA"}
               boardMode={boardMode}
             />
           </div>
@@ -547,7 +373,15 @@ export const AnalyticalInspector: React.FC = () => {
               </div>
             </div>
 
-            <VecSliderGroup
+            <SmartVec3Control
+              labelTex="A"
+              value={pointA}
+              onChange={setPointA}
+              step={step}
+              highlighted={lastModifiedField === "pointA"}
+              boardMode={boardMode}
+            />
+            <SmartVec3Control
               labelTex="B"
               value={pointB}
               onChange={setPointB}
@@ -555,7 +389,7 @@ export const AnalyticalInspector: React.FC = () => {
               highlighted={lastModifiedField === "pointB"}
               boardMode={boardMode}
             />
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="C"
               value={pointC}
               onChange={setPointC}
@@ -670,35 +504,45 @@ export const AnalyticalInspector: React.FC = () => {
               </div>
             )}
 
-            <ScalarSlider
-              labelText="Position du plan (P)"
+            <SmartScalarControl
+              label="Position du plan (P)"
               labelTex="d"
               value={planeD}
-              min={-6}
-              max={4}
-              step={0.1}
+              sliderMin={-8}
+              sliderMax={8}
+              step={0.25}
               onChange={setPlaneD}
               highlighted={lastModifiedField === "planeD"}
               boardMode={boardMode}
             />
-            <ScalarSlider
-              labelText="Rayon de la sphère (S)"
+            <SmartVec3Control
+              labelTex="\Omega"
+              subLabel="centre de (S)"
+              value={omega}
+              onChange={setOmega}
+              step={step}
+              highlighted={lastModifiedField === "omega"}
+              boardMode={boardMode}
+            />
+            <SmartScalarControl
+              label="Rayon de la sphère (S)"
               labelTex="R"
               value={sphereR}
-              min={0.8}
-              max={4.0}
+              sliderMin={0.5}
+              sliderMax={6.0}
+              hardMin={0.1}
               step={0.1}
               onChange={setSphereR}
               highlighted={lastModifiedField === "sphereR"}
               boardMode={boardMode}
             />
-            <VecSliderGroup
+            <SmartVec3Control
               labelTex="\vec{u}"
               subLabel="direction de (D)"
               value={lineDir}
               onChange={setLineDir}
-              min={-2}
-              max={2}
+              sliderMin={-4}
+              sliderMax={4}
               step={0.25}
               highlighted={lastModifiedField === "lineDir"}
               boardMode={boardMode}

@@ -150,6 +150,7 @@ export interface LabStoreState {
   snapToGrid: boolean;
   isMuted: boolean;
   isDragging: boolean;
+  cameraLocked: boolean;
   cameraPreset: CameraPreset;
   cameraRequestId: number;
 
@@ -185,6 +186,8 @@ export interface LabStoreState {
   toggleSnapToGrid: () => void;
   toggleMute: () => void;
   setDragging: (dragging: boolean) => void;
+  toggleCameraLocked: () => void;
+  requestAutoFrame: () => void;
   setCameraPreset: (preset: CameraPreset) => void;
 
   setU: (vec: Vec3) => void;
@@ -474,6 +477,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   snapToGrid: true,
   isMuted: false,
   isDragging: false,
+  cameraLocked: false,
   cameraPreset: "perspective",
   cameraRequestId: 0,
 
@@ -547,6 +551,14 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   },
 
   setDragging: (dragging) => set({ isDragging: dragging }),
+
+  toggleCameraLocked: () => set((state) => ({ cameraLocked: !state.cameraLocked })),
+
+  requestAutoFrame: () =>
+    set((state) => ({
+      cameraPreset: "perspective",
+      cameraRequestId: state.cameraRequestId + 1,
+    })),
 
   setCameraPreset: (preset) =>
     set((state) => ({
@@ -656,7 +668,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
 
   setSphereR: (r) => {
     const state = get();
-    const val = Math.max(0.5, Math.min(4.5, roundTo(r, 2)));
+    const val = Math.max(0.1, Math.min(10000, roundTo(r, 3)));
     const nextState: LabStoreState = { ...state, sphereR: val, lastModifiedField: "sphereR" };
     set({ sphereR: val, lastModifiedField: "sphereR", ...evaluateProgress(nextState) });
   },

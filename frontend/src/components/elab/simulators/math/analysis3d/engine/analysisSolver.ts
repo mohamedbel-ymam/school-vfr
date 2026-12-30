@@ -1,3 +1,4 @@
+import { compileMathExpression } from "../../../core/mathExpressionParser";
 import type {
   DerivativeAnalysis,
   FunctionPresetId,
@@ -33,6 +34,15 @@ export function formatLatexNumber(value: number, decimals = 2): string {
 }
 
 export const FUNCTION_PRESETS: Record<FunctionPresetId, FunctionPresetMeta> = {
+  custom: {
+    id: "custom",
+    label: "Fonction libre f(x)",
+    tex: "f(x) \\text{ (expression personnalisée)}",
+    domainTex: "D_f \\text{ détecté automatiquement}",
+    isBacNational: false,
+    recommendedWorkshop: 2,
+    asymptotes: [],
+  },
   bac_x_ln: {
     id: "bac_x_ln",
     label: "x - 1 + ln(x)",
@@ -130,15 +140,25 @@ export const FUNCTION_PRESETS: Record<FunctionPresetId, FunctionPresetMeta> = {
 
 export interface EvalOptions {
   k?: number;
+  customExpr?: string;
 }
 
 /**
  * Domain check & safe numerical evaluation of f(x).
- * Returns `null` outside D_f (e.g. x <= 0 for ln(x), x < 0 for sqrt(x)).
+ * Returns `null` outside D_f (e.g. x <= 0 for ln(x), x < 0 for sqrt(x), or poles of custom f(x)).
  */
-export function isInDomain(preset: FunctionPresetId, x: number): boolean {
+export function isInDomain(
+  preset: FunctionPresetId,
+  x: number,
+  options: EvalOptions = {}
+): boolean {
   if (!Number.isFinite(x)) return false;
   switch (preset) {
+    case "custom": {
+      const compiled = compileMathExpression(options.customExpr || "x");
+      if (!compiled.ok) return false;
+      return compiled.evaluate(x) !== null;
+    }
     case "bac_x_ln":
       return x > 1e-4;
     case "rev_sqrt":
@@ -153,7 +173,13 @@ export function evaluateFunction(
   x: number,
   options: EvalOptions = {}
 ): number | null {
-  if (!isInDomain(preset, x)) return null;
+  if (!Number.isFinite(x)) return null;
+  if (preset === "custom") {
+    const compiled = compileMathExpression(options.customExpr || "x");
+    if (!compiled.ok) return null;
+    return compiled.evaluate(x);
+  }
+  if (!isInDomain(preset, x, options)) return null;
   const k = options.k ?? 0.4;
 
   switch (preset) {
@@ -519,19 +545,20 @@ export function evaluatePrimitiveCurve(
 
 /**
  * Workshop 3: Comparative Growth Duel (ln(x), x^n, e^x, log_a(x), a^x).
+ * Supports arbitrarily large x (e.g. 100, 1000, 10^6) without IEEE-754 crashes!
  */
 export function evaluateGrowthDuel(
   rawX: number,
   n: number,
   baseA: number
 ): GrowthDuelMetrics {
-  const x = Math.max(0.05, Math.min(20, rawX));
-  const safeBase = Math.abs(baseA - 1) < 0.08 ? 1.15 : Math.max(0.25, baseA);
+  const x = Math.max(0.01, Math.min(1e6, rawX));
+  const safeBase = Math.abs(baseA - 1) < 0.08 ? 1.15 : Math.max(0.2, baseA);
   const lnVal = Math.log(x);
   const powVal = Math.pow(x, n);
-  const expVal = Math.exp(x);
+  const expVal = x > 700 ? Number.POSITIVE_INFINITY : Math.exp(x);
   const logBaseVal = lnVal / Math.log(safeBase);
-  const expBaseVal = Math.pow(safeBase, x);
+  const expBaseVal = x * Math.log(safeBase) > 700 ? Number.POSITIVE_INFINITY : Math.pow(safeBase, x);
 
   return {
     x,
@@ -540,7 +567,7 @@ export function evaluateGrowthDuel(
     expVal,
     logBaseVal,
     expBaseVal,
-    ratioExpOverPow: expVal / Math.max(1e-6, powVal),
-    ratioLnOverPow: lnVal / Math.max(1e-6, powVal),
+    ratioExpOverPow: Number.isFinite(expVal) ? expVal / Math.max(1e-9, powVal) : Number.POSITIVE_INFINITY,
+    ratioLnOverPow: lnVal / Math.max(1e-9, powVal),
   };
 }

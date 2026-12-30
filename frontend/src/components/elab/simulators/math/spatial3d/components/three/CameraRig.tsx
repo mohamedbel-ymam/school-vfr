@@ -5,6 +5,7 @@ import { OrbitControls } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import {
   mathToThree,
+  norm,
   normalize,
   planeAnchorPoint,
   planeFromNormalAndD,
@@ -13,8 +14,23 @@ import {
 } from "../../engine/geometrySolver";
 import { useLabStore } from "../../store/useLabStore";
 
+function estimateSceneRadius(): number {
+  const s = useLabStore.getState();
+  const candidates = [
+    norm(s.u),
+    norm(s.v),
+    norm(s.pointA),
+    norm(s.pointB),
+    norm(s.pointC),
+    norm(s.omega) + s.sphereR,
+    Math.abs(s.planeD) / Math.max(1, norm(s.n)),
+  ];
+  return Math.max(5, Math.min(400, Math.max(...candidates) * 1.15));
+}
+
 export const CameraRig: React.FC = () => {
   const isDragging = useLabStore((s) => s.isDragging);
+  const cameraLocked = useLabStore((s) => s.cameraLocked);
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
 
@@ -30,22 +46,22 @@ export const CameraRig: React.FC = () => {
       lastRequestIdRef.current = state.cameraRequestId;
       animatingRef.current = true;
 
+      const scale = estimateSceneRadius() / 5;
+
       if (state.cameraPreset === "perspective") {
-        desiredPosRef.current.set(8.8, 6.6, 8.8);
-        desiredTargetRef.current.set(0, 1.0, 0);
+        desiredPosRef.current.set(8.8 * scale, 6.6 * scale, 8.8 * scale);
+        desiredTargetRef.current.set(0, 1.0 * scale, 0);
       } else if (state.cameraPreset === "topXY") {
-        // Looking straight down along -Z_math (Three.js +Y -> 0)
-        desiredPosRef.current.set(0.01, 13.5, 0.01);
+        desiredPosRef.current.set(0.01, 13.5 * scale, 0.01);
         desiredTargetRef.current.set(0, 0, 0);
       } else if (state.cameraPreset === "frontXZ") {
-        // Looking along +Y_math (from -Y_math toward origin -> Three.js +Z)
-        desiredPosRef.current.set(0, 1.5, 13.5);
-        desiredTargetRef.current.set(0, 1.5, 0);
+        desiredPosRef.current.set(0, 1.5 * scale, 13.5 * scale);
+        desiredTargetRef.current.set(0, 1.5 * scale, 0);
       } else if (state.cameraPreset === "orthogonalToPlane") {
         const plane = planeFromNormalAndD(state.n, state.planeD);
         const anchor = planeAnchorPoint(plane);
         const unitN = normalize(state.n);
-        const camMath = vecAdd(anchor, vecScale(unitN, 10.5));
+        const camMath = vecAdd(anchor, vecScale(unitN, 10.5 * scale));
         const [cx, cy, cz] = mathToThree(camMath);
         const [tx, ty, tz] = mathToThree(anchor);
         desiredPosRef.current.set(cx, cy, cz);
@@ -60,8 +76,8 @@ export const CameraRig: React.FC = () => {
       controlsRef.current.update();
 
       if (
-        camera.position.distanceTo(desiredPosRef.current) < 0.06 &&
-        controlsRef.current.target.distanceTo(desiredTargetRef.current) < 0.06
+        camera.position.distanceTo(desiredPosRef.current) < 0.08 &&
+        controlsRef.current.target.distanceTo(desiredTargetRef.current) < 0.08
       ) {
         animatingRef.current = false;
       }
@@ -72,13 +88,12 @@ export const CameraRig: React.FC = () => {
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enabled={!isDragging}
+      enabled={!isDragging && !cameraLocked}
       enableDamping
       dampingFactor={0.08}
-      minDistance={3.2}
-      maxDistance={26}
+      minDistance={2.5}
+      maxDistance={500}
       onStart={() => {
-        // User manual orbit immediately cancels preset lerp
         animatingRef.current = false;
       }}
     />

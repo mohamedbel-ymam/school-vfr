@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { ElabErrorBoundary } from "../../core/ElabErrorBoundary";
 import { LabHUD } from "./components/hud/LabHUD";
 import { LabScene } from "./components/three/LabScene";
 import {
@@ -217,20 +218,22 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
   ]);
 
   return (
-    <div
-      className={
-        isFullscreen
-          ? "fixed inset-0 z-50 bg-[#050a14] select-none"
-          : "relative h-[72vh] min-h-[470px] max-h-[760px] sm:h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner select-none"
-      }
-    >
-      <LabScene />
-      <LabHUD
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={handleToggleFullscreen}
-        onToggleBoardMode={handleToggleBoardMode}
-      />
-    </div>
+    <ElabErrorBoundary title="Laboratoire 3D · Géométrie dans l'espace">
+      <div
+        className={
+          isFullscreen
+            ? "fixed inset-0 z-50 bg-[#050a14] select-none"
+            : "relative h-[72vh] min-h-[470px] max-h-[760px] sm:h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner select-none"
+        }
+      >
+        <LabScene />
+        <LabHUD
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={handleToggleFullscreen}
+          onToggleBoardMode={handleToggleBoardMode}
+        />
+      </div>
+    </ElabErrorBoundary>
   );
 };
 

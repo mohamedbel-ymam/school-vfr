@@ -10,6 +10,7 @@ import { MathFormula } from "../../../../spatial3d/components/common/MathFormula
 
 export const RevolutionSolidWorkshop: React.FC = () => {
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
   const paramK = useAnalysisStore((s) => s.paramK);
   const boundA = useAnalysisStore((s) => s.boundA);
   const boundB = useAnalysisStore((s) => s.boundB);
@@ -19,6 +20,11 @@ export const RevolutionSolidWorkshop: React.FC = () => {
 
   const lo = Math.min(boundA, boundB);
   const hi = Math.max(boundA, boundB);
+
+  const evalOpts = useMemo(
+    () => ({ k: paramK, customExpr: customExpression }),
+    [paramK, customExpression]
+  );
 
   // Build THREE.LatheGeometry rotated around (Ox): Lathe rotates around local Y, so rotate Z by -PI/2 maps Y -> +X!
   const { latheGeom, profileCurvePts, leadingEdgePts } = useMemo(() => {
@@ -31,8 +37,8 @@ export const RevolutionSolidWorkshop: React.FC = () => {
 
     for (let i = 0; i <= samples; i++) {
       const x = lo + ((hi - lo) * i) / samples;
-      const fx = evaluateFunction(selectedPreset, x, { k: paramK }) ?? 0;
-      const r = Math.min(4.8, Math.max(0.02, Math.abs(fx)));
+      const fx = evaluateFunction(selectedPreset, x, evalOpts) ?? 0;
+      const r = Math.min(12, Math.max(0.02, Math.abs(fx)));
       lathePts.push(new THREE.Vector2(r, x));
       curvePts.push([x, r, 0]);
       // Circular laser sweep leading edge at angle phi around Ox
@@ -45,13 +51,13 @@ export const RevolutionSolidWorkshop: React.FC = () => {
       profileCurvePts: curvePts,
       leadingEdgePts: leadPts,
     };
-  }, [selectedPreset, paramK, lo, hi, revolutionAngle]);
+  }, [selectedPreset, evalOpts, lo, hi, revolutionAngle]);
 
   // Sliding elementary disk at x = sliceX
   const sliceRadius = useMemo(() => {
-    const fx = evaluateFunction(selectedPreset, sliceX, { k: paramK }) ?? 0;
-    return Math.min(4.8, Math.max(0.05, Math.abs(fx)));
-  }, [selectedPreset, sliceX, paramK]);
+    const fx = evaluateFunction(selectedPreset, sliceX, evalOpts) ?? 0;
+    return Math.min(12, Math.max(0.05, Math.abs(fx)));
+  }, [selectedPreset, sliceX, evalOpts]);
 
   const sliceArea = Math.PI * sliceRadius * sliceRadius;
   const badgeCls = boardMode ? "px-2 py-0.5 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]";

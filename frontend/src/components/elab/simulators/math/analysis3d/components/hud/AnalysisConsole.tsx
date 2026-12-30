@@ -2,91 +2,35 @@ import React, { useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  Minus,
-  Plus,
+  FunctionSquare,
   SlidersHorizontal,
 } from "lucide-react";
 import {
   FUNCTION_PRESETS,
   analyzeAtPoint,
-  clamp,
   computeIntegralsAndVolume,
   evaluateGrowthDuel,
   evaluatePiecewiseContinuity,
   evaluateTVI,
   formatLatexNumber,
-  roundTo,
 } from "../../engine/analysisSolver";
 import { useAnalysisStore } from "../../store/useAnalysisStore";
 import type { FunctionPresetId } from "../../types/analysis";
-import { MathFormula } from "../../../spatial3d/components/common/MathFormula";
+import { MathFormula } from "../../../../core/MathFormula";
+import {
+  expressionToLatex,
+  formatLargeExpLatex,
+  formatLargeNumberLatex,
+} from "../../../../core/mathExpressionParser";
+import { SmartScalarControl } from "../../../../core/SmartNumericInput";
 
-interface StepperSliderProps {
-  label: string;
-  labelTex?: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (val: number) => void;
-  boardMode: boolean;
-  suffixTex?: string;
-}
-
-const StepperSlider: React.FC<StepperSliderProps> = ({
-  label,
-  labelTex,
-  value,
-  min,
-  max,
-  step,
-  onChange,
-  boardMode,
-  suffixTex = "",
-}) => (
-  <div className={`rounded-xl border border-white/12 bg-slate-900/75 space-y-1.5 ${boardMode ? "p-3" : "p-2.5"}`}>
-    <div className="flex items-center justify-between gap-2">
-      <span className={`font-semibold text-slate-200 flex items-center gap-1.5 ${boardMode ? "text-sm" : "text-xs"}`}>
-        <span>{label}</span>
-        {labelTex && <MathFormula tex={labelTex} className="text-sky-300" />}
-      </span>
-      <span className={`font-bold text-amber-300 ${boardMode ? "text-base" : "text-xs"}`}>
-        <MathFormula tex={`${formatLatexNumber(value, 2)}${suffixTex}`} />
-      </span>
-    </div>
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => onChange(roundTo(clamp(value - step, min, max), 2))}
-        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-          boardMode ? "h-10 w-10" : "h-8 w-8"
-        }`}
-        aria-label={`Diminuer ${label}`}
-      >
-        <Minus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      </button>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className={`flex-1 accent-sky-400 cursor-pointer ${boardMode ? "h-3" : "h-2"}`}
-      />
-      <button
-        type="button"
-        onClick={() => onChange(roundTo(clamp(value + step, min, max), 2))}
-        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800 text-slate-200 hover:bg-slate-700 active:scale-95 ${
-          boardMode ? "h-10 w-10" : "h-8 w-8"
-        }`}
-        aria-label={`Augmenter ${label}`}
-      >
-        <Plus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
-      </button>
-    </div>
-  </div>
-);
+const CUSTOM_EXAMPLES = [
+  "x^2 - 2x - 1",
+  "(2x - 1)e^x",
+  "ln(x^2 + 1)",
+  "sqrt(x + 2)",
+  "sin(x)",
+];
 
 export const AnalysisConsole: React.FC = () => {
   const [open, setOpen] = useState<boolean>(() =>
@@ -95,6 +39,8 @@ export const AnalysisConsole: React.FC = () => {
 
   const currentWorkshop = useAnalysisStore((s) => s.currentWorkshop);
   const selectedPreset = useAnalysisStore((s) => s.selectedPreset);
+  const customExpression = useAnalysisStore((s) => s.customExpression);
+  const customError = useAnalysisStore((s) => s.customError);
   const boardMode = useAnalysisStore((s) => s.boardMode);
   const paramK = useAnalysisStore((s) => s.paramK);
   const boundA = useAnalysisStore((s) => s.boundA);
@@ -112,6 +58,7 @@ export const AnalysisConsole: React.FC = () => {
   const sliceX = useAnalysisStore((s) => s.sliceX);
 
   const setPreset = useAnalysisStore((s) => s.setPreset);
+  const setCustomExpression = useAnalysisStore((s) => s.setCustomExpression);
   const setParamK = useAnalysisStore((s) => s.setParamK);
   const setBoundA = useAnalysisStore((s) => s.setBoundA);
   const setBoundB = useAnalysisStore((s) => s.setBoundB);
@@ -127,23 +74,28 @@ export const AnalysisConsole: React.FC = () => {
   const setRevolutionAngle = useAnalysisStore((s) => s.setRevolutionAngle);
   const setSliceX = useAnalysisStore((s) => s.setSliceX);
 
+  const evalOpts = useMemo(
+    () => ({ k: paramK, customExpr: customExpression }),
+    [paramK, customExpression]
+  );
+
   const presetMeta = FUNCTION_PRESETS[selectedPreset];
   const cont = useMemo(() => evaluatePiecewiseContinuity(paramK), [paramK]);
   const tvi = useMemo(
-    () => evaluateTVI(selectedPreset, boundA, boundB, { k: paramK }),
-    [selectedPreset, boundA, boundB, paramK]
+    () => evaluateTVI(selectedPreset, boundA, boundB, evalOpts),
+    [selectedPreset, boundA, boundB, evalOpts]
   );
   const deriv = useMemo(
-    () => analyzeAtPoint(selectedPreset, x0, { k: paramK }),
-    [selectedPreset, x0, paramK]
+    () => analyzeAtPoint(selectedPreset, x0, evalOpts),
+    [selectedPreset, x0, evalOpts]
   );
   const duel = useMemo(
     () => evaluateGrowthDuel(duelX, duelN, duelBaseA),
     [duelX, duelN, duelBaseA]
   );
   const integ = useMemo(
-    () => computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, { k: paramK }),
-    [selectedPreset, boundA, boundB, riemannN, paramK]
+    () => computeIntegralsAndVolume(selectedPreset, boundA, boundB, riemannN, evalOpts),
+    [selectedPreset, boundA, boundB, riemannN, evalOpts]
   );
 
   const formulaCls = boardMode ? "text-sm sm:text-base" : "text-xs";
@@ -168,8 +120,8 @@ export const AnalysisConsole: React.FC = () => {
     <aside
       className={`pointer-events-auto overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/92 text-slate-100 shadow-2xl backdrop-blur-md ${
         boardMode
-          ? "w-[92vw] sm:w-[25rem] xl:w-[28rem] max-h-[75vh]"
-          : "w-[92vw] sm:w-80 md:w-[21rem] max-h-[50vh] md:max-h-[calc(100%-0.5rem)]"
+          ? "w-[92vw] sm:w-[26rem] xl:w-[29rem] max-h-[75vh]"
+          : "w-[92vw] sm:w-80 md:w-[22rem] max-h-[50vh] md:max-h-[calc(100%-0.5rem)]"
       }`}
     >
       <div className={`sticky top-0 z-10 flex items-center justify-between border-b border-white/12 bg-slate-950/95 ${boardMode ? "px-4 py-3" : "px-3.5 py-2.5"}`}>
@@ -188,14 +140,61 @@ export const AnalysisConsole: React.FC = () => {
       </div>
 
       <div className={`space-y-3 ${boardMode ? "p-4" : "p-3"}`}>
-        {/* Active function expression & Domain (except Workshop 3 which compares 3 curves) */}
+        {/* Active function expression + FREE CUSTOM f(x) INPUT (Workshops 1, 2, 4, 5) */}
         {currentWorkshop !== 3 && (
-          <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-2.5 space-y-1">
+          <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-2.5 space-y-2">
             <div className={`overflow-x-auto font-bold text-white ${formulaCls}`}>
-              <MathFormula tex={presetMeta.tex} />
+              <MathFormula
+                tex={
+                  selectedPreset === "custom"
+                    ? `f(x) = ${expressionToLatex(customExpression || "x")}`
+                    : presetMeta.tex
+                }
+              />
             </div>
             <div className="text-[11px] text-sky-300">
               <MathFormula tex={presetMeta.domainTex} />
+            </div>
+
+            {/* Free custom function input */}
+            <div className="pt-1.5 border-t border-white/10 space-y-1.5">
+              <label className="flex items-center gap-1.5 text-[11px] font-bold text-cyan-200">
+                <FunctionSquare className="h-3.5 w-3.5 shrink-0" />
+                <span>Ma propre fonction f(x) :</span>
+              </label>
+              <input
+                type="text"
+                value={customExpression}
+                onChange={(e) => setCustomExpression(e.target.value)}
+                onFocus={() => {
+                  if (selectedPreset !== "custom") {
+                    setCustomExpression(customExpression);
+                  }
+                }}
+                placeholder="ex: x^2 - 3x + 2, (2x-1)e^x, ln(x+1)"
+                className={`w-full rounded-lg border bg-slate-950/90 px-2.5 font-mono text-cyan-100 focus:outline-none focus:ring-2 focus:ring-cyan-400/60 ${
+                  boardMode ? "h-10 text-sm" : "h-8 text-xs"
+                } ${customError ? "border-rose-500" : "border-white/20"}`}
+              />
+              {customError && (
+                <p className="text-[10px] font-semibold text-rose-300">{customError}</p>
+              )}
+              <div className="flex flex-wrap gap-1">
+                {CUSTOM_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    type="button"
+                    onClick={() => setCustomExpression(ex)}
+                    className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                      selectedPreset === "custom" && customExpression === ex
+                        ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
+                        : "border-white/10 bg-slate-900/75 text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -219,7 +218,6 @@ export const AnalysisConsole: React.FC = () => {
               </div>
             )}
 
-            {/* TVI live badge */}
             <div
               className={`rounded-xl border p-2.5 space-y-1 text-xs ${
                 tvi.applies
@@ -236,7 +234,7 @@ export const AnalysisConsole: React.FC = () => {
               {tvi.productFaFb !== null && (
                 <div className={`overflow-x-auto ${formulaCls}`}>
                   <MathFormula
-                    tex={`f(a)\\times f(b) = ${formatLatexNumber(tvi.productFaFb, 2)} ${tvi.productFaFb <= 0 ? "\\le 0" : "> 0"}`}
+                    tex={`f(a)\\times f(b) = ${formatLargeNumberLatex(tvi.productFaFb, 2)} ${tvi.productFaFb <= 0 ? "\\le 0" : "> 0"}`}
                   />
                 </div>
               )}
@@ -248,43 +246,47 @@ export const AnalysisConsole: React.FC = () => {
             </div>
 
             {selectedPreset === "piecewise_k" && (
-              <StepperSlider
+              <SmartScalarControl
                 label="Paramètre de soudure"
                 labelTex="k"
                 value={paramK}
-                min={-1.5}
-                max={1.5}
+                sliderMin={-2}
+                sliderMax={2}
                 step={0.1}
                 onChange={setParamK}
                 boardMode={boardMode}
               />
             )}
-            <StepperSlider
+            <SmartScalarControl
               label="Borne gauche"
               labelTex="a"
               value={boundA}
-              min={selectedPreset === "bac_x_ln" ? 0.1 : -4}
-              max={4}
+              sliderMin={selectedPreset === "bac_x_ln" ? 0.1 : -5}
+              sliderMax={5}
+              hardMin={selectedPreset === "bac_x_ln" ? 0.01 : undefined}
               step={0.25}
               onChange={setBoundA}
               boardMode={boardMode}
             />
-            <StepperSlider
+            <SmartScalarControl
               label="Borne droite"
               labelTex="b"
               value={boundB}
-              min={selectedPreset === "bac_x_ln" ? 0.2 : -4}
-              max={4.5}
+              sliderMin={selectedPreset === "bac_x_ln" ? 0.2 : -5}
+              sliderMax={5}
+              hardMin={selectedPreset === "bac_x_ln" ? 0.02 : undefined}
               step={0.25}
               onChange={setBoundB}
               boardMode={boardMode}
             />
-            <StepperSlider
+            <SmartScalarControl
               label="Miroir 3D (y = x)"
               labelTex="\theta"
               value={mirrorAngle}
-              min={0}
-              max={180}
+              sliderMin={0}
+              sliderMax={180}
+              hardMin={0}
+              hardMax={180}
               step={15}
               onChange={setMirrorAngle}
               boardMode={boardMode}
@@ -302,7 +304,7 @@ export const AnalysisConsole: React.FC = () => {
                   <MathFormula tex="f(x_0)" />
                 </div>
                 <div className="font-bold text-white text-xs mt-0.5">
-                  <MathFormula tex={deriv.value !== null ? formatLatexNumber(deriv.value, 2) : "\\varnothing"} />
+                  <MathFormula tex={deriv.value !== null ? formatLargeNumberLatex(deriv.value, 2) : "\\varnothing"} />
                 </div>
               </div>
               <div className="rounded-xl bg-slate-900/80 border border-white/10 p-2">
@@ -313,7 +315,7 @@ export const AnalysisConsole: React.FC = () => {
                   {deriv.isCorner ? (
                     <span>Anguleux</span>
                   ) : (
-                    <MathFormula tex={deriv.derivative !== null ? formatLatexNumber(deriv.derivative, 2) : "\\varnothing"} />
+                    <MathFormula tex={deriv.derivative !== null ? formatLargeNumberLatex(deriv.derivative, 2) : "\\varnothing"} />
                   )}
                 </div>
               </div>
@@ -322,7 +324,7 @@ export const AnalysisConsole: React.FC = () => {
                   <MathFormula tex="f''(x_0)" />
                 </div>
                 <div className="font-bold text-violet-300 text-xs mt-0.5">
-                  <MathFormula tex={deriv.secondDerivative !== null ? formatLatexNumber(deriv.secondDerivative, 2) : "\\varnothing"} />
+                  <MathFormula tex={deriv.secondDerivative !== null ? formatLargeNumberLatex(deriv.secondDerivative, 2) : "\\varnothing"} />
                 </div>
               </div>
             </div>
@@ -333,7 +335,7 @@ export const AnalysisConsole: React.FC = () => {
                   { id: "bac_x_exp" as FunctionPresetId, label: "(x-1)eˣ" },
                   { id: "bac_x_ln" as FunctionPresetId, label: "x-1+ln(x)" },
                   { id: "bac_exp_quot" as FunctionPresetId, label: "(eˣ-1)/x" },
-                  { id: "corner_abs" as FunctionPresetId, label: "|x-1|+0,5 (Anguleux)" },
+                  { id: "corner_abs" as FunctionPresetId, label: "|x-1|+0,5" },
                   { id: "inflection_cub" as FunctionPresetId, label: "Inflexion" },
                 ]
               ).map((p) => (
@@ -352,12 +354,13 @@ export const AnalysisConsole: React.FC = () => {
               ))}
             </div>
 
-            <StepperSlider
+            <SmartScalarControl
               label="Abscisse du surfeur"
               labelTex="x_0"
               value={x0}
-              min={selectedPreset === "bac_x_ln" ? 0.15 : -3.5}
-              max={4.0}
+              sliderMin={selectedPreset === "bac_x_ln" ? 0.15 : -5}
+              sliderMax={5}
+              hardMin={selectedPreset === "bac_x_ln" ? 0.01 : undefined}
               step={0.1}
               onChange={setX0}
               boardMode={boardMode}
@@ -365,66 +368,91 @@ export const AnalysisConsole: React.FC = () => {
           </div>
         )}
 
-        {/* WORKSHOP 3: COMPARATIVE GROWTH DUEL */}
+        {/* WORKSHOP 3: COMPARATIVE GROWTH DUEL (Arbitrary x up to 10^6 with exact scientific notation!) */}
         {currentWorkshop === 3 && (
           <div className="space-y-2.5">
             <div className="rounded-xl border border-rose-500/35 bg-rose-950/20 p-3 space-y-1.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
-                Ratios de croissance comparée
+                Croissances comparées (notation scientifique)
               </div>
               <div className={`overflow-x-auto text-slate-100 space-y-1 ${formulaCls}`}>
                 <div>
+                  <MathFormula tex={`\\ln(x) = ${formatLargeNumberLatex(duel.lnVal, 3)} \\;\\; ; \\;\\; x^{${duelN}} = ${formatLargeNumberLatex(duel.powVal, 2)}`} />
+                </div>
+                <div>
+                  <MathFormula tex={`e^x \\approx ${formatLargeExpLatex(duel.x)}`} />
+                </div>
+                <div>
                   <MathFormula
-                    tex={`\\dfrac{e^x}{x^{${duelN}}} = ${duel.ratioExpOverPow > 99999 ? "+\\infty\\;(\\gg 10^5)" : formatLatexNumber(duel.ratioExpOverPow, 2)}`}
+                    tex={`\\dfrac{e^x}{x^{${duelN}}} \\approx ${duel.x > 30 ? formatLargeExpLatex(duel.x - duelN * Math.log(duel.x)) : formatLargeNumberLatex(duel.ratioExpOverPow, 2)}`}
                   />
                 </div>
                 <div>
                   <MathFormula
-                    tex={`\\dfrac{\\ln(x)}{x^{${duelN}}} = ${formatLatexNumber(duel.ratioLnOverPow, 4)}`}
+                    tex={`\\dfrac{\\ln(x)}{x^{${duelN}}} = ${formatLargeNumberLatex(duel.ratioLnOverPow, 5)}`}
                   />
                 </div>
               </div>
             </div>
 
-            <StepperSlider
-              label="Progression du duel"
-              labelTex="x \in ]0\,;\,20]"
+            {/* Quick jump chips toward +infinity (no limit at 20!) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-semibold text-slate-400">Vers +∞ :</span>
+              {[
+                { label: "10", val: 10 },
+                { label: "100", val: 100 },
+                { label: "1000", val: 1000 },
+                { label: "10⁶", val: 1000000 },
+              ].map((q) => (
+                <button
+                  key={q.label}
+                  type="button"
+                  onClick={() => setDuelX(q.val)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                    duelX === q.val
+                      ? "border-rose-400 bg-rose-500 text-white"
+                      : "border-white/15 bg-slate-900 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  x = {q.label}
+                </button>
+              ))}
+            </div>
+
+            <SmartScalarControl
+              label="Valeur libre de x (> 0)"
+              labelTex="x"
               value={duelX}
-              min={0.1}
-              max={20}
-              step={0.25}
+              sliderMin={0.1}
+              sliderMax={25}
+              hardMin={0.01}
+              hardMax={1000000}
+              step={0.5}
               onChange={setDuelX}
+              boardMode={boardMode}
+              placeholder="ex: 1000"
+            />
+
+            <SmartScalarControl
+              label="Exposant entier"
+              labelTex="n"
+              value={duelN}
+              sliderMin={1}
+              sliderMax={5}
+              hardMin={1}
+              hardMax={10}
+              step={1}
+              onChange={setDuelN}
               boardMode={boardMode}
             />
 
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-slate-900/75 p-2.5">
-              <span className="text-xs font-semibold text-slate-200">
-                Exposant <MathFormula tex="n" />
-              </span>
-              <div className="flex gap-1.5">
-                {[1, 2, 3].map((nv) => (
-                  <button
-                    key={nv}
-                    type="button"
-                    onClick={() => setDuelN(nv)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold border ${
-                      duelN === nv
-                        ? "bg-amber-500 text-slate-950 border-amber-400"
-                        : "bg-slate-800 text-slate-300 border-white/10"
-                    }`}
-                  >
-                    n = {nv}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <StepperSlider
+            <SmartScalarControl
               label="Base logarithmique / exp"
               labelTex="a"
               value={duelBaseA}
-              min={0.3}
-              max={4.0}
+              sliderMin={0.3}
+              sliderMax={5.0}
+              hardMin={0.1}
               step={0.1}
               onChange={setDuelBaseA}
               boardMode={boardMode}
@@ -453,7 +481,7 @@ export const AnalysisConsole: React.FC = () => {
                   <MathFormula tex="\int_a^b f(x)\,dx" />
                 </div>
                 <div className={`font-extrabold text-white mt-0.5 ${boardMode ? "text-base" : "text-sm"}`}>
-                  <MathFormula tex={formatLatexNumber(integ.algebraicIntegral, 2)} />
+                  <MathFormula tex={formatLargeNumberLatex(integ.algebraicIntegral, 2)} />
                 </div>
               </div>
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-2.5 text-center">
@@ -461,7 +489,7 @@ export const AnalysisConsole: React.FC = () => {
                   <MathFormula tex="\mathcal{A} = \int_a^b |f(x)|\,dx" />
                 </div>
                 <div className={`font-extrabold text-emerald-300 mt-0.5 ${boardMode ? "text-base" : "text-sm"}`}>
-                  <MathFormula tex={`${formatLatexNumber(integ.geometricArea, 2)}\\;\\text{u.a.}`} />
+                  <MathFormula tex={`${formatLargeNumberLatex(integ.geometricArea, 2)}\\;\\text{u.a.}`} />
                 </div>
               </div>
             </div>
@@ -491,48 +519,48 @@ export const AnalysisConsole: React.FC = () => {
               </button>
             </div>
 
-            <StepperSlider
+            <SmartScalarControl
               label="Subdivisions Riemann"
               labelTex="N"
               value={riemannN}
-              min={4}
-              max={200}
+              sliderMin={4}
+              sliderMax={200}
+              hardMin={4}
+              hardMax={200}
               step={4}
               onChange={setRiemannN}
               boardMode={boardMode}
             />
-            <StepperSlider
+            <SmartScalarControl
               label="Constante primitive"
               labelTex="C"
               value={primitiveC}
-              min={-3}
-              max={3}
+              sliderMin={-5}
+              sliderMax={5}
               step={0.25}
               onChange={setPrimitiveC}
               boardMode={boardMode}
             />
-            <div className="grid grid-cols-2 gap-2">
-              <StepperSlider
-                label="Borne"
-                labelTex="a"
-                value={boundA}
-                min={-3.5}
-                max={3.5}
-                step={0.25}
-                onChange={setBoundA}
-                boardMode={boardMode}
-              />
-              <StepperSlider
-                label="Borne"
-                labelTex="b"
-                value={boundB}
-                min={-3.5}
-                max={3.5}
-                step={0.25}
-                onChange={setBoundB}
-                boardMode={boardMode}
-              />
-            </div>
+            <SmartScalarControl
+              label="Borne gauche"
+              labelTex="a"
+              value={boundA}
+              sliderMin={-5}
+              sliderMax={5}
+              step={0.25}
+              onChange={setBoundA}
+              boardMode={boardMode}
+            />
+            <SmartScalarControl
+              label="Borne droite"
+              labelTex="b"
+              value={boundB}
+              sliderMin={-5}
+              sliderMax={5}
+              step={0.25}
+              onChange={setBoundB}
+              boardMode={boardMode}
+            />
           </div>
         )}
 
@@ -545,7 +573,7 @@ export const AnalysisConsole: React.FC = () => {
               </div>
               <div className={`font-extrabold text-white ${boardMode ? "text-lg" : "text-sm"}`}>
                 <MathFormula
-                  tex={`\\mathcal{V} = \\pi\\int_{${formatLatexNumber(Math.min(boundA, boundB), 1)}}^{${formatLatexNumber(Math.max(boundA, boundB), 1)}} [f(x)]^2\\,dx \\approx ${formatLatexNumber(integ.volumeOfRevolution, 2)}\\;\\text{u.v.}`}
+                  tex={`\\mathcal{V} = \\pi\\int_{${formatLatexNumber(Math.min(boundA, boundB), 1)}}^{${formatLatexNumber(Math.max(boundA, boundB), 1)}} [f(x)]^2\\,dx \\approx ${formatLargeNumberLatex(integ.volumeOfRevolution, 2)}\\;\\text{u.v.}`}
                 />
               </div>
             </div>
@@ -573,27 +601,53 @@ export const AnalysisConsole: React.FC = () => {
               ))}
             </div>
 
-            <StepperSlider
+            <SmartScalarControl
               label="Angle de révolution"
               labelTex="\theta"
               value={revolutionAngle}
-              min={0}
-              max={360}
+              sliderMin={0}
+              sliderMax={360}
+              hardMin={0}
+              hardMax={360}
               step={15}
               onChange={setRevolutionAngle}
               boardMode={boardMode}
               suffixTex="^\circ"
             />
-            <StepperSlider
+            <SmartScalarControl
               label="Disque élémentaire"
               labelTex="x"
               value={sliceX}
-              min={Math.min(boundA, boundB)}
-              max={Math.max(boundA, boundB)}
+              sliderMin={Math.min(boundA, boundB)}
+              sliderMax={Math.max(boundA, boundB)}
+              hardMin={Math.min(boundA, boundB)}
+              hardMax={Math.max(boundA, boundB)}
               step={0.1}
               onChange={setSliceX}
               boardMode={boardMode}
             />
+            <div className="grid grid-cols-2 gap-2">
+              <SmartScalarControl
+                label="Borne"
+                labelTex="a"
+                value={boundA}
+                sliderMin={0}
+                sliderMax={6}
+                step={0.25}
+                onChange={setBoundA}
+                boardMode={boardMode}
+              />
+              <SmartScalarControl
+                label="Borne"
+                labelTex="b"
+                value={boundB}
+                sliderMin={0.5}
+                sliderMax={8}
+                step={0.25}
+                onChange={setBoundB}
+                boardMode={boardMode}
+              />
+            </div>
           </div>
         )}
       </div>
