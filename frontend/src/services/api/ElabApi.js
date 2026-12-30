@@ -14,6 +14,15 @@ export const ElabApi = {
     return axiosClient.get(`/elab/experiments/${encodeURIComponent(slug)}`);
   },
 
+  /* -------- AI Formula Scanner (Handwriting TBI & Keyboard -> Math) -------- */
+  getFormulaScanQuota() {
+    return axiosClient.get("/elab/formula-scan/quota");
+  },
+
+  scanFormula(payload) {
+    return axiosClient.post("/elab/formula-scan", payload);
+  },
+
   /* -------- Admin Management -------- */
   adminGetSettings() {
     return axiosClient.get("/admin/elab/settings");

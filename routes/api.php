@@ -55,6 +55,7 @@ use App\Http\Controllers\Api\InfoSession\AdminInfoSessionController;
 use App\Http\Controllers\Api\InfoSession\PublicInfoSessionController;
 use App\Http\Controllers\Api\LabAttemptController;
 use App\Http\Controllers\Api\Lab\ElabAccessSettingsController;
+use App\Http\Controllers\Api\Lab\ElabFormulaScanController;
 use App\Http\Controllers\Api\Lab\LabExperimentController;
 use App\Http\Controllers\Api\Lab\ParentLabController;
 use App\Http\Controllers\Api\Lab\StudentLabController;
@@ -189,6 +190,9 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
     Route::prefix('elab')->middleware('elab.student_access')->group(function () {
         Route::get('experiments',                   [LabExperimentController::class, 'index']);
         Route::get('experiments/{experiment:slug}', [LabExperimentController::class, 'show']);
+        Route::get('formula-scan/quota',            [ElabFormulaScanController::class, 'quota']);
+        Route::post('formula-scan',                 [ElabFormulaScanController::class, 'scan'])
+            ->middleware('throttle:60,1,elab_formula_scan');
     });
 
     /* ------------- Admin / Superadmin Area ------------- */

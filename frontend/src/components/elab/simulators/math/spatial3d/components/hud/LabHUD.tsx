@@ -18,6 +18,7 @@ import {
 import { useLabStore } from "../../store/useLabStore";
 import { MISSIONS_META, type CameraPreset } from "../../types/lab";
 import { MathFormula } from "../common/MathFormula";
+import { AiFormulaAssistant } from "../../../../core/AiFormulaAssistant";
 import { AnalyticalInspector } from "./AnalyticalInspector";
 import { MentorDialog } from "./MentorDialog";
 
@@ -57,6 +58,16 @@ export const LabHUD: React.FC<LabHUDProps> = ({
   const toggleMute = useLabStore((s) => s.toggleMute);
   const setCameraPreset = useLabStore((s) => s.setCameraPreset);
   const resetCurrentMission = useLabStore((s) => s.resetCurrentMission);
+  const setU = useLabStore((s) => s.setU);
+  const setV = useLabStore((s) => s.setV);
+  const setN = useLabStore((s) => s.setN);
+  const setPlaneD = useLabStore((s) => s.setPlaneD);
+  const setPointA = useLabStore((s) => s.setPointA);
+  const setPointB = useLabStore((s) => s.setPointB);
+  const setPointC = useLabStore((s) => s.setPointC);
+  const setLineDir = useLabStore((s) => s.setLineDir);
+  const setOmega = useLabStore((s) => s.setOmega);
+  const setSphereR = useLabStore((s) => s.setSphereR);
 
   const visibleMissions = lockedMission
     ? MISSIONS_META.filter((m) => m.id === lockedMission)
@@ -134,6 +145,25 @@ export const LabHUD: React.FC<LabHUDProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Floating AI Formula Scratchpad for 3D Geometry (Stylus auto-scan + Keyboard -> Math) */}
+          <AiFormulaAssistant
+            context="spatial_geometry"
+            boardMode={boardMode}
+            onApplySpatial={(spatial) => {
+              if (spatial.u) setU(spatial.u);
+              if (spatial.v) setV(spatial.v);
+              if (spatial.n) setN(spatial.n);
+              if (spatial.planeD !== null) setPlaneD(spatial.planeD);
+              if (spatial.pointA) setPointA(spatial.pointA);
+              if (spatial.pointB) setPointB(spatial.pointB);
+              if (spatial.pointC) setPointC(spatial.pointC);
+              if (spatial.lineDir) setLineDir(spatial.lineDir);
+              if (spatial.omega) setOmega(spatial.omega);
+              if (spatial.sphereR !== null) setSphereR(spatial.sphereR);
+              requestAutoFrame();
+            }}
+          />
 
           {/* Auto-frame / Recenter camera */}
           <button

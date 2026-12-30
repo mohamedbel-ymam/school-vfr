@@ -18,6 +18,7 @@ import {
 import { useAnalysisStore } from "../../store/useAnalysisStore";
 import { WORKSHOPS_META, type FunctionPresetId } from "../../types/analysis";
 import { MathFormula } from "../../../spatial3d/components/common/MathFormula";
+import { AiFormulaAssistant } from "../../../../core/AiFormulaAssistant";
 import { AnalysisConsole } from "./AnalysisConsole";
 import { DrEulerDialog } from "./DrEulerDialog";
 
@@ -49,6 +50,9 @@ export const StudioHUD: React.FC<StudioHUDProps> = ({
 
   const setWorkshop = useAnalysisStore((s) => s.setWorkshop);
   const setPreset = useAnalysisStore((s) => s.setPreset);
+  const setCustomExpression = useAnalysisStore((s) => s.setCustomExpression);
+  const setBoundA = useAnalysisStore((s) => s.setBoundA);
+  const setBoundB = useAnalysisStore((s) => s.setBoundB);
   const setCameraMode = useAnalysisStore((s) => s.setCameraMode);
   const toggleCameraLocked = useAnalysisStore((s) => s.toggleCameraLocked);
   const requestAutoFrame = useAnalysisStore((s) => s.requestAutoFrame);
@@ -116,6 +120,20 @@ export const StudioHUD: React.FC<StudioHUDProps> = ({
               </select>
             </div>
           )}
+
+          {/* Floating AI Formula Scratchpad (Stylus auto-scan + Keyboard -> Math) */}
+          <AiFormulaAssistant
+            context="analysis_function"
+            boardMode={boardMode}
+            onApplyAnalysis={({ expression, bounds }) => {
+              setCustomExpression(expression);
+              if (bounds && bounds.length === 2) {
+                setBoundA(bounds[0]);
+                setBoundB(bounds[1]);
+              }
+              requestAutoFrame();
+            }}
+          />
 
           {/* Voyage vers +infini */}
           <button
