@@ -456,5 +456,90 @@ export function intersectLineSphere(
 }
 
 export function formatVec3(v: Vec3, decimals = 2): string {
-  return `(${roundTo(v[0], decimals)} ; ${roundTo(v[1], decimals)} ; ${roundTo(v[2], decimals)})`;
+  return `(${formatFrNumber(v[0], decimals)} ; ${formatFrNumber(v[1], decimals)} ; ${formatFrNumber(v[2], decimals)})`;
+}
+
+/**
+ * Moroccan / French decimal formatting (comma separator, no negative zero).
+ */
+export function formatFrNumber(value: number, decimals = 2): string {
+  const r = roundTo(value, decimals);
+  return String(r).replace(".", ",");
+}
+
+/**
+ * KaTeX-safe Moroccan / French decimal formatting (`2{,}5` avoids extra space after comma).
+ */
+export function formatLatexNumber(value: number, decimals = 2): string {
+  const r = roundTo(value, decimals);
+  return String(r).replace(".", "{,}");
+}
+
+/**
+ * Moroccan vector/point coordinates in KaTeX: `(x ; y ; z)` with crisp spacing.
+ */
+export function formatVec3Latex(v: Vec3, decimals = 1): string {
+  return `(${formatLatexNumber(v[0], decimals)}\\,;\\,${formatLatexNumber(v[1], decimals)}\\,;\\,${formatLatexNumber(v[2], decimals)})`;
+}
+
+/**
+ * Moroccan Cartesian plane equation in KaTeX: `ax + by + cz + d = 0`.
+ */
+export function formatPlaneEquationLatex(plane: PlaneEquation): string {
+  const parts: string[] = [];
+  const entries: Array<[number, string]> = [
+    [plane.a, "x"],
+    [plane.b, "y"],
+    [plane.c, "z"],
+    [plane.d, ""],
+  ];
+
+  for (const [coeff, variable] of entries) {
+    const rounded = roundTo(coeff, 2);
+    if (Math.abs(rounded) < EPSILON) continue;
+    const absVal = Math.abs(rounded);
+    const isFirst = parts.length === 0;
+    const sign = rounded < 0 ? (isFirst ? "-" : " - ") : isFirst ? "" : " + ";
+    if (variable === "") {
+      parts.push(`${sign}${formatLatexNumber(absVal, 2)}`);
+    } else {
+      const coeffStr =
+        Math.abs(absVal - 1) < EPSILON ? "" : formatLatexNumber(absVal, 2);
+      parts.push(`${sign}${coeffStr}${variable}`);
+    }
+  }
+
+  return parts.length === 0 ? "0 = 0" : `${parts.join("")} = 0`;
+}
+
+/**
+ * Moroccan Cartesian sphere equation in KaTeX: `(x - a)^2 + (y - b)^2 + (z - c)^2 = R^2`.
+ */
+export function formatSphereEquationLatex(omega: Vec3, radiusR: number): string {
+  const axisTerm = (coord: number, sym: string): string => {
+    const r = roundTo(coord, 2);
+    if (Math.abs(r) < EPSILON) return `${sym}^2`;
+    if (r > 0) return `(${sym} - ${formatLatexNumber(r, 2)})^2`;
+    return `(${sym} + ${formatLatexNumber(Math.abs(r), 2)})^2`;
+  };
+  return `${axisTerm(omega[0], "x")} + ${axisTerm(omega[1], "y")} + ${axisTerm(omega[2], "z")} = ${formatLatexNumber(radiusR * radiusR, 2)}`;
+}
+
+/**
+ * Moroccan parametric line system in KaTeX with brace and `(t \in \mathbb{R})`.
+ */
+export function formatParametricLineLatex(originA: Vec3, dirU: Vec3): string {
+  const row = (a: number, d: number, sym: string): string => {
+    const aR = roundTo(a, 1);
+    const dR = roundTo(d, 1);
+    if (Math.abs(dR) < EPSILON) return `${sym} = ${formatLatexNumber(aR, 1)}`;
+    const absD = Math.abs(dR);
+    const coeff = Math.abs(absD - 1) < EPSILON ? "" : formatLatexNumber(absD, 1);
+    if (Math.abs(aR) < EPSILON) {
+      return `${sym} = ${dR < 0 ? "-" : ""}${coeff}t`;
+    }
+    const sign = dR < 0 ? " - " : " + ";
+    return `${sym} = ${formatLatexNumber(aR, 1)}${sign}${coeff}t`;
+  };
+  return `\\begin{cases} ${row(originA[0], dirU[0], "x")} \\\\ ${row(originA[1], dirU[1], "y")} \\\\ ${row(originA[2], dirU[2], "z")} \\end{cases} \\; (t \\in \\mathbb{R})`;
 }

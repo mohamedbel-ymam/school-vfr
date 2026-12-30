@@ -1,7 +1,13 @@
 import React from "react";
 import { Html } from "@react-three/drei";
-import { formatVec3, mathToThree } from "../../engine/geometrySolver";
+import {
+  formatLatexNumber,
+  formatVec3Latex,
+  mathToThree,
+} from "../../engine/geometrySolver";
+import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 
 interface Sphere3DProps {
   omega: Vec3;
@@ -9,6 +15,7 @@ interface Sphere3DProps {
 }
 
 export const Sphere3D: React.FC<Sphere3DProps> = ({ omega, radius }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
   const centerThree = mathToThree(omega);
 
   return (
@@ -50,9 +57,15 @@ export const Sphere3D: React.FC<Sphere3DProps> = ({ omega, radius }) => {
           emissiveIntensity={0.85}
         />
       </mesh>
-      <Html position={[0, 0.3, 0]} center style={{ pointerEvents: "none" }}>
-        <div className="select-none whitespace-nowrap rounded-md bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300 border border-amber-400/45">
-          Ω {formatVec3(omega, 1)} · R={radius.toFixed(1)}
+      <Html position={[0, 0.34, 0]} center style={{ pointerEvents: "none" }}>
+        <div
+          className={`select-none whitespace-nowrap rounded-md bg-slate-950/92 font-bold text-amber-300 border border-amber-400/50 ${
+            boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]"
+          }`}
+        >
+          <MathFormula
+            tex={`\\Omega\\,${formatVec3Latex(omega, 1)}\\;\\cdot\\;R=${formatLatexNumber(radius, 1)}`}
+          />
         </div>
       </Html>
     </group>

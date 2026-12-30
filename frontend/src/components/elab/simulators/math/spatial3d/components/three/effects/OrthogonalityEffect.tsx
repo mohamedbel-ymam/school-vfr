@@ -11,6 +11,7 @@ import {
 } from "../../../engine/geometrySolver";
 import { useLabStore } from "../../../store/useLabStore";
 import type { Vec3 } from "../../../types/lab";
+import { MathFormula } from "../../common/MathFormula";
 import { Vector3D } from "../Vector3D";
 
 interface OrthogonalityEffectProps {
@@ -19,6 +20,7 @@ interface OrthogonalityEffectProps {
 }
 
 export const OrthogonalityEffect: React.FC<OrthogonalityEffectProps> = ({ u, v }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
   const shockwaveRef = useRef<THREE.Mesh>(null);
   const shockwaveMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const lastNonceRef = useRef<number>(0);
@@ -85,7 +87,7 @@ export const OrthogonalityEffect: React.FC<OrthogonalityEffectProps> = ({ u, v }
             origin={[0, 0, 0]}
             vector={dotRes.projectionOnU}
             color={projColor}
-            label={`proj_u(v)`}
+            labelTex="\text{proj}_{\vec{u}}(\vec{v})"
             radius={0.042}
             emissiveIntensity={0.65}
           />
@@ -153,8 +155,12 @@ export const OrthogonalityEffect: React.FC<OrthogonalityEffectProps> = ({ u, v }
             center
             style={{ pointerEvents: "none" }}
           >
-            <span className="select-none rounded-md bg-emerald-950/90 px-2 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300 border border-emerald-400/60 shadow-lg">
-              90° · u⃗ ⊥ v⃗
+            <span
+              className={`select-none rounded-md bg-emerald-950/92 font-extrabold text-emerald-300 border border-emerald-400/60 shadow-lg ${
+                boardMode ? "px-2.5 py-1 text-xs sm:text-sm" : "px-2 py-0.5 text-[10px]"
+              }`}
+            >
+              <MathFormula tex="90^\circ \; \cdot \; \vec{u} \perp \vec{v}" />
             </span>
           </Html>
         </group>

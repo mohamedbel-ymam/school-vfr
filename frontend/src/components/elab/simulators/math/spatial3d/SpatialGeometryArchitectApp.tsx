@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { LabHUD } from "./components/hud/LabHUD";
 import { LabScene } from "./components/three/LabScene";
 import {
   computeCrossProduct,
   computeDotProduct,
+  formatFrNumber,
   formatVec3,
   intersectLinePlane,
   intersectLineSphere,
@@ -37,6 +38,9 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const initFromParams = useLabStore((s) => s.initFromParams);
+  const boardMode = useLabStore((s) => s.boardMode);
+  const setBoardMode = useLabStore((s) => s.setBoardMode);
+
   const currentMission = useLabStore((s) => s.currentMission);
   const u = useLabStore((s) => s.u);
   const v = useLabStore((s) => s.v);
@@ -55,17 +59,40 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
     initFromParams(initialParams);
   }, [initialParams, resetSignal, initFromParams]);
 
-  // Escape key exits fullscreen cleanly
+  // Toggle interactive whiteboard (TBI) mode together with fullscreen for classroom projection
+  const handleToggleBoardMode = useCallback(() => {
+    if (!boardMode) {
+      setBoardMode(true);
+      setIsFullscreen(true);
+    } else {
+      setBoardMode(false);
+      setIsFullscreen(false);
+    }
+  }, [boardMode, setBoardMode]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    setIsFullscreen((prev) => {
+      if (prev && boardMode) {
+        setBoardMode(false);
+      }
+      return !prev;
+    });
+  }, [boardMode, setBoardMode]);
+
+  // Escape key exits fullscreen & TBI mode cleanly
   useEffect(() => {
     if (!isFullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsFullscreen(false);
+      if (e.key === "Escape") {
+        setIsFullscreen(false);
+        setBoardMode(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isFullscreen]);
+  }, [isFullscreen, setBoardMode]);
 
-  // Stream live structured telemetry back to ElabBenchPage for recording & grading
+  // Stream live structured telemetry back to ElabBenchPage (clean Moroccan notation)
   useEffect(() => {
     if (!onTelemetry) return;
 
@@ -75,34 +102,34 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
       const d = computeDotProduct(u, v);
       onTelemetry({
         variables: {
-          "u·v": roundTo(d.dot, 2),
-          "θ (°)": roundTo(d.angleDeg, 1),
-          "‖v‖": roundTo(d.normV, 2),
-          Statut: d.isOrthogonal ? "Orthogonal" : d.dot > 0 ? "Aigu" : "Obtus",
+          "Produit scalaire": formatFrNumber(d.dot, 2),
+          "Angle (°)": formatFrNumber(d.angleDeg, 1),
+          "Norme de v": formatFrNumber(d.normV, 2),
+          Position: d.isOrthogonal ? "Orthogonaux" : d.dot > 0 ? "Angle aigu" : "Angle obtus",
         },
         measurement: {
-          Mission: "M1 Scalaire",
-          "v⃗": formatVec3(v, 1),
-          "u⃗·v⃗": roundTo(d.dot, 2),
-          "θ (°)": roundTo(d.angleDeg, 1),
+          Mission: "M1 Produit scalaire",
+          "Vecteur v": formatVec3(v, 1),
+          "Produit scalaire": formatFrNumber(d.dot, 2),
+          "Angle (°)": formatFrNumber(d.angleDeg, 1),
         },
         point: { x: roundTo(d.angleDeg, 1), y: roundTo(d.dot, 2) },
-        xLabel: "Angle θ (°)",
-        yLabel: "u⃗·v⃗",
+        xLabel: "Angle (°)",
+        yLabel: "Produit scalaire",
       });
     } else if (currentMission === 2) {
       const proj = pointToPlaneProjection(pointA, plane);
       onTelemetry({
         variables: {
-          "d(A,(P))": roundTo(proj.distance, 2),
-          "d (plan)": roundTo(planeD, 2),
-          H: formatVec3(proj.footH, 1),
+          "d(A, (P))": formatFrNumber(proj.distance, 2),
+          "Paramètre d": formatFrNumber(planeD, 2),
+          "Projeté H": formatVec3(proj.footH, 1),
         },
         measurement: {
-          Mission: "M2 Plan",
-          A: formatVec3(pointA, 1),
-          d_plan: roundTo(planeD, 2),
-          "d(A,(P))": roundTo(proj.distance, 2),
+          Mission: "M2 Plan et distance",
+          "Point A": formatVec3(pointA, 1),
+          "Paramètre d": formatFrNumber(planeD, 2),
+          "d(A, (P))": formatFrNumber(proj.distance, 2),
         },
         point: { x: roundTo(planeD, 2), y: roundTo(proj.distance, 2) },
         xLabel: "Paramètre d",
@@ -112,37 +139,37 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
       const lp = intersectLinePlane(pointA, lineDir, plane);
       onTelemetry({
         variables: {
-          "u·n": roundTo(lp.dotUN, 2),
-          t: roundTo(lineT, 2),
+          "u · n": formatFrNumber(lp.dotUN, 2),
+          "Paramètre t": formatFrNumber(lineT, 2),
           Position: lp.isParallel
-            ? "(D) ∥ (P)"
+            ? "(D) parallèle à (P)"
             : lp.isPerpendicular
-            ? "(D) ⊥ (P)"
-            : "Sécante",
+            ? "(D) perpendiculaire à (P)"
+            : "(D) sécante à (P)",
         },
         measurement: {
-          Mission: "M3 Droite",
-          "u⃗": formatVec3(lineDir, 1),
-          "u⃗·n⃗": roundTo(lp.dotUN, 2),
-          t_impact: lp.t !== null ? roundTo(lp.t, 2) : "∅",
+          Mission: "M3 Droite et plan",
+          "Vecteur directeur": formatVec3(lineDir, 1),
+          "u · n": formatFrNumber(lp.dotUN, 2),
+          "t d'intersection": lp.t !== null ? formatFrNumber(lp.t, 2) : "Aucun",
         },
         point: { x: roundTo(lineT, 2), y: roundTo(lp.dotUN, 2) },
-        xLabel: "t",
-        yLabel: "u⃗·n⃗",
+        xLabel: "Paramètre t",
+        yLabel: "Produit scalaire u·n",
       });
     } else if (currentMission === 4) {
       const c = computeCrossProduct(pointA, pointB, pointC);
       onTelemetry({
         variables: {
-          "‖AB∧AC‖": roundTo(c.norm, 2),
-          "Aire(ABC)": roundTo(c.triangleArea, 2),
-          Alignés: c.isCollinear ? "Oui (0)" : "Non",
+          "Aire parallélogramme": `${formatFrNumber(c.parallelogramArea, 2)} u²`,
+          "Aire triangle ABC": `${formatFrNumber(c.triangleArea, 2)} u²`,
+          "Points alignés": c.isCollinear ? "Oui (aire = 0)" : "Non",
         },
         measurement: {
-          Mission: "M4 Vectoriel",
-          B: formatVec3(pointB, 1),
-          C: formatVec3(pointC, 1),
-          "Aire(ABC)": roundTo(c.triangleArea, 2),
+          Mission: "M4 Produit vectoriel",
+          "Point B": formatVec3(pointB, 1),
+          "Point C": formatVec3(pointC, 1),
+          "Aire(ABC)": formatFrNumber(c.triangleArea, 2),
         },
         point: { x: roundTo(c.parallelogramArea, 2), y: roundTo(c.triangleArea, 2) },
         xLabel: "Aire parallélogramme",
@@ -153,17 +180,17 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
       const ls = intersectLineSphere(pointA, lineDir, omega, sphereR);
       onTelemetry({
         variables: {
-          "d(Ω,(P))": roundTo(sp.distance, 2),
-          R: roundTo(sphereR, 2),
-          r: sp.relation === "secant" ? roundTo(sp.circleRadius, 2) : 0,
-          "Δ": roundTo(ls.discriminant, 2),
+          "d(Ω, (P))": formatFrNumber(sp.distance, 2),
+          "Rayon R": formatFrNumber(sphereR, 2),
+          "Rayon r": sp.relation === "secant" ? formatFrNumber(sp.circleRadius, 2) : "0",
+          "Discriminant Δ": formatFrNumber(ls.discriminant, 2),
         },
         measurement: {
-          Mission: "M5 Sphère",
-          "d(Ω,(P))": roundTo(sp.distance, 2),
-          R: roundTo(sphereR, 2),
-          r: sp.relation === "secant" ? roundTo(sp.circleRadius, 2) : 0,
-          "Δ": roundTo(ls.discriminant, 2),
+          Mission: "M5 Sphère, plan et droite",
+          "d(Ω, (P))": formatFrNumber(sp.distance, 2),
+          "Rayon R": formatFrNumber(sphereR, 2),
+          "Rayon r": sp.relation === "secant" ? formatFrNumber(sp.circleRadius, 2) : "0",
+          "Discriminant Δ": formatFrNumber(ls.discriminant, 2),
         },
         point: {
           x: roundTo(sp.distance, 2),
@@ -193,14 +220,15 @@ export const SpatialGeometryArchitectApp: React.FC<SpatialGeometryArchitectAppPr
     <div
       className={
         isFullscreen
-          ? "fixed inset-0 z-50 bg-[#050a14]"
-          : "relative h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner"
+          ? "fixed inset-0 z-50 bg-[#050a14] select-none"
+          : "relative h-[72vh] min-h-[470px] max-h-[760px] sm:h-[640px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#050a14] shadow-inner select-none"
       }
     >
       <LabScene />
       <LabHUD
         isFullscreen={isFullscreen}
-        onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+        onToggleFullscreen={handleToggleFullscreen}
+        onToggleBoardMode={handleToggleBoardMode}
       />
     </div>
   );

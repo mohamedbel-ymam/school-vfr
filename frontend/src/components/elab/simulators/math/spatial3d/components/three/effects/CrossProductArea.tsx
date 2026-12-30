@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Line } from "@react-three/drei";
 import {
   computeCrossProduct,
+  formatLatexNumber,
   mathToThree,
   normalize,
   vecAdd,
@@ -117,8 +118,8 @@ export const CrossProductArea: React.FC<CrossProductAreaProps> = ({
   return (
     <group name="cross-product-area">
       {/* Vectors AB and AC */}
-      <Vector3D origin={pointA} vector={ab} color="#38bdf8" label="AB⃗" radius={0.05} />
-      <Vector3D origin={pointA} vector={ac} color="#a855f7" label="AC⃗" radius={0.05} />
+      <Vector3D origin={pointA} vector={ab} color="#38bdf8" labelTex="\overrightarrow{AB}" radius={0.05} />
+      <Vector3D origin={pointA} vector={ac} color="#a855f7" labelTex="\overrightarrow{AC}" radius={0.05} />
 
       {/* Parallelogram mesh with custom glowing grid shader & triangle ABC hatching */}
       {!crossRes.isCollinear && (
@@ -149,7 +150,7 @@ export const CrossProductArea: React.FC<CrossProductAreaProps> = ({
             origin={pointA}
             vector={displayNormal}
             color="#10b981"
-            label={`n⃗ = AB⃗∧AC⃗ (‖n⃗‖=${crossRes.norm.toFixed(1)})`}
+            labelTex={`\\vec{n} = \\overrightarrow{AB}\\wedge\\overrightarrow{AC}\\;(\\|\\vec{n}\\|=${formatLatexNumber(crossRes.norm, 1)})`}
             radius={0.065}
             emissiveIntensity={0.65}
           />

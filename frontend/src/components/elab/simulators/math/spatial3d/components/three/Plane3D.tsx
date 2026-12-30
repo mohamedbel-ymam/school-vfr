@@ -8,7 +8,9 @@ import {
   planeAnchorPoint,
   vecScale,
 } from "../../engine/geometrySolver";
+import { useLabStore } from "../../store/useLabStore";
 import type { PlaneEquation, Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 import { Vector3D } from "./Vector3D";
 
 interface Plane3DProps {
@@ -26,6 +28,7 @@ export const Plane3D: React.FC<Plane3DProps> = ({
   showNormal = true,
   label = "(P)",
 }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
   const normalVec: Vec3 = [plane.a, plane.b, plane.c];
   const nNorm = norm(normalVec);
 
@@ -123,8 +126,12 @@ export const Plane3D: React.FC<Plane3DProps> = ({
         ))}
 
         <Html position={layout.labelLocal} center style={{ pointerEvents: "none" }}>
-          <span className="select-none rounded bg-slate-950/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-300 border border-sky-400/40">
-            {label}
+          <span
+            className={`select-none rounded bg-slate-950/90 font-bold text-sky-300 border border-sky-400/45 ${
+              boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[11px]"
+            }`}
+          >
+            <MathFormula tex={label} />
           </span>
         </Html>
       </group>
@@ -135,7 +142,7 @@ export const Plane3D: React.FC<Plane3DProps> = ({
           origin={layout.anchorMath}
           vector={layout.displayNormal}
           color="#f59e0b"
-          label="n⃗"
+          labelTex="\vec{n}"
           radius={0.055}
           emissiveIntensity={0.5}
         />

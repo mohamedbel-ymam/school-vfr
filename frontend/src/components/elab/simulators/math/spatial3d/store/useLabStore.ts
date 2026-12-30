@@ -3,6 +3,7 @@ import {
   computeCrossProduct,
   computeDotProduct,
   distanceBetween,
+  formatFrNumber,
   intersectLinePlane,
   intersectLineSphere,
   intersectSpherePlane,
@@ -54,8 +55,8 @@ const MISSION_PRESETS: Record<MissionId, MissionPresetState> = {
     mentor: {
       id: "m1-intro",
       title: "Dr. Khawarizmi · Mission 1",
-      body: "Déplacez l'extrémité du vecteur v⃗ autour de O pour annuler le produit scalaire u⃗·v⃗ et déclencher le verrouillage orthogonal.",
-      formula: "u⃗ ⊥ v⃗  ⇔  xx' + yy' + zz' = 0",
+      body: "Déplacez l'extrémité du vecteur v autour de l'origine O pour annuler le produit scalaire et déclencher le verrouillage orthogonal.",
+      formula: "\\vec{u} \\perp \\vec{v} \\iff xx' + yy' + zz' = 0",
       tone: "info",
     },
   },
@@ -74,8 +75,8 @@ const MISSION_PRESETS: Record<MissionId, MissionPresetState> = {
     mentor: {
       id: "m2-intro",
       title: "Dr. Khawarizmi · Mission 2",
-      body: "Le vecteur n⃗(a,b,c) agit comme le mât qui oriente la voile (P). Déplacez le point A ou faites varier d pour observer le projeté orthogonal H et d(A, (P)).",
-      formula: "d(A, (P)) = |ax_A + by_A + cz_A + d| / √(a² + b² + c²)",
+      body: "Le vecteur normal n(a ; b ; c) oriente le plan (P). Déplacez le point A ou faites varier d pour observer le projeté orthogonal H et la distance d(A, (P)).",
+      formula: "d(A,(P)) = \\dfrac{|ax_A + by_A + cz_A + d|}{\\sqrt{a^2 + b^2 + c^2}}",
       tone: "info",
     },
   },
@@ -94,8 +95,8 @@ const MISSION_PRESETS: Record<MissionId, MissionPresetState> = {
     mentor: {
       id: "m3-intro",
       title: "Dr. Khawarizmi · Mission 3",
-      body: "Trois objectifs : (1) rendre (D) ∥ (P), (2) rendre (D) ⊥ (P), puis (3) ajuster t pour amener M(t) sur le point d'impact exact I = (D) ∩ (P).",
-      formula: "(D) ∥ (P) ⇔ u⃗·n⃗ = 0   |   (D) ⊥ (P) ⇔ u⃗ colinéaire à n⃗",
+      body: "Trois objectifs : (1) rendre (D) parallèle à (P), (2) rendre (D) perpendiculaire à (P), puis (3) ajuster le paramètre t pour amener M(t) sur le point d'intersection I.",
+      formula: "(D) \\parallel (P) \\iff \\vec{u} \\cdot \\vec{n} = 0 \\quad ; \\quad (D) \\perp (P) \\iff \\vec{u} \\wedge \\vec{n} = \\vec{0}",
       tone: "challenge",
     },
   },
@@ -114,8 +115,8 @@ const MISSION_PRESETS: Record<MissionId, MissionPresetState> = {
     mentor: {
       id: "m4-intro",
       title: "Dr. Khawarizmi · Mission 4",
-      body: "Déplacez B et C pour observer le vecteur produit vectoriel n⃗ = AB⃗ ∧ AC⃗ et l'aire du parallélogramme / triangle ABC. Que se passe-t-il si A, B et C s'alignent ?",
-      formula: "Aire(ABC) = ½ ‖AB⃗ ∧ AC⃗‖",
+      body: "Déplacez les points B et C pour observer le produit vectoriel de AB et AC ainsi que l'aire du parallélogramme et du triangle ABC. Que se passe-t-il si A, B et C s'alignent ?",
+      formula: "\\mathcal{A}(ABC) = \\dfrac{1}{2}\\,\\|\\overrightarrow{AB} \\wedge \\overrightarrow{AC}\\|",
       tone: "info",
     },
   },
@@ -133,9 +134,9 @@ const MISSION_PRESETS: Record<MissionId, MissionPresetState> = {
     sphereR: 2.5,
     mentor: {
       id: "m5-intro",
-      title: "Dr. Khawarizmi · Mission 5 (Boss Bac)",
-      body: "Faites varier d du plan de coupe et R de la sphère pour observer les 3 cas (d > R, tangence d = R, cercle d < R avec R² = d² + r²), puis orientez le laser (D) sur (S).",
-      formula: "d < R ⇒ r = √(R² - d²)   |   At² + Bt + C = 0",
+      title: "Dr. Khawarizmi · Mission 5 (Examen National)",
+      body: "Faites varier le paramètre d du plan (P) et le rayon R de la sphère (S) pour observer les 3 cas (d > R, tangence d = R, cercle pour d < R), puis orientez la droite (D).",
+      formula: "d < R \\implies r = \\sqrt{R^2 - d^2} \\quad ; \\quad \\Delta = B^2 - 4AC",
       tone: "challenge",
     },
   },
@@ -145,6 +146,7 @@ export interface LabStoreState {
   currentMission: MissionId;
   lockedMission: MissionId | null;
   freeMode: boolean;
+  boardMode: boolean;
   snapToGrid: boolean;
   isMuted: boolean;
   isDragging: boolean;
@@ -178,6 +180,8 @@ export interface LabStoreState {
   // Actions
   setMission: (mission: MissionId) => void;
   toggleFreeMode: () => void;
+  toggleBoardMode: () => void;
+  setBoardMode: (enabled: boolean) => void;
   toggleSnapToGrid: () => void;
   toggleMute: () => void;
   setDragging: (dragging: boolean) => void;
@@ -225,9 +229,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       }
       patch.mentor = {
         id: "m1-ortho-ok",
-        title: "Verrouillage Orthogonal Réussi !",
-        body: "Excellent ! u⃗·v⃗ = 0 donc θ = 90°. Le disque fantôme révèle l'ensemble de tous les vecteurs orthogonaux à u⃗ : un plan vectoriel !",
-        formula: "u⃗ · v⃗ = 0  ⇒  v⃗ ∈ Plan orthogonal à u⃗",
+        title: "Verrouillage orthogonal réussi !",
+        body: "Excellent ! Le produit scalaire est nul donc l'angle mesure 90°. Le disque translucide représente le plan vectoriel orthogonal au vecteur u.",
+        formula: "\\vec{u} \\cdot \\vec{v} = 0 \\iff \\vec{u} \\perp \\vec{v}",
         tone: "success",
       };
     } else if (!dotRes.isOrthogonal && state.wasOrthogonal) {
@@ -247,9 +251,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       }
       patch.mentor = {
         id: "m2-on-plane",
-        title: "Point A appartenant au plan (P) !",
-        body: "Bravo ! Quand d(A, (P)) = 0, le point A est confondu avec son projeté orthogonal H : ses coordonnées vérifient ax + by + cz + d = 0.",
-        formula: "A ∈ (P)  ⇔  ax_A + by_A + cz_A + d = 0",
+        title: "Le point A appartient au plan (P) !",
+        body: "Bravo ! Lorsque d(A, (P)) = 0, le point A est confondu avec son projeté orthogonal H : ses coordonnées vérifient l'équation cartésienne du plan.",
+        formula: "A \\in (P) \\iff ax_A + by_A + cz_A + d = 0",
         tone: "success",
       };
     } else if (
@@ -265,9 +269,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
         soundEngine.playSuccess();
         patch.mentor = {
           id: "m2-dist-2",
-          title: "Mission 2 validée · Maîtrise de d(A, (P))",
-          body: `Parfait ! Le segment laser [AH] est toujours colinéaire à n⃗ et sa longueur vaut exactement ${roundTo(dist.distance, 2)} u. Vous pouvez aussi poser A sur (P) pour annuler la distance.`,
-          formula: "AH⃗ ∥ n⃗   et   d(A, (P)) = AH",
+          title: "Mission 2 validée · Distance d(A, (P))",
+          body: `Parfait ! Le segment [AH] est toujours colinéaire au vecteur normal et sa longueur vaut exactement ${formatFrNumber(dist.distance, 2)} u. Vous pouvez aussi poser A sur (P) pour annuler la distance.`,
+          formula: "\\overrightarrow{AH} \\perp (P) \\quad \\text{et} \\quad d(A,(P)) = AH",
           tone: "success",
         };
       }
@@ -289,17 +293,17 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       if (!m3.parallel) {
         patch.mentor = {
           id: "m3-trap-perp",
-          title: "Attention au piège classique du Bac !",
-          body: "Vous avez aligné u⃗ avec n⃗ : cela rend la droite (D) PERPENDICULAIRE à (P) (étape 2 validée !). Pour la rendre PARALLÈLE à (P), il faut que u⃗ soit orthogonal à n⃗ (u⃗·n⃗ = 0) !",
-          formula: "u⃗ ∥ n⃗ ⇒ (D) ⊥ (P)   |   u⃗ ⊥ n⃗ ⇒ (D) ∥ (P)",
+          title: "Attention au piège classique de l'Examen National !",
+          body: "Vous avez rendu le vecteur directeur colinéaire au vecteur normal : cela rend la droite (D) PERPENDICULAIRE à (P) (étape 2 validée). Pour la rendre PARALLÈLE à (P), leur produit scalaire doit être nul.",
+          formula: "\\vec{u} \\wedge \\vec{n} = \\vec{0} \\implies (D) \\perp (P) \\quad ; \\quad \\vec{u} \\cdot \\vec{n} = 0 \\implies (D) \\parallel (P)",
           tone: "warning",
         };
       } else {
         patch.mentor = {
           id: "m3-perp-ok",
-          title: "Étape 2 validée : (D) ⊥ (P)",
-          body: "Parfait ! u⃗ et n⃗ sont colinéaires : la droite (D) perce le plan perpendiculairement. Ajustez maintenant t pour poser M(t) sur le point d'impact I.",
-          formula: "u⃗ ∧ n⃗ = 0⃗  ⇔  (D) ⊥ (P)",
+          title: "Étape 2 validée : (D) perpendiculaire à (P)",
+          body: "Parfait ! Le vecteur directeur et le vecteur normal sont colinéaires : la droite (D) coupe le plan perpendiculairement. Ajustez maintenant t pour poser M(t) sur le point d'intersection I.",
+          formula: "\\vec{u} \\wedge \\vec{n} = \\vec{0} \\iff (D) \\perp (P)",
           tone: "success",
         };
       }
@@ -309,9 +313,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       soundEngine.playChime();
       patch.mentor = {
         id: "m3-parallel-ok",
-        title: "Étape 1 validée : (D) ∥ (P)",
-        body: "Excellent réflexe ! Comme u⃗·n⃗ = 0, la droite (D) ne coupe jamais le plan (ou y est incluse). Essayez maintenant de rendre (D) ⊥ (P) puis touchez le point d'impact I.",
-        formula: "u⃗ · n⃗ = 0  ⇔  (D) ∥ (P)",
+        title: "Étape 1 validée : (D) parallèle à (P)",
+        body: "Excellent réflexe ! Comme le produit scalaire est nul, la droite (D) est parallèle au plan (P). Essayez maintenant de la rendre perpendiculaire puis touchez le point d'intersection I.",
+        formula: "\\vec{u} \\cdot \\vec{n} = 0 \\iff (D) \\parallel (P)",
         tone: "success",
       };
     }
@@ -325,9 +329,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
         soundEngine.playChime();
         patch.mentor = {
           id: "m3-impact-ok",
-          title: "Impact exact I = (D) ∩ (P) atteint !",
-          body: `Tir en plein cœur ! Pour t = ${roundTo(inter.t ?? 0, 2)}, le point M(t) vérifie l'équation cartésienne du plan (P).`,
-          formula: "a(x_A + tα) + b(y_A + tβ) + c(z_A + tγ) + d = 0",
+          title: "Point d'intersection I atteint !",
+          body: `Exact ! Pour t = ${formatFrNumber(inter.t ?? 0, 2)}, le point M(t) vérifie l'équation cartésienne du plan (P).`,
+          formula: "a(x_A + \\alpha t) + b(y_A + \\beta t) + c(z_A + \\gamma t) + d = 0",
           tone: "success",
         };
       }
@@ -342,8 +346,8 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
         patch.mentor = {
           id: "m3-complete",
           title: "Mission 3 accomplie à 100 % !",
-          body: "Parallélisme, perpendicularité et impact I = (D) ∩ (P) maîtrisés. Vous ne tomberez plus dans le piège u⃗ vs n⃗ à l'examen !",
-          formula: "I = A + t_I · u⃗ ∈ (P)",
+          body: "Parallélisme, perpendicularité et intersection droite-plan maîtrisés selon les critères du Baccalauréat marocain.",
+          formula: "I = (D) \\cap (P)",
           tone: "success",
         };
       }
@@ -358,9 +362,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       patch.wasCollinear = true;
       patch.mentor = {
         id: "m4-collinear",
-        title: "Alerte Géométrique : Points alignés !",
-        body: "Les vecteurs AB⃗ et AC⃗ sont colinéaires : leur produit vectoriel s'annule (AB⃗ ∧ AC⃗ = 0⃗) et l'aire du triangle ABC s'écrase à 0 !",
-        formula: "A, B, C alignés  ⇔  AB⃗ ∧ AC⃗ = 0⃗",
+        title: "Alerte géométrique : points alignés !",
+        body: "Les vecteurs AB et AC sont colinéaires : leur produit vectoriel est nul et l'aire du triangle ABC vaut 0.",
+        formula: "A, B, C \\text{ alignés} \\iff \\overrightarrow{AB} \\wedge \\overrightarrow{AC} = \\vec{0}",
         tone: "warning",
       };
     } else if (!crossRes.isCollinear && state.wasCollinear) {
@@ -373,9 +377,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       soundEngine.playSuccess();
       patch.mentor = {
         id: "m4-complete",
-        title: "Mission 4 validée · Force Perpendiculaire !",
-        body: `Superbe ! L'aire du parallélogramme vaut ${roundTo(crossRes.parallelogramArea, 2)} u² et celle du triangle ABC exactement la moitié (${roundTo(crossRes.triangleArea, 2)} u²).`,
-        formula: "n⃗ = AB⃗ ∧ AC⃗ ⊥ (ABC)  ;  Aire(ABC) = ½‖n⃗‖",
+        title: "Mission 4 validée · Produit vectoriel et aires",
+        body: `Superbe ! L'aire du parallélogramme vaut ${formatFrNumber(crossRes.parallelogramArea, 2)} u² et celle du triangle ABC exactement la moitié (${formatFrNumber(crossRes.triangleArea, 2)} u²).`,
+        formula: "\\vec{n} = \\overrightarrow{AB} \\wedge \\overrightarrow{AC} \\quad ; \\quad \\mathcal{A}(ABC) = \\dfrac{1}{2}\\,\\|\\vec{n}\\|",
         tone: "success",
       };
     }
@@ -398,9 +402,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       }
       patch.mentor = {
         id: "m5-tangent",
-        title: "Réflexe Bac : Plan Tangent Détecté !",
-        body: "Halo doré verrouillé ! Lorsque d(Ω, (P)) = R, le plan (P) est tangent à la sphère (S) en l'unique point de tangence H (projeté orthogonal de Ω).",
-        formula: "(P) tangent à (S)  ⇔  d(Ω, (P)) = R",
+        title: "Réflexe Examen National : Plan tangent détecté !",
+        body: "Halo doré verrouillé ! Lorsque d(Ω, (P)) = R, le plan (P) est tangent à la sphère (S) au point unique H (projeté orthogonal de Ω sur (P)).",
+        formula: "(P) \\text{ tangent à } (S) \\iff d(\\Omega,(P)) = R",
         tone: "success",
       };
     } else if (sp.relation !== "tangent" && state.wasTangent) {
@@ -412,9 +416,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       changedM5 = true;
       patch.mentor = {
         id: "m5-secant",
-        title: "Section Circulaire & Triangle Rectangle ΩHM",
-        body: `Le plan coupe la sphère selon un cercle (C) de centre H et de rayon r = √(R² - d²) = ${roundTo(sp.circleRadius, 2)}. Observez le triangle rectangle (ΩHM) à l'intérieur !`,
-        formula: "R² = d² + r²  ⇔  r = √(R² - d²)",
+        title: "Section circulaire et triangle rectangle ΩHM",
+        body: `Le plan (P) coupe la sphère (S) selon un cercle (C) de centre H et de rayon r = ${formatFrNumber(sp.circleRadius, 2)}. Observez le triangle rectangle ΩHM à l'intérieur.`,
+        formula: "R^2 = d^2 + r^2 \\iff r = \\sqrt{R^2 - d^2}",
         tone: "info",
       };
     }
@@ -432,12 +436,12 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
       soundEngine.playChime();
       patch.mentor = {
         id: "m5-laser",
-        title: "Impact Laser Droite-Sphère (Δ ≥ 0) !",
+        title: "Intersection Droite-Sphère (Δ ≥ 0) !",
         body:
           ls.points.length === 2
-            ? "Δ > 0 : la droite laser perce la sphère en 2 points distincts (étincelles rouges). Essayez aussi d = R pour la tangence du plan !"
-            : "Δ = 0 : la droite laser est tangente à la sphère en 1 point unique !",
-        formula: "At² + Bt + C = 0  ⇒  Δ = B² - 4AC ≥ 0",
+            ? "Le discriminant est strictement positif : la droite (D) coupe la sphère (S) en 2 points distincts. Testez aussi d = R pour la tangence du plan."
+            : "Le discriminant est nul : la droite (D) est tangente à la sphère (S) en 1 point unique.",
+        formula: "At^2 + Bt + C = 0 \\implies \\Delta = B^2 - 4AC \\ge 0",
         tone: "success",
       };
     }
@@ -450,9 +454,9 @@ function evaluateProgress(state: LabStoreState): Partial<LabStoreState> {
         soundEngine.playSuccess();
         patch.mentor = {
           id: "m5-complete",
-          title: "Boss de l'Examen Vaincu · Mission 5 Validée !",
-          body: "Félicitations Architecte 3D ! Vous maîtrisez les intersections Plan-Sphère (d = R et r = √(R² - d²)) ainsi que le discriminant Δ de l'intersection Droite-Sphère.",
-          formula: "d = R (Tangence)  |  r = √(R² - d²)  |  Δ = B² - 4AC",
+          title: "Mission 5 validée · Niveau Examen National !",
+          body: "Félicitations ! Vous maîtrisez les intersections Plan-Sphère (tangence d = R et cercle de rayon r) ainsi que l'étude par discriminant de l'intersection Droite-Sphère.",
+          formula: "d = R \\quad ; \\quad r = \\sqrt{R^2 - d^2} \\quad ; \\quad \\Delta = B^2 - 4AC",
           tone: "success",
         };
       }
@@ -466,6 +470,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   currentMission: 1,
   lockedMission: null,
   freeMode: false,
+  boardMode: false,
   snapToGrid: true,
   isMuted: false,
   isDragging: false,
@@ -516,12 +521,18 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         ? {
             id: "free-mode-on",
             title: "Mode Bac à Sable 3D Activé",
-            body: "Tous les objets géométriques (vecteurs, plan, droite, sphère) sont manipulables librement pour tester vos propres exercices de 2ème Bac !",
+            body: "Tous les objets géométriques (vecteurs, plan, droite, sphère) sont manipulables librement pour tester vos propres exercices de 2ème Année Bac.",
             tone: "info",
           }
         : MISSION_PRESETS[state.currentMission].mentor,
     }));
   },
+
+  toggleBoardMode: () => {
+    set((state) => ({ boardMode: !state.boardMode }));
+  },
+
+  setBoardMode: (enabled) => set({ boardMode: enabled }),
 
   toggleSnapToGrid: () => {
     set((state) => ({ snapToGrid: !state.snapToGrid }));

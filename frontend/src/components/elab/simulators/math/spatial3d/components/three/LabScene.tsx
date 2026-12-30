@@ -2,16 +2,17 @@ import React, { useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Environment, Html, Line } from "@react-three/drei";
 import {
-  formatVec3,
+  formatLatexNumber,
+  formatVec3Latex,
   intersectLinePlane,
   mathToThree,
   planeFromNormalAndD,
   pointToPlaneProjection,
-  roundTo,
   vecAdd,
   vecScale,
 } from "../../engine/geometrySolver";
 import { useLabStore } from "../../store/useLabStore";
+import { MathFormula } from "../common/MathFormula";
 import { CameraRig } from "./CameraRig";
 import { CoordinateSystem } from "./CoordinateSystem";
 import { InteractivePoint } from "./InteractivePoint";
@@ -26,6 +27,8 @@ import { SphereIntersectionEffects } from "./effects/SphereIntersectionEffects";
 const SceneContent: React.FC = () => {
   const currentMission = useLabStore((s) => s.currentMission);
   const freeMode = useLabStore((s) => s.freeMode);
+  const boardMode = useLabStore((s) => s.boardMode);
+  const badgeSize = boardMode ? "px-2.5 py-1 text-xs sm:text-sm" : "px-2 py-0.5 text-[10px]";
 
   const u = useLabStore((s) => s.u);
   const v = useLabStore((s) => s.v);
@@ -85,19 +88,19 @@ const SceneContent: React.FC = () => {
       {/* MISSION 1: Dot product & Orthogonality Radar */}
       {showM1 && (
         <group name="mission-1">
-          <Vector3D origin={[0, 0, 0]} vector={u} color="#38bdf8" label="u⃗" radius={0.055} />
-          <Vector3D origin={[0, 0, 0]} vector={v} color="#f43f5e" label="v⃗" radius={0.055} />
+          <Vector3D origin={[0, 0, 0]} vector={u} color="#38bdf8" labelTex="\vec{u}" radius={0.055} />
+          <Vector3D origin={[0, 0, 0]} vector={v} color="#f43f5e" labelTex="\vec{v}" radius={0.055} />
           <InteractivePoint
             position={v}
             onChange={setV}
-            label="v⃗"
+            labelTex="\vec{v}"
             color="#f43f5e"
           />
           {freeMode && (
             <InteractivePoint
               position={u}
               onChange={setU}
-              label="u⃗"
+              labelTex="\vec{u}"
               color="#38bdf8"
             />
           )}
@@ -112,7 +115,7 @@ const SceneContent: React.FC = () => {
           <InteractivePoint
             position={pointA}
             onChange={setPointA}
-            label="A"
+            labelTex="A"
             color="#f43f5e"
           />
           {distAPlane.isValidPlane && (
@@ -138,8 +141,8 @@ const SceneContent: React.FC = () => {
                 center
                 style={{ pointerEvents: "none" }}
               >
-                <span className="select-none whitespace-nowrap rounded-md bg-rose-950/90 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-200 border border-rose-400/50">
-                  d(A,(P)) = {roundTo(distAPlane.distance, 2)}
+                <span className={`select-none whitespace-nowrap rounded-md bg-rose-950/92 font-bold text-rose-200 border border-rose-400/55 ${badgeSize}`}>
+                  <MathFormula tex={`d(A,(P)) = ${formatLatexNumber(distAPlane.distance, 2)}`} />
                 </span>
               </Html>
               <Html
@@ -151,8 +154,8 @@ const SceneContent: React.FC = () => {
                 center
                 style={{ pointerEvents: "none" }}
               >
-                <span className="select-none whitespace-nowrap rounded bg-emerald-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300 border border-emerald-400/45">
-                  H {formatVec3(distAPlane.footH, 1)}
+                <span className={`select-none whitespace-nowrap rounded bg-emerald-950/92 font-bold text-emerald-300 border border-emerald-400/50 ${badgeSize}`}>
+                  <MathFormula tex={`H\\,${formatVec3Latex(distAPlane.footH, 1)}`} />
                 </span>
               </Html>
             </>
@@ -167,7 +170,7 @@ const SceneContent: React.FC = () => {
           <InteractivePoint
             position={pointA}
             onChange={setPointA}
-            label="A"
+            labelTex="A"
             color="#f59e0b"
           />
           <ParametricLine3D
@@ -185,27 +188,27 @@ const SceneContent: React.FC = () => {
           <InteractivePoint
             position={pointA}
             onChange={setPointA}
-            label="A"
+            labelTex="A"
             color="#facc15"
             draggable={false}
           />
           <InteractivePoint
             position={pointB}
             onChange={setPointB}
-            label="B"
+            labelTex="B"
             color="#38bdf8"
           />
           <InteractivePoint
             position={pointC}
             onChange={setPointC}
-            label="C"
+            labelTex="C"
             color="#a855f7"
           />
           <CrossProductArea pointA={pointA} pointB={pointB} pointC={pointC} />
         </group>
       )}
 
-      {/* MISSION 5: Sphere-Plane & Line-Sphere (Boss de l'Examen) */}
+      {/* MISSION 5: Sphere-Plane & Line-Sphere (Examen National) */}
       {showM5 && (
         <group name="mission-5">
           {!showM2 && <Plane3D plane={plane} color="#38bdf8" />}
@@ -214,7 +217,7 @@ const SceneContent: React.FC = () => {
             <InteractivePoint
               position={omega}
               onChange={setOmega}
-              label="Ω"
+              labelTex="\Omega"
               color="#facc15"
               radius={0.15}
             />
@@ -246,7 +249,8 @@ export const LabScene: React.FC = () => {
       shadows
       dpr={[1, 2]}
       camera={{ position: [8.8, 6.6, 8.8], fov: 44, near: 0.1, far: 120 }}
-      className="h-full w-full"
+      className="h-full w-full touch-none"
+      style={{ touchAction: "none" }}
     >
       <SceneContent />
     </Canvas>

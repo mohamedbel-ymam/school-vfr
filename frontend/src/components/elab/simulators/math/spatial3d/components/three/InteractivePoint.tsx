@@ -2,14 +2,15 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Html, TransformControls } from "@react-three/drei";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
-import { formatVec3, mathToThree, threeToMath } from "../../engine/geometrySolver";
+import { formatVec3Latex, mathToThree, threeToMath } from "../../engine/geometrySolver";
 import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 
 interface InteractivePointProps {
   position: Vec3;
   onChange: (next: Vec3) => void;
-  label: string;
+  labelTex: string;
   color: string;
   radius?: number;
   draggable?: boolean;
@@ -19,13 +20,14 @@ interface InteractivePointProps {
 export const InteractivePoint: React.FC<InteractivePointProps> = ({
   position,
   onChange,
-  label,
+  labelTex,
   color,
   radius = 0.17,
   draggable = true,
   showCoords = true,
 }) => {
   const setDragging = useLabStore((s) => s.setDragging);
+  const boardMode = useLabStore((s) => s.boardMode);
   const meshRef = useRef<THREE.Mesh>(null);
   const controlsRef = useRef<TransformControlsImpl>(null);
   const isLocallyDraggingRef = useRef(false);
@@ -98,7 +100,13 @@ export const InteractivePoint: React.FC<InteractivePointProps> = ({
         setHovered(false);
       }}
     >
-      <sphereGeometry args={[hovered && draggable ? radius * 1.24 : radius, 24, 24]} />
+      <sphereGeometry
+        args={[
+          (hovered && draggable ? radius * 1.24 : radius) * (boardMode ? 1.25 : 1),
+          24,
+          24,
+        ]}
+      />
       <meshStandardMaterial
         color={color}
         emissive={color}
@@ -107,20 +115,23 @@ export const InteractivePoint: React.FC<InteractivePointProps> = ({
         metalness={0.25}
       />
       <Html
-        position={[0, radius + 0.28, 0]}
+        position={[0, radius * (boardMode ? 1.35 : 1) + 0.3, 0]}
         center
         style={{ pointerEvents: "none" }}
       >
         <div
-          className="select-none whitespace-nowrap rounded-lg bg-slate-950/90 px-2 py-0.5 font-mono text-[10px] font-bold shadow-md border backdrop-blur-xs"
+          className={`select-none whitespace-nowrap rounded-lg bg-slate-950/92 font-bold shadow-md border backdrop-blur-xs ${
+            boardMode ? "px-2.5 py-1 text-xs sm:text-sm" : "px-2 py-0.5 text-[10px]"
+          }`}
           style={{ color, borderColor: `${color}80` }}
         >
-          <span>{label}</span>
-          {showCoords && (
-            <span className="ml-1 text-slate-300 font-normal">
-              {formatVec3(position, 1)}
-            </span>
-          )}
+          <MathFormula
+            tex={
+              showCoords
+                ? `${labelTex}\\,${formatVec3Latex(position, 1)}`
+                : labelTex
+            }
+          />
         </div>
       </Html>
     </mesh>
@@ -134,7 +145,7 @@ export const InteractivePoint: React.FC<InteractivePointProps> = ({
     <TransformControls
       ref={controlsRef}
       mode="translate"
-      size={0.58}
+      size={boardMode ? 0.85 : 0.62}
       showX
       showY
       showZ

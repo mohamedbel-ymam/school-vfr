@@ -1,11 +1,15 @@
 import React, { useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import { mathToThree } from "../../engine/geometrySolver";
+import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 
 const AXIS_LIMIT = 5;
 
 export const CoordinateSystem: React.FC = () => {
+  const boardMode = useLabStore((s) => s.boardMode);
+  const labelSize = boardMode ? "text-xs sm:text-sm px-2 py-1" : "text-[11px] px-1.5 py-0.5";
   const ticks = useMemo(() => [-4, -3, -2, -1, 1, 2, 3, 4], []);
 
   const gridLines = useMemo(() => {
@@ -79,8 +83,8 @@ export const CoordinateSystem: React.FC = () => {
         center
         style={{ pointerEvents: "none" }}
       >
-        <span className="select-none rounded bg-slate-950/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-red-400 border border-red-500/35">
-          X (i⃗)
+        <span className={`select-none rounded bg-slate-950/90 font-bold text-red-400 border border-red-500/40 ${labelSize}`}>
+          <MathFormula tex="x\;(\vec{i})" />
         </span>
       </Html>
 
@@ -102,8 +106,8 @@ export const CoordinateSystem: React.FC = () => {
         center
         style={{ pointerEvents: "none" }}
       >
-        <span className="select-none rounded bg-slate-950/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-400 border border-emerald-500/35">
-          Y (j⃗)
+        <span className={`select-none rounded bg-slate-950/90 font-bold text-emerald-400 border border-emerald-500/40 ${labelSize}`}>
+          <MathFormula tex="y\;(\vec{j})" />
         </span>
       </Html>
 
@@ -122,8 +126,8 @@ export const CoordinateSystem: React.FC = () => {
         center
         style={{ pointerEvents: "none" }}
       >
-        <span className="select-none rounded bg-slate-950/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-blue-400 border border-blue-500/35">
-          Z (k⃗)
+        <span className={`select-none rounded bg-slate-950/90 font-bold text-blue-400 border border-blue-500/40 ${labelSize}`}>
+          <MathFormula tex="z\;(\vec{k})" />
         </span>
       </Html>
 

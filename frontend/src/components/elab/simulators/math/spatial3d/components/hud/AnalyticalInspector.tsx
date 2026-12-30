@@ -1,10 +1,22 @@
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Circle, SlidersHorizontal, ChevronRight, ChevronLeft } from "lucide-react";
 import {
+  CheckCircle2,
+  Circle,
+  SlidersHorizontal,
+  ChevronRight,
+  ChevronLeft,
+  Minus,
+  Plus,
+} from "lucide-react";
+import {
+  clamp,
   computeCrossProduct,
   computeDotProduct,
-  formatPlaneEquation,
-  formatVec3,
+  formatLatexNumber,
+  formatParametricLineLatex,
+  formatPlaneEquationLatex,
+  formatSphereEquationLatex,
+  formatVec3Latex,
   intersectLinePlane,
   intersectLineSphere,
   intersectSpherePlane,
@@ -16,25 +28,30 @@ import {
 } from "../../engine/geometrySolver";
 import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 
 interface VecSliderRowProps {
-  label: string;
+  labelTex: string;
+  subLabel?: string;
   value: Vec3;
   onChange: (next: Vec3) => void;
   min?: number;
   max?: number;
   step?: number;
   highlighted?: boolean;
+  boardMode?: boolean;
 }
 
 const VecSliderGroup: React.FC<VecSliderRowProps> = ({
-  label,
+  labelTex,
+  subLabel,
   value,
   onChange,
   min = -4,
   max = 4,
   step = 0.5,
   highlighted = false,
+  boardMode = false,
 }) => {
   const axes: Array<{ idx: 0 | 1 | 2; axis: string; color: string }> = [
     { idx: 0, axis: "x", color: "text-red-400" },
@@ -42,24 +59,41 @@ const VecSliderGroup: React.FC<VecSliderRowProps> = ({
     { idx: 2, axis: "z", color: "text-blue-400" },
   ];
 
+  const nudge = (idx: 0 | 1 | 2, dir: -1 | 1) => {
+    const next: Vec3 = [...value];
+    next[idx] = roundTo(clamp(next[idx] + dir * step, min, max), 2);
+    onChange(next);
+  };
+
   return (
     <div
-      className={`rounded-xl border p-2.5 space-y-1.5 transition-colors ${
+      className={`rounded-xl border space-y-2 transition-colors ${
+        boardMode ? "p-3" : "p-2.5"
+      } ${
         highlighted
-          ? "border-cyan-400/60 bg-cyan-950/25"
-          : "border-white/10 bg-slate-900/60"
+          ? "border-cyan-400/65 bg-cyan-950/30"
+          : "border-white/12 bg-slate-900/70"
       }`}
     >
-      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-200">
-        <span>{label}</span>
-        <span className="font-mono text-[10px] text-cyan-300">{formatVec3(value, 1)}</span>
+      <div className="flex items-center justify-between gap-2 text-slate-100">
+        <span className={`font-semibold flex items-center gap-1.5 ${boardMode ? "text-sm" : "text-xs"}`}>
+          <MathFormula tex={labelTex} />
+          {subLabel && <span className="text-[11px] font-normal text-slate-400">{subLabel}</span>}
+        </span>
+        <span className={`text-cyan-300 font-bold ${boardMode ? "text-sm" : "text-xs"}`}>
+          <MathFormula tex={formatVec3Latex(value, 1)} />
+        </span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {axes.map(({ idx, axis, color }) => (
-          <label key={axis} className="space-y-0.5 block">
-            <div className="flex items-center justify-between text-[10px] font-mono">
-              <span className={color}>{axis}</span>
-              <span className="text-slate-300">{roundTo(value[idx], 1)}</span>
+          <div key={axis} className="space-y-1">
+            <div className={`flex items-center justify-between ${boardMode ? "text-xs" : "text-[11px]"}`}>
+              <span className={`font-bold ${color}`}>
+                <MathFormula tex={axis} />
+              </span>
+              <span className="font-mono font-semibold text-slate-200">
+                {formatLatexNumber(value[idx], 1).replace("{,}", ",")}
+              </span>
             </div>
             <input
               type="range"
@@ -72,9 +106,31 @@ const VecSliderGroup: React.FC<VecSliderRowProps> = ({
                 next[idx] = parseFloat(e.target.value);
                 onChange(next);
               }}
-              className="w-full h-1.5 accent-cyan-400 cursor-pointer"
+              className={`w-full accent-cyan-400 cursor-pointer ${boardMode ? "h-3" : "h-2"}`}
             />
-          </label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => nudge(idx, -1)}
+                className={`flex-1 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
+                  boardMode ? "h-9" : "h-7"
+                }`}
+                aria-label={`Diminuer ${axis}`}
+              >
+                <Minus className={boardMode ? "h-4 w-4" : "h-3 w-3"} />
+              </button>
+              <button
+                type="button"
+                onClick={() => nudge(idx, 1)}
+                className={`flex-1 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
+                  boardMode ? "h-9" : "h-7"
+                }`}
+                aria-label={`Augmenter ${axis}`}
+              >
+                <Plus className={boardMode ? "h-4 w-4" : "h-3 w-3"} />
+              </button>
+            </div>
+          </div>
         ))}
       </div>
     </div>
@@ -82,57 +138,89 @@ const VecSliderGroup: React.FC<VecSliderRowProps> = ({
 };
 
 interface ScalarSliderProps {
-  label: string;
+  labelTex: string;
+  labelText: string;
   value: number;
   min: number;
   max: number;
   step: number;
   onChange: (val: number) => void;
   highlighted?: boolean;
-  unit?: string;
+  boardMode?: boolean;
 }
 
 const ScalarSlider: React.FC<ScalarSliderProps> = ({
-  label,
+  labelTex,
+  labelText,
   value,
   min,
   max,
   step,
   onChange,
   highlighted = false,
-  unit = "",
+  boardMode = false,
 }) => (
   <div
-    className={`rounded-xl border p-2.5 space-y-1 transition-colors ${
+    className={`rounded-xl border space-y-1.5 transition-colors ${
+      boardMode ? "p-3" : "p-2.5"
+    } ${
       highlighted
-        ? "border-cyan-400/60 bg-cyan-950/25"
-        : "border-white/10 bg-slate-900/60"
+        ? "border-cyan-400/65 bg-cyan-950/30"
+        : "border-white/12 bg-slate-900/70"
     }`}
   >
-    <div className="flex items-center justify-between text-[11px]">
-      <span className="font-semibold text-slate-200">{label}</span>
-      <span className="font-mono font-bold text-amber-300">
-        {roundTo(value, 2)}
-        {unit}
+    <div className="flex items-center justify-between gap-2">
+      <span className={`font-semibold text-slate-200 flex items-center gap-1.5 ${boardMode ? "text-sm" : "text-xs"}`}>
+        <span>{labelText}</span>
+        <MathFormula tex={labelTex} className="text-sky-300" />
+      </span>
+      <span className={`font-bold text-amber-300 ${boardMode ? "text-base" : "text-xs"}`}>
+        <MathFormula tex={formatLatexNumber(value, 2)} />
       </span>
     </div>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
-      className="w-full h-1.5 accent-amber-400 cursor-pointer"
-    />
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => onChange(roundTo(clamp(value - step, min, max), 2))}
+        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
+          boardMode ? "h-10 w-10" : "h-8 w-8"
+        }`}
+        aria-label={`Diminuer ${labelText}`}
+      >
+        <Minus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+      </button>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className={`flex-1 accent-amber-400 cursor-pointer ${boardMode ? "h-3" : "h-2"}`}
+      />
+      <button
+        type="button"
+        onClick={() => onChange(roundTo(clamp(value + step, min, max), 2))}
+        className={`shrink-0 inline-flex items-center justify-center rounded-lg border border-white/15 bg-slate-800/90 text-slate-200 hover:bg-slate-700 active:scale-95 ${
+          boardMode ? "h-10 w-10" : "h-8 w-8"
+        }`}
+        aria-label={`Augmenter ${labelText}`}
+      >
+        <Plus className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+      </button>
+    </div>
   </div>
 );
 
 export const AnalyticalInspector: React.FC = () => {
-  const [open, setOpen] = useState(true);
+  // Collapsed by default on phones (<768px) so the 3D scene stays immediately usable by touch
+  const [open, setOpen] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 768 : true
+  );
 
   const currentMission = useLabStore((s) => s.currentMission);
   const freeMode = useLabStore((s) => s.freeMode);
+  const boardMode = useLabStore((s) => s.boardMode);
   const snapToGrid = useLabStore((s) => s.snapToGrid);
   const lastModifiedField = useLabStore((s) => s.lastModifiedField);
 
@@ -172,45 +260,61 @@ export const AnalyticalInspector: React.FC = () => {
   const spherePlane = useMemo(() => intersectSpherePlane(omega, sphereR, plane), [omega, sphereR, plane]);
   const lineSphere = useMemo(() => intersectLineSphere(pointA, lineDir, omega, sphereR), [pointA, lineDir, omega, sphereR]);
 
+  const formulaTextClass = boardMode ? "text-sm sm:text-base" : "text-xs";
+
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-slate-950/90 px-3 py-2 text-xs font-bold text-sky-200 shadow-xl backdrop-blur-md hover:bg-slate-900"
+        className={`pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-sky-400/50 bg-slate-950/92 font-bold text-sky-200 shadow-2xl backdrop-blur-md hover:bg-slate-900 active:scale-95 ${
+          boardMode ? "px-4 py-3 text-sm" : "px-3 py-2 text-xs"
+        }`}
       >
         <ChevronLeft className="h-4 w-4" />
-        <SlidersHorizontal className="h-3.5 w-3.5" />
-        Inspecteur
+        <SlidersHorizontal className="h-4 w-4" />
+        <span>Équations & Réglages</span>
       </button>
     );
   }
 
   return (
-    <aside className="pointer-events-auto w-72 sm:w-80 max-h-[calc(100%-1rem)] overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/88 text-slate-100 shadow-2xl backdrop-blur-md">
-      {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-slate-950/95 px-3.5 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-bold text-sky-300">
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>Inspecteur Analytique</span>
+    <aside
+      className={`pointer-events-auto overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/92 text-slate-100 shadow-2xl backdrop-blur-md ${
+        boardMode
+          ? "w-[92vw] sm:w-[25rem] xl:w-[28rem] max-h-[75vh]"
+          : "w-[92vw] sm:w-80 md:w-[21rem] max-h-[52vh] md:max-h-[calc(100%-0.5rem)]"
+      }`}
+    >
+      {/* Sticky Header */}
+      <div
+        className={`sticky top-0 z-10 flex items-center justify-between border-b border-white/12 bg-slate-950/95 ${
+          boardMode ? "px-4 py-3" : "px-3.5 py-2.5"
+        }`}
+      >
+        <div className={`flex items-center gap-2 font-bold text-sky-300 ${boardMode ? "text-sm" : "text-xs"}`}>
+          <SlidersHorizontal className={boardMode ? "h-4 w-4" : "h-3.5 w-3.5"} />
+          <span>Inspecteur Analytique · 2BAC</span>
         </div>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-          title="Masquer l'inspecteur"
+          className={`rounded-xl text-slate-300 hover:bg-white/10 hover:text-white ${
+            boardMode ? "p-2" : "p-1"
+          }`}
+          title="Masquer le panneau"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className={boardMode ? "h-5 w-5" : "h-4 w-4"} />
         </button>
       </div>
 
-      <div className="p-3 space-y-3 text-xs">
+      <div className={`space-y-3 ${boardMode ? "p-4" : "p-3"}`}>
         {/* MISSION 1 ANALYTICS */}
         {(currentMission === 1 || freeMode) && (
           <div className="space-y-2.5">
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/25 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-sky-300 font-bold">
-                <span>Produit Scalaire</span>
+            <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider font-bold text-sky-300">
+                <span>Produit scalaire</span>
                 <span
                   className={
                     dotRes.isOrthogonal
@@ -220,18 +324,28 @@ export const AnalyticalInspector: React.FC = () => {
                       : "text-orange-300"
                   }
                 >
-                  {dotRes.isOrthogonal ? "ORTHOGONAL (90°)" : `θ = ${roundTo(dotRes.angleDeg, 1)}°`}
+                  {dotRes.isOrthogonal ? (
+                    <MathFormula tex="\vec{u} \perp \vec{v}\;(90^\circ)" />
+                  ) : (
+                    <MathFormula tex={`\\theta = ${formatLatexNumber(dotRes.angleDeg, 1)}^\\circ`} />
+                  )}
                 </span>
               </div>
-              <p className="font-mono text-[11px] text-slate-200 leading-relaxed">
-                u⃗·v⃗ = ({roundTo(u[0], 1)})({roundTo(v[0], 1)}) + ({roundTo(u[1], 1)})({roundTo(v[1], 1)}) + ({roundTo(u[2], 1)})({roundTo(v[2], 1)})
-              </p>
-              <div className="flex items-center justify-between pt-1 border-t border-white/10 font-mono">
-                <span className="text-[11px] text-slate-400">
-                  ‖u⃗‖={roundTo(dotRes.normU, 2)} · ‖v⃗‖={roundTo(dotRes.normV, 2)}
+
+              <div className={`overflow-x-auto text-slate-100 ${formulaTextClass}`}>
+                <MathFormula
+                  tex={`\\vec{u}\\cdot\\vec{v} = (${formatLatexNumber(u[0], 1)})(${formatLatexNumber(v[0], 1)}) + (${formatLatexNumber(u[1], 1)})(${formatLatexNumber(v[1], 1)}) + (${formatLatexNumber(u[2], 1)})(${formatLatexNumber(v[2], 1)})`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <span className="text-slate-300 text-xs">
+                  <MathFormula
+                    tex={`\\|\\vec{u}\\|=${formatLatexNumber(dotRes.normU, 2)}\\;,\\;\\|\\vec{v}\\|=${formatLatexNumber(dotRes.normV, 2)}`}
+                  />
                 </span>
                 <span
-                  className={`text-sm font-extrabold ${
+                  className={`font-extrabold ${boardMode ? "text-base" : "text-sm"} ${
                     dotRes.isOrthogonal
                       ? "text-emerald-400"
                       : dotRes.dot > 0
@@ -239,25 +353,28 @@ export const AnalyticalInspector: React.FC = () => {
                       : "text-orange-400"
                   }`}
                 >
-                  u⃗·v⃗ = {roundTo(dotRes.dot, 2)}
+                  <MathFormula tex={`\\vec{u}\\cdot\\vec{v} = ${formatLatexNumber(dotRes.dot, 2)}`} />
                 </span>
               </div>
             </div>
 
             <VecSliderGroup
-              label="Vecteur v⃗ (manipulable)"
+              labelTex="\vec{v}"
+              subLabel="(manipulable)"
               value={v}
               onChange={setV}
               step={step}
               highlighted={lastModifiedField === "v"}
+              boardMode={boardMode}
             />
             {freeMode && (
               <VecSliderGroup
-                label="Vecteur u⃗"
+                labelTex="\vec{u}"
                 value={u}
                 onChange={setU}
                 step={step}
                 highlighted={lastModifiedField === "u"}
+                boardMode={boardMode}
               />
             )}
           </div>
@@ -266,50 +383,56 @@ export const AnalyticalInspector: React.FC = () => {
         {/* MISSION 2 ANALYTICS */}
         {(currentMission === 2 || freeMode) && (
           <div className="space-y-2.5">
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/25 p-2.5 space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
-                Plan (P) & Distance d(A, (P))
+            <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-3 space-y-2">
+              <div className="text-[11px] uppercase tracking-wider text-sky-300 font-bold">
+                Plan cartésien et distance
               </div>
-              <p className="font-mono text-xs font-bold text-white">
-                (P) : {formatPlaneEquation(plane)}
-              </p>
-              <p className="font-mono text-[10px] text-emerald-300">
-                Projeté H = {formatVec3(distAPlane.footH, 2)}
-              </p>
-              <div className="flex items-center justify-between pt-1 border-t border-white/10 font-mono">
-                <span className="text-[10px] text-slate-400">
-                  ‖n⃗‖ = {roundTo(distAPlane.normalNorm, 2)}
+              <div className={`overflow-x-auto font-bold text-white ${formulaTextClass}`}>
+                <MathFormula tex={`(P) : ${formatPlaneEquationLatex(plane)}`} />
+              </div>
+              <div className="text-emerald-300 text-xs">
+                <MathFormula tex={`H\\,${formatVec3Latex(distAPlane.footH, 2)}`} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <span className="text-xs text-slate-300">
+                  <MathFormula tex={`\\|\\vec{n}\\| = ${formatLatexNumber(distAPlane.normalNorm, 2)}`} />
                 </span>
-                <span className="text-sm font-extrabold text-rose-300">
-                  d(A,(P)) = {roundTo(distAPlane.distance, 2)}
+                <span className={`font-extrabold text-rose-300 ${boardMode ? "text-base" : "text-sm"}`}>
+                  <MathFormula tex={`d(A,(P)) = ${formatLatexNumber(distAPlane.distance, 2)}`} />
                 </span>
               </div>
             </div>
 
             <VecSliderGroup
-              label="Vecteur normal n⃗(a, b, c)"
+              labelTex="\vec{n}"
+              subLabel="vecteur normal"
               value={n}
               onChange={setN}
               min={-3}
               max={3}
               step={step}
               highlighted={lastModifiedField === "n"}
+              boardMode={boardMode}
             />
             <ScalarSlider
-              label="Paramètre d du plan"
+              labelText="Paramètre du plan"
+              labelTex="d"
               value={planeD}
               min={-6}
               max={6}
               step={0.25}
               onChange={setPlaneD}
               highlighted={lastModifiedField === "planeD"}
+              boardMode={boardMode}
             />
             <VecSliderGroup
-              label="Point A(x_A, y_A, z_A)"
+              labelTex="A"
+              subLabel="point libre"
               value={pointA}
               onChange={setPointA}
               step={step}
               highlighted={lastModifiedField === "pointA"}
+              boardMode={boardMode}
             />
           </div>
         )}
@@ -317,68 +440,75 @@ export const AnalyticalInspector: React.FC = () => {
         {/* MISSION 3 ANALYTICS */}
         {currentMission === 3 && (
           <div className="space-y-2.5">
-            <div className="rounded-xl border border-violet-500/35 bg-violet-950/25 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-violet-300 font-bold">
-                <span>Droite (D) & Plan (P)</span>
-                <span className="text-cyan-300">u⃗·n⃗ = {roundTo(linePlane.dotUN, 2)}</span>
+            <div className="rounded-xl border border-violet-500/40 bg-violet-950/25 p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-violet-300 font-bold">
+                <span>Droite (D) et Plan (P)</span>
+                <span className="text-cyan-300">
+                  <MathFormula tex={`\\vec{u}\\cdot\\vec{n} = ${formatLatexNumber(linePlane.dotUN, 2)}`} />
+                </span>
               </div>
-              <div className="font-mono text-[10px] text-slate-200 space-y-0.5 bg-black/30 rounded-lg p-2">
-                <div>x = {roundTo(pointA[0], 1)} + ({roundTo(lineDir[0], 1)})t</div>
-                <div>y = {roundTo(pointA[1], 1)} + ({roundTo(lineDir[1], 1)})t</div>
-                <div>z = {roundTo(pointA[2], 1)} + ({roundTo(lineDir[2], 1)})t</div>
+              <div className={`overflow-x-auto rounded-lg bg-black/35 p-2 text-slate-100 ${formulaTextClass}`}>
+                <MathFormula tex={`(D) : ${formatParametricLineLatex(pointA, lineDir)}`} />
               </div>
-              <p className="font-mono text-[10px] text-sky-300">
-                (P) : {formatPlaneEquation(plane)}
-              </p>
-              <p className="font-mono text-[10px] text-cyan-200">
-                M(t) = {formatVec3(lineM, 2)}
-              </p>
-              <p className="font-mono text-[10px] font-bold text-rose-300">
-                {linePlane.relation === "intersect" && linePlane.point
-                  ? `Impact I (t=${roundTo(linePlane.t ?? 0, 2)}) = ${formatVec3(linePlane.point, 2)}`
-                  : linePlane.relation === "contained"
-                  ? "(D) ⊂ (P) : droite incluse dans le plan"
-                  : "(D) ∥ (P) : strictement parallèle (aucun impact)"}
-              </p>
+              <div className={`overflow-x-auto text-sky-300 ${formulaTextClass}`}>
+                <MathFormula tex={`(P) : ${formatPlaneEquationLatex(plane)}`} />
+              </div>
+              <div className="text-xs text-cyan-200">
+                <MathFormula tex={`M(${formatLatexNumber(lineT, 1)})\\,${formatVec3Latex(lineM, 2)}`} />
+              </div>
+              <div className="text-xs font-bold text-rose-300">
+                {linePlane.relation === "intersect" && linePlane.point ? (
+                  <MathFormula
+                    tex={`I = (D)\\cap(P)\\,${formatVec3Latex(linePlane.point, 2)}\\;(t=${formatLatexNumber(linePlane.t ?? 0, 2)})`}
+                  />
+                ) : linePlane.relation === "contained" ? (
+                  <MathFormula tex="(D) \subset (P)\;\text{(incluse dans le plan)}" />
+                ) : (
+                  <MathFormula tex="(D) \parallel (P)\;\text{et}\;(D)\cap(P)=\varnothing" />
+                )}
+              </div>
             </div>
 
-            {/* 3 Mission Steps Checklist */}
-            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-2.5 space-y-1.5 text-[11px]">
+            <div className={`rounded-xl border border-white/12 bg-slate-900/70 p-2.5 space-y-1.5 ${boardMode ? "text-xs" : "text-[11px]"}`}>
               {[
-                { ok: mission3Steps.parallel, label: "1. Rendre (D) ∥ (P)  (u⃗·n⃗ = 0)" },
-                { ok: mission3Steps.perpendicular, label: "2. Rendre (D) ⊥ (P)  (u⃗ ∥ n⃗)" },
-                { ok: mission3Steps.impact, label: "3. Poser M(t) sur I = (D)∩(P)" },
+                { ok: mission3Steps.parallel, tex: "1.\\;(D) \\parallel (P) \\iff \\vec{u}\\cdot\\vec{n} = 0" },
+                { ok: mission3Steps.perpendicular, tex: "2.\\;(D) \\perp (P) \\iff \\vec{u}\\wedge\\vec{n} = \\vec{0}" },
+                { ok: mission3Steps.impact, tex: "3.\\;\\text{Amener } M(t) \\text{ sur } I = (D)\\cap(P)" },
               ].map((item, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   {item.ok ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                   ) : (
-                    <Circle className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <Circle className="h-4 w-4 text-slate-500 shrink-0" />
                   )}
-                  <span className={item.ok ? "text-emerald-300 line-through opacity-85" : "text-slate-200"}>
-                    {item.label}
+                  <span className={item.ok ? "text-emerald-300" : "text-slate-200"}>
+                    <MathFormula tex={item.tex} />
                   </span>
                 </div>
               ))}
             </div>
 
             <ScalarSlider
-              label="Paramètre t ∈ [-5, 5]"
+              labelText="Paramètre"
+              labelTex="t \in [-5\,;\,5]"
               value={lineT}
               min={-5}
               max={5}
               step={0.1}
               onChange={setLineT}
               highlighted={lastModifiedField === "lineT"}
+              boardMode={boardMode}
             />
             <VecSliderGroup
-              label="Vecteur directeur u⃗(α, β, γ)"
+              labelTex="\vec{u}"
+              subLabel="vecteur directeur"
               value={lineDir}
               onChange={setLineDir}
               min={-3}
               max={3}
               step={step}
               highlighted={lastModifiedField === "lineDir"}
+              boardMode={boardMode}
             />
           </div>
         )}
@@ -386,45 +516,52 @@ export const AnalyticalInspector: React.FC = () => {
         {/* MISSION 4 ANALYTICS */}
         {currentMission === 4 && (
           <div className="space-y-2.5">
-            <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 p-2.5 space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">
-                Produit Vectoriel & Aires
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 space-y-2">
+              <div className="text-[11px] uppercase tracking-wider text-emerald-300 font-bold">
+                Produit vectoriel et aires
               </div>
-              <p className="font-mono text-[10px] text-sky-300">
-                AB⃗ = {formatVec3(vecSub(pointB, pointA), 1)} · AC⃗ = {formatVec3(vecSub(pointC, pointA), 1)}
-              </p>
-              <p className="font-mono text-xs font-bold text-emerald-300">
-                n⃗ = AB⃗ ∧ AC⃗ = {formatVec3(crossRes.cross, 2)}
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10 font-mono">
-                <div className="rounded-lg bg-black/35 p-1.5 text-center">
-                  <div className="text-[9px] text-slate-400">Parallélogramme</div>
-                  <div className="text-xs font-extrabold text-cyan-300">
-                    {roundTo(crossRes.parallelogramArea, 2)} u²
+              <div className="overflow-x-auto text-xs text-sky-300 space-y-1">
+                <div>
+                  <MathFormula tex={`\\overrightarrow{AB}\\,${formatVec3Latex(vecSub(pointB, pointA), 1)}`} />
+                </div>
+                <div>
+                  <MathFormula tex={`\\overrightarrow{AC}\\,${formatVec3Latex(vecSub(pointC, pointA), 1)}`} />
+                </div>
+              </div>
+              <div className={`overflow-x-auto font-bold text-emerald-300 ${formulaTextClass}`}>
+                <MathFormula tex={`\\overrightarrow{AB}\\wedge\\overrightarrow{AC}\\,${formatVec3Latex(crossRes.cross, 2)}`} />
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                <div className="rounded-lg bg-black/35 p-2 text-center">
+                  <div className="text-[10px] text-slate-400">Parallélogramme</div>
+                  <div className={`font-extrabold text-cyan-300 mt-0.5 ${boardMode ? "text-sm" : "text-xs"}`}>
+                    <MathFormula tex={`${formatLatexNumber(crossRes.parallelogramArea, 2)}\\;\\text{u}^2`} />
                   </div>
                 </div>
-                <div className="rounded-lg bg-black/35 p-1.5 text-center">
-                  <div className="text-[9px] text-slate-400">Triangle ABC</div>
-                  <div className="text-xs font-extrabold text-amber-300">
-                    {roundTo(crossRes.triangleArea, 2)} u²
+                <div className="rounded-lg bg-black/35 p-2 text-center">
+                  <div className="text-[10px] text-slate-400">Triangle ABC</div>
+                  <div className={`font-extrabold text-amber-300 mt-0.5 ${boardMode ? "text-sm" : "text-xs"}`}>
+                    <MathFormula tex={`${formatLatexNumber(crossRes.triangleArea, 2)}\\;\\text{u}^2`} />
                   </div>
                 </div>
               </div>
             </div>
 
             <VecSliderGroup
-              label="Point B"
+              labelTex="B"
               value={pointB}
               onChange={setPointB}
               step={step}
               highlighted={lastModifiedField === "pointB"}
+              boardMode={boardMode}
             />
             <VecSliderGroup
-              label="Point C"
+              labelTex="C"
               value={pointC}
               onChange={setPointC}
               step={step}
               highlighted={lastModifiedField === "pointC"}
+              boardMode={boardMode}
             />
           </div>
         )}
@@ -432,80 +569,101 @@ export const AnalyticalInspector: React.FC = () => {
         {/* MISSION 5 ANALYTICS */}
         {(currentMission === 5 || freeMode) && (
           <div className="space-y-2.5">
-            {/* Sphere-Plane section */}
-            <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-amber-300 font-bold">
-                <span>Sphère (S) ∩ Plan (P)</span>
+            <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-amber-300 font-bold">
+                <span>Sphère et Plan</span>
                 <span>
                   {spherePlane.relation === "tangent"
-                    ? "TANGENT (d = R)"
+                    ? "Tangent (d = R)"
                     : spherePlane.relation === "secant"
-                    ? "CERCLE (d < R)"
-                    : "DISJOINT (d > R)"}
+                    ? "Cercle (d < R)"
+                    : "Disjoint (d > R)"}
                 </span>
               </div>
-              <p className="font-mono text-[10px] text-slate-200">
-                (P) : {formatPlaneEquation(plane)}
-              </p>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-center pt-1">
-                <div className="rounded-lg bg-black/35 p-1">
-                  <div className="text-[9px] text-amber-300">d = ΩH</div>
-                  <div className="text-xs font-bold">{roundTo(spherePlane.distance, 2)}</div>
+              <div className={`overflow-x-auto text-slate-100 ${formulaTextClass}`}>
+                <MathFormula tex={`(S) : ${formatSphereEquationLatex(omega, sphereR)}`} />
+              </div>
+              <div className={`overflow-x-auto text-sky-300 ${formulaTextClass}`}>
+                <MathFormula tex={`(P) : ${formatPlaneEquationLatex(plane)}`} />
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center pt-1">
+                <div className="rounded-lg bg-black/40 p-1.5">
+                  <div className="text-[10px] text-amber-300">
+                    <MathFormula tex="d = \Omega H" />
+                  </div>
+                  <div className={`font-bold ${boardMode ? "text-sm" : "text-xs"}`}>
+                    <MathFormula tex={formatLatexNumber(spherePlane.distance, 2)} />
+                  </div>
                 </div>
-                <div className="rounded-lg bg-black/35 p-1">
-                  <div className="text-[9px] text-sky-300">R</div>
-                  <div className="text-xs font-bold">{roundTo(sphereR, 2)}</div>
+                <div className="rounded-lg bg-black/40 p-1.5">
+                  <div className="text-[10px] text-sky-300">
+                    <MathFormula tex="R" />
+                  </div>
+                  <div className={`font-bold ${boardMode ? "text-sm" : "text-xs"}`}>
+                    <MathFormula tex={formatLatexNumber(sphereR, 2)} />
+                  </div>
                 </div>
-                <div className="rounded-lg bg-black/35 p-1">
-                  <div className="text-[9px] text-emerald-300">r = √(R²-d²)</div>
-                  <div className="text-xs font-bold">
-                    {spherePlane.relation === "secant"
-                      ? roundTo(spherePlane.circleRadius, 2)
-                      : spherePlane.relation === "tangent"
-                      ? "0"
-                      : "∅"}
+                <div className="rounded-lg bg-black/40 p-1.5">
+                  <div className="text-[10px] text-emerald-300">
+                    <MathFormula tex="r" />
+                  </div>
+                  <div className={`font-bold ${boardMode ? "text-sm" : "text-xs"}`}>
+                    {spherePlane.relation === "secant" ? (
+                      <MathFormula tex={formatLatexNumber(spherePlane.circleRadius, 2)} />
+                    ) : spherePlane.relation === "tangent" ? (
+                      <MathFormula tex="0" />
+                    ) : (
+                      <MathFormula tex="\varnothing" />
+                    )}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Line-Sphere quadratic equation */}
-            <div className="rounded-xl border border-rose-500/35 bg-rose-950/20 p-2.5 space-y-1">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-rose-300 font-bold">
-                <span>Laser (D) ∩ Sphère (S)</span>
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/20 p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-rose-300 font-bold">
+                <span>Droite (D) et Sphère (S)</span>
                 <span>
-                  {lineSphere.discriminant > 0
-                    ? "Δ > 0 (2 pts)"
-                    : lineSphere.relation === "tangent"
-                    ? "Δ = 0 (1 pt)"
-                    : "Δ < 0 (0 pt)"}
+                  {lineSphere.discriminant > 0 ? (
+                    <MathFormula tex="\Delta > 0\;(2\text{ pts})" />
+                  ) : lineSphere.relation === "tangent" ? (
+                    <MathFormula tex="\Delta = 0\;(1\text{ pt})" />
+                  ) : (
+                    <MathFormula tex="\Delta < 0\;(\varnothing)" />
+                  )}
                 </span>
               </div>
-              <p className="font-mono text-[10px] text-slate-200">
-                {roundTo(lineSphere.A, 2)}t² + ({roundTo(lineSphere.B, 2)})t + ({roundTo(lineSphere.C, 2)}) = 0
-              </p>
-              <p className="font-mono text-xs font-bold text-rose-300">
-                Δ = {roundTo(lineSphere.discriminant, 2)}
-                {lineSphere.roots.length > 0 &&
-                  ` · t ∈ {${lineSphere.roots.map((r) => roundTo(r, 2)).join(" ; ")}}`}
-              </p>
+              <div className={`overflow-x-auto text-slate-200 ${formulaTextClass}`}>
+                <MathFormula
+                  tex={`${formatLatexNumber(lineSphere.A, 2)}t^2 + (${formatLatexNumber(lineSphere.B, 2)})t + (${formatLatexNumber(lineSphere.C, 2)}) = 0`}
+                />
+              </div>
+              <div className={`font-bold text-rose-300 ${formulaTextClass}`}>
+                <MathFormula
+                  tex={
+                    lineSphere.roots.length > 0
+                      ? `\\Delta = ${formatLatexNumber(lineSphere.discriminant, 2)}\\;\\cdot\\;t \\in \\{${lineSphere.roots.map((r) => formatLatexNumber(r, 2)).join("\\,;\\,")}\\}`
+                      : `\\Delta = ${formatLatexNumber(lineSphere.discriminant, 2)}`
+                  }
+                />
+              </div>
             </div>
 
             {currentMission === 5 && (
-              <div className="rounded-xl border border-white/10 bg-slate-900/60 p-2 space-y-1 text-[10px]">
+              <div className={`rounded-xl border border-white/12 bg-slate-900/70 p-2.5 space-y-1.5 ${boardMode ? "text-xs" : "text-[11px]"}`}>
                 {[
-                  { ok: mission5Steps.secant, label: "Section circulaire (d < R, triangle ΩHM)" },
-                  { ok: mission5Steps.tangent, label: "Tangence plan-sphère (d = R, halo doré)" },
-                  { ok: mission5Steps.lineImpact, label: "Impact laser droite-sphère (Δ ≥ 0)" },
+                  { ok: mission5Steps.secant, tex: "d < R \\implies \\text{cercle } (\\mathcal{C}),\\; r = \\sqrt{R^2 - d^2}" },
+                  { ok: mission5Steps.tangent, tex: "d = R \\implies (P)\\text{ tangent à }(S)\\text{ en }H" },
+                  { ok: mission5Steps.lineImpact, tex: "\\Delta \\ge 0 \\implies (D)\\cap(S) \\neq \\varnothing" },
                 ].map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
+                  <div key={idx} className="flex items-center gap-2">
                     {item.ok ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     ) : (
-                      <Circle className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      <Circle className="h-4 w-4 text-slate-500 shrink-0" />
                     )}
                     <span className={item.ok ? "text-emerald-300" : "text-slate-300"}>
-                      {item.label}
+                      <MathFormula tex={item.tex} />
                     </span>
                   </div>
                 ))}
@@ -513,31 +671,37 @@ export const AnalyticalInspector: React.FC = () => {
             )}
 
             <ScalarSlider
-              label="Position d du plan de coupe (P)"
+              labelText="Position du plan (P)"
+              labelTex="d"
               value={planeD}
               min={-6}
               max={4}
               step={0.1}
               onChange={setPlaneD}
               highlighted={lastModifiedField === "planeD"}
+              boardMode={boardMode}
             />
             <ScalarSlider
-              label="Rayon R de la sphère (S)"
+              labelText="Rayon de la sphère (S)"
+              labelTex="R"
               value={sphereR}
               min={0.8}
               max={4.0}
               step={0.1}
               onChange={setSphereR}
               highlighted={lastModifiedField === "sphereR"}
+              boardMode={boardMode}
             />
             <VecSliderGroup
-              label="Direction u⃗ du laser (D)"
+              labelTex="\vec{u}"
+              subLabel="direction de (D)"
               value={lineDir}
               onChange={setLineDir}
               min={-2}
               max={2}
               step={0.25}
               highlighted={lastModifiedField === "lineDir"}
+              boardMode={boardMode}
             />
           </div>
         )}

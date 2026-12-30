@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import {
-  formatVec3,
+  formatLatexNumber,
+  formatVec3Latex,
   linePointAt,
   mathToThree,
   norm,
@@ -9,7 +10,9 @@ import {
   vecAdd,
   vecScale,
 } from "../../engine/geometrySolver";
+import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 import { Vector3D } from "./Vector3D";
 
 interface ParametricLine3DProps {
@@ -31,6 +34,7 @@ export const ParametricLine3D: React.FC<ParametricLine3DProps> = ({
   showMobilePoint = true,
   showDirectionVector = true,
 }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
   const valid = norm(dirU) > 1e-5;
 
   const geometry = useMemo(() => {
@@ -74,7 +78,7 @@ export const ParametricLine3D: React.FC<ParametricLine3DProps> = ({
           origin={originA}
           vector={dirU}
           color="#c084fc"
-          label="u⃗"
+          labelTex="\vec{u}"
           radius={0.048}
           emissiveIntensity={0.45}
         />
@@ -107,9 +111,15 @@ export const ParametricLine3D: React.FC<ParametricLine3DProps> = ({
             <sphereGeometry args={[0.26, 16, 16]} />
             <meshBasicMaterial color="#22d3ee" transparent opacity={0.22} />
           </mesh>
-          <Html position={[0, 0.36, 0]} center style={{ pointerEvents: "none" }}>
-            <div className="select-none whitespace-nowrap rounded-md bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-300 border border-cyan-400/45">
-              M(t={t.toFixed(1)}) {formatVec3(geometry.mMath, 1)}
+          <Html position={[0, 0.38, 0]} center style={{ pointerEvents: "none" }}>
+            <div
+              className={`select-none whitespace-nowrap rounded-md bg-slate-950/92 font-bold text-cyan-300 border border-cyan-400/50 ${
+                boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]"
+              }`}
+            >
+              <MathFormula
+                tex={`M(${formatLatexNumber(t, 1)})\\,${formatVec3Latex(geometry.mMath, 1)}`}
+              />
             </div>
           </Html>
         </group>
@@ -126,9 +136,13 @@ export const ParametricLine3D: React.FC<ParametricLine3DProps> = ({
               emissiveIntensity={1.2}
             />
           </mesh>
-          <Html position={[0, -0.38, 0]} center style={{ pointerEvents: "none" }}>
-            <div className="select-none whitespace-nowrap rounded-md bg-rose-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-200 border border-rose-400/50">
-              I = (D)∩(P) {formatVec3(impactPoint, 1)}
+          <Html position={[0, -0.4, 0]} center style={{ pointerEvents: "none" }}>
+            <div
+              className={`select-none whitespace-nowrap rounded-md bg-rose-950/92 font-bold text-rose-200 border border-rose-400/55 ${
+                boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]"
+              }`}
+            >
+              <MathFormula tex={`I = (D)\\cap(P)\\,${formatVec3Latex(impactPoint, 1)}`} />
             </div>
           </Html>
         </group>

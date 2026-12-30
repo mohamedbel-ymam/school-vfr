@@ -34,6 +34,7 @@ import { Card, CardContent } from "../ui/card";
 import { useAuth } from "../../context/AuthContext";
 import ElabApi from "../../services/api/ElabApi";
 import SimulatorViewport from "./simulators/SimulatorRegistry";
+import { MathFormula } from "./simulators/math/spatial3d/components/common/MathFormula";
 import { DashboardSkeleton, EmptyState } from "../dashboard/DashboardPrimitives";
 
 export default function ElabBenchPage({ mode = "sandbox" }) {
@@ -431,14 +432,20 @@ export default function ElabBenchPage({ mode = "sandbox" }) {
                     {experiment.description}
                   </p>
 
-                  {instructions.formula && (
-                    <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/8 px-3.5 py-2.5">
+                  {(instructions.formula_latex || instructions.formula) && (
+                    <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/8 px-3.5 py-2.5 overflow-x-auto">
                       <p className="text-[10px] uppercase tracking-wider font-semibold text-indigo-600 dark:text-indigo-300">
                         Relation clé
                       </p>
-                      <p className="font-mono text-sm font-bold text-foreground mt-0.5">
-                        {instructions.formula}
-                      </p>
+                      {instructions.formula_latex ? (
+                        <div className="text-sm font-semibold text-foreground mt-1">
+                          <MathFormula tex={instructions.formula_latex} />
+                        </div>
+                      ) : (
+                        <p className="font-mono text-sm font-bold text-foreground mt-0.5">
+                          {instructions.formula}
+                        </p>
+                      )}
                     </div>
                   )}
 

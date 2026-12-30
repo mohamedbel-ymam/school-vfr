@@ -2,14 +2,16 @@ import React, { useMemo } from "react";
 import * as THREE from "three";
 import { Html } from "@react-three/drei";
 import { mathToThree, norm, vecAdd, vecScale, vecSub } from "../../engine/geometrySolver";
+import { useLabStore } from "../../store/useLabStore";
 import type { Vec3 } from "../../types/lab";
+import { MathFormula } from "../common/MathFormula";
 
 interface Vector3DProps {
   origin?: Vec3;
   vector?: Vec3;
   to?: Vec3;
   color: string;
-  label?: string;
+  labelTex?: string;
   radius?: number;
   emissiveIntensity?: number;
   opacity?: number;
@@ -21,12 +23,13 @@ export const Vector3D: React.FC<Vector3DProps> = ({
   vector,
   to,
   color,
-  label,
+  labelTex,
   radius = 0.05,
   emissiveIntensity = 0.35,
   opacity = 1,
   showLabel = true,
 }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
   const mathDir = useMemo<Vec3>(() => {
     if (vector) return vector;
     if (to) return vecSub(to, origin);
@@ -110,17 +113,19 @@ export const Vector3D: React.FC<Vector3DProps> = ({
         />
       </mesh>
 
-      {showLabel && label && (
+      {showLabel && labelTex && (
         <Html
           position={transform.labelThree}
           center
           style={{ pointerEvents: "none" }}
         >
           <span
-            className="select-none whitespace-nowrap rounded-md bg-slate-950/85 px-1.5 py-0.5 font-mono text-[11px] font-bold shadow-sm border"
+            className={`select-none whitespace-nowrap rounded-md bg-slate-950/90 font-bold shadow-sm border ${
+              boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[11px]"
+            }`}
             style={{ color, borderColor: `${color}66` }}
           >
-            {label}
+            <MathFormula tex={labelTex} />
           </span>
         </Html>
       )}

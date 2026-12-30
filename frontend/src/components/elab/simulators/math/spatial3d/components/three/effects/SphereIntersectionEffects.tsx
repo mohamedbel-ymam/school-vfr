@@ -3,19 +3,20 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Html, Line } from "@react-three/drei";
 import {
-  formatVec3,
+  formatLatexNumber,
+  formatVec3Latex,
   intersectLineSphere,
   intersectSpherePlane,
   mathToThree,
   normalize,
   planeFromNormalAndD,
-  roundTo,
   vecAdd,
   vecScale,
   vecSub,
 } from "../../../engine/geometrySolver";
 import { useLabStore } from "../../../store/useLabStore";
 import type { PlaneEquation, Vec3 } from "../../../types/lab";
+import { MathFormula } from "../../common/MathFormula";
 
 interface SphereIntersectionEffectsProps {
   omega: Vec3;
@@ -34,6 +35,8 @@ export const SphereIntersectionEffects: React.FC<SphereIntersectionEffectsProps>
   lineOrigin,
   lineDir,
 }) => {
+  const boardMode = useLabStore((s) => s.boardMode);
+  const badgeSize = boardMode ? "px-2 py-1 text-xs sm:text-sm" : "px-1.5 py-0.5 text-[10px]";
   const haloRef = useRef<THREE.Mesh>(null);
   const sparksRef = useRef<THREE.Points>(null);
 
@@ -172,8 +175,8 @@ export const SphereIntersectionEffects: React.FC<SphereIntersectionEffectsProps>
           </mesh>
           <Line points={[omegaT, hT]} color="#facc15" lineWidth={2.5} />
           <Html position={[0, 0.44, 0]} center style={{ pointerEvents: "none" }}>
-            <span className="select-none whitespace-nowrap rounded-md bg-amber-950/95 px-2 py-0.5 font-mono text-[10px] font-extrabold text-amber-300 border border-amber-400/60 shadow-lg">
-              Tangence · H {formatVec3(sp.circleCenterH, 1)} (d = R)
+            <span className={`select-none whitespace-nowrap rounded-md bg-amber-950/95 font-extrabold text-amber-300 border border-amber-400/60 shadow-lg ${badgeSize}`}>
+              <MathFormula tex={`\\text{Tangence}\\;H\\,${formatVec3Latex(sp.circleCenterH, 1)}\\;(d = R)`} />
             </span>
           </Html>
         </group>
@@ -215,19 +218,19 @@ export const SphereIntersectionEffects: React.FC<SphereIntersectionEffectsProps>
           {/* Labels for d, r, R */}
           {sp.distance > 0.25 && (
             <Html position={midD} center style={{ pointerEvents: "none" }}>
-              <span className="select-none rounded bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300 border border-amber-400/40">
-                d={roundTo(sp.distance, 2)}
+              <span className={`select-none rounded bg-slate-950/92 font-bold text-amber-300 border border-amber-400/45 ${badgeSize}`}>
+                <MathFormula tex={`d=${formatLatexNumber(sp.distance, 2)}`} />
               </span>
             </Html>
           )}
           <Html position={midR} center style={{ pointerEvents: "none" }}>
-            <span className="select-none rounded bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300 border border-emerald-400/40">
-              r={roundTo(sp.circleRadius, 2)}
+            <span className={`select-none rounded bg-slate-950/92 font-bold text-emerald-300 border border-emerald-400/45 ${badgeSize}`}>
+              <MathFormula tex={`r=${formatLatexNumber(sp.circleRadius, 2)}`} />
             </span>
           </Html>
           <Html position={midHyp} center style={{ pointerEvents: "none" }}>
-            <span className="select-none rounded bg-slate-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-300 border border-sky-400/40">
-              R={roundTo(sp.radiusR, 2)}
+            <span className={`select-none rounded bg-slate-950/92 font-bold text-sky-300 border border-sky-400/45 ${badgeSize}`}>
+              <MathFormula tex={`R=${formatLatexNumber(sp.radiusR, 2)}`} />
             </span>
           </Html>
         </group>
@@ -244,9 +247,9 @@ export const SphereIntersectionEffects: React.FC<SphereIntersectionEffectsProps>
               emissiveIntensity={1.8}
             />
           </mesh>
-          <Html position={[0, -0.32, 0]} center style={{ pointerEvents: "none" }}>
-            <span className="select-none whitespace-nowrap rounded bg-rose-950/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-200 border border-rose-400/50">
-              P{idx + 1} {formatVec3(pt, 1)}
+          <Html position={[0, -0.34, 0]} center style={{ pointerEvents: "none" }}>
+            <span className={`select-none whitespace-nowrap rounded bg-rose-950/92 font-bold text-rose-200 border border-rose-400/55 ${badgeSize}`}>
+              <MathFormula tex={`P_${idx + 1}\\,${formatVec3Latex(pt, 1)}`} />
             </span>
           </Html>
         </group>
