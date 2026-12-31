@@ -565,6 +565,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::patch('students/{student}/restriction',     [AcademyTeacherController::class, 'toggleStudentRestriction']);
             Route::post('students/{student}/fraud-penalty',    [AcademyTeacherController::class, 'applyFraudPenalty']);
             Route::get('students/{student}/penalties',         [AcademyTeacherController::class, 'studentPenalties']);
+            Route::post('students/{student}/reset-negative-xp',[AcademyTeacherController::class, 'resetStudentNegativeXp']);
+            Route::get('penalties',                            [AcademyTeacherController::class, 'listAllPenalties']);
             Route::delete('penalties/{penalty}',               [AcademyTeacherController::class, 'revokeFraudPenalty']);
 
             // Phase 2 : Mode Séance en classe (Projecteur Énigme/Podium, Support Prof 15m, File de validation)

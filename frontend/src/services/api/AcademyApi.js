@@ -38,8 +38,12 @@ export const academyApi = {
     axiosClient.post(`/academy/teacher/students/${studentId}/fraud-penalty`, payload),
   getStudentPenalties: (studentId) =>
     axiosClient.get(`/academy/teacher/students/${studentId}/penalties`),
+  listAllPenalties: (params = {}) =>
+    axiosClient.get("/academy/teacher/penalties", { params }),
   revokeFraudPenalty: (penaltyId) =>
     axiosClient.delete(`/academy/teacher/penalties/${penaltyId}`),
+  resetStudentNegativeXp: (studentId) =>
+    axiosClient.post(`/academy/teacher/students/${studentId}/reset-negative-xp`),
 
   // -------- Teacher Live Mode (Phase 2) --------
   getLiveSession: (sessionId, params = {}) =>

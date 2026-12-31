@@ -403,4 +403,96 @@ class AcademyCooldownFraudDocsTest extends TestCase
         $this->assertSame(40, (int) $this->student->fresh()->academy_xp_points);
         $this->assertSame(0, AcademyXpPenalty::where('student_id', $this->student->id)->count());
     }
+
+    public function test_teacher_frauds_center_surfaces_penalties_even_after_resubmit_and_restores_xp_or_negative_balance(): void
+    {
+        $this->student->forceFill(['academy_xp_points' => 20])->save();
+
+        // 1. Student submits a 50 XP task
+        $this->actingAs($this->student)
+            ->postJson("/api/academy/student/tasks/{$this->task->id}/submit", [
+                'submission_text' => '<a href="https://example.com">Copie</a>',
+            ])
+            ->assertOk();
+
+        $submission = AcademyTaskSubmission::where('academy_task_id', $this->task->id)
+            ->where('student_id', $this->student->id)
+            ->firstOrFail();
+
+        // 2. Teacher flags fraud (-100 XP -> balance becomes -80 XP)
+        $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/submissions/{$submission->id}/review", [
+                'decision' => 'fraud',
+                'feedback' => 'Code copié.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.student_xp', -80);
+
+        // 3. Student waits cooldown, resubmits, and teacher validates the resubmission (+50 XP -> balance -30 XP).
+        //    Previously, this made the fraud disappear from Live Mode while the -100 XP penalty remained!
+        $this->travel(305)->seconds();
+
+        $this->actingAs($this->student)
+            ->postJson("/api/academy/student/tasks/{$this->task->id}/submit", [
+                'submission_text' => '<a href="https://takwaetablissement.com">Mon propre code</a>',
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/submissions/{$submission->id}/review", [
+                'decision' => 'validate',
+                'feedback' => 'Bien refait.',
+            ])
+            ->assertOk();
+
+        $this->assertSame(-30, (int) $this->student->fresh()->academy_xp_points);
+
+        // 4. Dedicated Teacher Frauds Center STILL lists the active penalty AND flags the negative XP balance
+        $listRes = $this->actingAs($this->teacher)
+            ->getJson('/api/academy/teacher/penalties')
+            ->assertOk()
+            ->assertJsonPath('summary.active_penalties_count', 1)
+            ->assertJsonPath('summary.total_xp_deducted', 100)
+            ->assertJsonPath('summary.affected_students_count', 1)
+            ->assertJsonPath('summary.negative_balance_count', 1)
+            ->assertJsonPath('penalties.0.student_id', $this->student->id)
+            ->assertJsonPath('penalties.0.penalty_xp', 100)
+            ->assertJsonPath('penalties.0.student_xp', -30)
+            ->assertJsonPath('negative_balance_students.0.student_id', $this->student->id);
+
+        $penaltyId = (int) $listRes->json('penalties.0.id');
+
+        // 5. Teacher lifts the fraud from the dedicated space -> +100 XP refunded (-30 + 100 = +70 XP)
+        $this->actingAs($this->teacher)
+            ->deleteJson("/api/academy/teacher/penalties/{$penaltyId}")
+            ->assertOk()
+            ->assertJsonPath('data.refunded_xp', 100)
+            ->assertJsonPath('data.academy_xp_points', 70);
+
+        $this->assertSame(70, (int) $this->student->fresh()->academy_xp_points);
+
+        // Frauds Center is now completely clean
+        $this->actingAs($this->teacher)
+            ->getJson('/api/academy/teacher/penalties')
+            ->assertOk()
+            ->assertJsonPath('summary.active_penalties_count', 0)
+            ->assertJsonPath('summary.negative_balance_count', 0);
+
+        // 6. Rescue tool: if a student still has a negative balance (e.g. legacy deduction), teacher can reset it cleanly to 0 XP
+        $this->student->forceFill(['academy_xp_points' => -45])->save();
+
+        $this->actingAs($this->teacher)
+            ->getJson('/api/academy/teacher/penalties')
+            ->assertOk()
+            ->assertJsonPath('summary.negative_balance_count', 1)
+            ->assertJsonPath('negative_balance_students.0.student_xp', -45);
+
+        $this->actingAs($this->teacher)
+            ->postJson("/api/academy/teacher/students/{$this->student->id}/reset-negative-xp")
+            ->assertOk()
+            ->assertJsonPath('data.restored_xp', 45)
+            ->assertJsonPath('data.academy_xp_points', 0);
+
+        $this->assertSame(0, (int) $this->student->fresh()->academy_xp_points);
+    }
 }

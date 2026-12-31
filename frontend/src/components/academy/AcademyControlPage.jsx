@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   Presentation,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -30,6 +31,7 @@ import AcademyTaskEditorModal from "./AcademyTaskEditorModal";
 import AcademySessionEditorModal from "./AcademySessionEditorModal";
 import AcademyStudentDrawer from "./AcademyStudentDrawer";
 import AcademyLeaderboardSection from "./AcademyLeaderboardSection";
+import AcademyFraudsSection from "./AcademyFraudsSection";
 import SessionLockSwitch from "./teacher/SessionLockSwitch";
 import StudentQuickPanel from "./teacher/StudentQuickPanel";
 import InformatiqueAccessManagerModal from "../informatique/InformatiqueAccessManagerModal";
@@ -42,14 +44,17 @@ export default function AcademyControlPage() {
     ? "/enseignant/academie"
     : "/admin/academie";
 
-  const [pageSection, setPageSection] = useState(
-    searchParams.get("tab") === "classements" ? "classements" : "control"
-  );
+  const [pageSection, setPageSection] = useState(() => {
+    const t = searchParams.get("tab");
+    if (t === "classements") return "classements";
+    if (t === "fraudes") return "fraudes";
+    return "control";
+  });
 
   const switchSection = (next) => {
     setPageSection(next);
     const params = new URLSearchParams(searchParams);
-    if (next === "classements") params.set("tab", "classements");
+    if (next === "classements" || next === "fraudes") params.set("tab", next);
     else params.delete("tab");
     setSearchParams(params, { replace: true });
   };
@@ -358,6 +363,18 @@ export default function AcademyControlPage() {
             <Trophy className="h-4 w-4" />
             Classements (Groupes · Classes · Étudiants)
           </button>
+          <button
+            type="button"
+            onClick={() => switchSection("fraudes")}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition-all cursor-pointer ${
+              pageSection === "fraudes"
+                ? "bg-red-500 text-white shadow-sm"
+                : "bg-white/10 text-red-200 hover:bg-white/15"
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4" />
+            Fraudes & Pénalités (Lever / Solde XP)
+          </button>
         </div>
       </div>
 
@@ -366,6 +383,17 @@ export default function AcademyControlPage() {
         <AcademyLeaderboardSection
           defaultDegreeId={selectedDegreeId}
           defaultGroupId={selectedGroupId}
+        />
+      )}
+
+      {/* SECTION FRAUDES & PÉNALITÉS (ESPACE DÉDIÉ POUR LEVER LES FRAUDES & RESTAURER L'XP) */}
+      {pageSection === "fraudes" && (
+        <AcademyFraudsSection
+          degrees={degrees}
+          groups={groups}
+          defaultDegreeId={selectedDegreeId}
+          defaultGroupId={selectedGroupId}
+          onChanged={() => loadMatrix(true)}
         />
       )}
 

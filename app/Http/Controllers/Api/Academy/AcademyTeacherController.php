@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Academy;
 use App\Http\Controllers\Controller;
 use App\Models\AcademySession;
 use App\Models\AcademySessionTask;
+use App\Models\AcademyTaskSubmission;
 use App\Models\AcademyTrack;
 use App\Models\AcademyXpPenalty;
 use App\Models\Degree;
@@ -447,6 +448,195 @@ class AcademyTeacherController extends Controller
     }
 
     /**
+     * Central Teacher Frauds & Penalties Center:
+     * Lists ALL active fraud penalties across all students (even after a task was resubmitted/validated),
+     * plus any orphan fraud-flagged submissions and any students still at negative XP.
+     */
+    public function listAllPenalties(Request $request): JsonResponse
+    {
+        $degreeId = $request->filled('degree_id') ? (int) $request->query('degree_id') : null;
+        $groupId  = $request->filled('group_id') ? (int) $request->query('group_id') : null;
+        $search   = trim((string) $request->query('search', ''));
+
+        $studentFilter = function ($q) use ($degreeId, $groupId, $search) {
+            if ($degreeId) {
+                $q->where('degree_id', $degreeId);
+            }
+            if ($groupId) {
+                $q->where(function ($gq) use ($groupId) {
+                    $gq->where('group_id', $groupId)
+                        ->orWhereHas('groups', fn ($g) => $g->where('groups.id', $groupId));
+                });
+            }
+            if ($search !== '') {
+                $like = '%' . addcslashes($search, '%_\\') . '%';
+                $q->where(function ($sq) use ($like) {
+                    $sq->where('firstname', 'like', $like)
+                        ->orWhere('lastname', 'like', $like)
+                        ->orWhere('email', 'like', $like);
+                });
+            }
+        };
+
+        $penaltiesQuery = AcademyXpPenalty::query()
+            ->with([
+                'student:id,firstname,lastname,email,degree_id,group_id,academy_xp_points',
+                'student.degree:id,name',
+                'student.groups:id,name',
+                'teacher:id,firstname,lastname',
+                'task:id,academy_session_id,title',
+                'task.session:id,title',
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($degreeId || $groupId) {
+            $penaltiesQuery->whereHas('student', function ($q) use ($degreeId, $groupId) {
+                if ($degreeId) {
+                    $q->where('degree_id', $degreeId);
+                }
+                if ($groupId) {
+                    $q->where(function ($gq) use ($groupId) {
+                        $gq->where('group_id', $groupId)
+                            ->orWhereHas('groups', fn ($g) => $g->where('groups.id', $groupId));
+                    });
+                }
+            });
+        }
+
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $penaltiesQuery->where(function ($q) use ($like) {
+                $q->where('reason', 'like', $like)
+                    ->orWhereHas('student', function ($sq) use ($like) {
+                        $sq->where('firstname', 'like', $like)
+                            ->orWhere('lastname', 'like', $like)
+                            ->orWhere('email', 'like', $like);
+                    });
+            });
+        }
+
+        $penaltiesCollection = $penaltiesQuery->get();
+        $linkedSubmissionIds = $penaltiesCollection
+            ->pluck('academy_task_submission_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->all();
+
+        $penalties = $penaltiesCollection->map(function (AcademyXpPenalty $p) {
+            $st = $p->student;
+            $groupName = $st?->groups?->firstWhere('id', $st->group_id)?->name
+                ?? $st?->groups?->first()?->name;
+
+            return [
+                'id'            => $p->id,
+                'student_id'    => $p->student_id,
+                'student_name'  => $st ? trim("{$st->firstname} {$st->lastname}") : "Élève #{$p->student_id}",
+                'student_email' => $st?->email,
+                'student_xp'    => (int) ($st?->academy_xp_points ?? 0),
+                'degree_name'   => $st?->degree?->name,
+                'group_name'    => $groupName,
+                'base_xp'       => (int) $p->base_xp,
+                'penalty_xp'    => (int) $p->penalty_xp,
+                'reason'        => $p->reason,
+                'task_title'    => $p->task?->title,
+                'session_title' => $p->task?->session?->title,
+                'submission_id' => $p->academy_task_submission_id,
+                'teacher_name'  => $p->teacher ? trim("{$p->teacher->firstname} {$p->teacher->lastname}") : 'Professeur',
+                'created_at'    => optional($p->created_at)->toIso8601String(),
+            ];
+        })->values();
+
+        // Surface any fraud-flagged submission that has no matching AcademyXpPenalty row
+        $orphanQuery = AcademyTaskSubmission::query()
+            ->where(function ($q) {
+                $q->where('is_fraud', true)->orWhere('fraud_penalty_xp', '>', 0);
+            })
+            ->when(!empty($linkedSubmissionIds), fn ($q) => $q->whereNotIn('id', $linkedSubmissionIds))
+            ->with([
+                'student:id,firstname,lastname,email,degree_id,group_id,academy_xp_points',
+                'student.degree:id,name',
+                'student.groups:id,name',
+                'task:id,academy_session_id,title',
+                'task.session:id,title',
+            ])
+            ->orderByDesc('reviewed_at');
+
+        if ($degreeId || $groupId || $search !== '') {
+            $orphanQuery->whereHas('student', $studentFilter);
+        }
+
+        $orphanSubmissions = $orphanQuery->get()->map(function (AcademyTaskSubmission $sub) {
+            $st = $sub->student;
+            $groupName = $st?->groups?->firstWhere('id', $st->group_id)?->name
+                ?? $st?->groups?->first()?->name;
+
+            return [
+                'id'               => $sub->id,
+                'student_id'       => $sub->student_id,
+                'student_name'     => $st ? trim("{$st->firstname} {$st->lastname}") : "Élève #{$sub->student_id}",
+                'student_email'    => $st?->email,
+                'student_xp'       => (int) ($st?->academy_xp_points ?? 0),
+                'degree_name'      => $st?->degree?->name,
+                'group_name'       => $groupName,
+                'fraud_penalty_xp' => (int) ($sub->fraud_penalty_xp ?? 0),
+                'reason'           => $sub->teacher_feedback ?: 'Fraude signalée sur soumission',
+                'task_title'       => $sub->task?->title,
+                'session_title'    => $sub->task?->session?->title,
+                'reviewed_at'      => optional($sub->reviewed_at)->toIso8601String(),
+            ];
+        })->values();
+
+        // List any students whose XP balance is currently negative (rescue tool)
+        $negQuery = User::query()
+            ->where('academy_xp_points', '<', 0)
+            ->where(function ($q) {
+                $q->where('role', 'student')
+                    ->orWhereHas('roles', fn ($rq) => $rq->where('name', 'student'));
+            })
+            ->with(['degree:id,name', 'groups:id,name'])
+            ->orderBy('academy_xp_points');
+
+        if ($degreeId || $groupId || $search !== '') {
+            $studentFilter($negQuery);
+        }
+
+        $negativeStudents = $negQuery->get()->map(function (User $st) use ($penaltiesCollection) {
+            $groupName = $st->groups?->firstWhere('id', $st->group_id)?->name
+                ?? $st->groups?->first()?->name;
+            $activeCount = $penaltiesCollection->where('student_id', $st->id)->count();
+
+            return [
+                'student_id'             => $st->id,
+                'student_name'           => trim("{$st->firstname} {$st->lastname}"),
+                'student_email'          => $st->email,
+                'student_xp'             => (int) $st->academy_xp_points,
+                'degree_name'            => $st->degree?->name,
+                'group_name'             => $groupName,
+                'active_penalties_count' => $activeCount,
+            ];
+        })->values();
+
+        $affectedIds = $penalties->pluck('student_id')
+            ->merge($orphanSubmissions->pluck('student_id'))
+            ->unique()
+            ->count();
+
+        return response()->json([
+            'summary' => [
+                'active_penalties_count'  => $penalties->count() + $orphanSubmissions->count(),
+                'total_xp_deducted'       => (int) $penalties->sum('penalty_xp') + (int) $orphanSubmissions->sum('fraud_penalty_xp'),
+                'affected_students_count' => $affectedIds,
+                'negative_balance_count'  => $negativeStudents->count(),
+            ],
+            'penalties'                 => $penalties,
+            'orphan_fraud_submissions'  => $orphanSubmissions,
+            'negative_balance_students' => $negativeStudents,
+        ]);
+    }
+
+    /**
      * Teacher lifts / revokes a previously recorded fraud penalty and refunds the student's XP.
      */
     public function revokeFraudPenalty(Request $request, AcademyXpPenalty $penalty): JsonResponse
@@ -456,6 +646,21 @@ class AcademyTeacherController extends Controller
 
         return response()->json([
             'message' => "Fraude levée pour {$studentName} : +{$result['refunded_xp']} XP restitués. Nouveau solde : {$result['academy_xp_points']} XP.",
+            'data'    => $result,
+        ]);
+    }
+
+    /**
+     * Teacher rescue action: restore a negative XP balance back to 0 XP.
+     */
+    public function resetStudentNegativeXp(User $student): JsonResponse
+    {
+        $result = $this->gamification->resetNegativeXpBalance($student);
+
+        return response()->json([
+            'message' => $result['restored_xp'] > 0
+                ? "Solde XP de {$student->full_name} rétabli à 0 XP (+{$result['restored_xp']} XP)."
+                : "Le solde de {$student->full_name} est déjà positif ou nul ({$result['academy_xp_points']} XP).",
             'data'    => $result,
         ]);
     }

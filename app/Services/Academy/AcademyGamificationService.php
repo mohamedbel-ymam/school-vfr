@@ -513,7 +513,25 @@ class AcademyGamificationService
                     ->lockForUpdate()
                     ->first();
 
-                if ($submission && $submission->is_fraud) {
+                if ($submission && ($submission->is_fraud || (int) $submission->fraud_penalty_xp > 0)) {
+                    $submission->update([
+                        'is_fraud'              => false,
+                        'fraud_penalty_xp'      => 0,
+                        'resubmit_available_at' => null,
+                        'teacher_feedback'      => 'Sanction de fraude levée par le professeur.',
+                    ]);
+                }
+            } elseif ($lockedPenalty->academy_session_task_id) {
+                $submission = AcademyTaskSubmission::query()
+                    ->where('academy_task_id', $lockedPenalty->academy_session_task_id)
+                    ->where('student_id', $lockedStudent->id)
+                    ->where(function ($q) {
+                        $q->where('is_fraud', true)->orWhere('fraud_penalty_xp', '>', 0);
+                    })
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($submission) {
                     $submission->update([
                         'is_fraud'              => false,
                         'fraud_penalty_xp'      => 0,
@@ -532,6 +550,36 @@ class AcademyGamificationService
                 'refunded_xp'        => $refundXp,
                 'academy_xp_points'  => (int) $lockedStudent->academy_xp_points,
                 'level_stats'        => $this->levelStats((int) $lockedStudent->academy_xp_points),
+            ];
+        });
+    }
+
+    /**
+     * Rescue action: restore a negative XP balance back to 0 (atomic, locked).
+     *
+     * @return array<string, mixed>
+     */
+    public function resetNegativeXpBalance(User $student): array
+    {
+        return DB::transaction(function () use ($student) {
+            /** @var User $lockedStudent */
+            $lockedStudent = User::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
+
+            $previousXp = (int) $lockedStudent->academy_xp_points;
+            $restoredXp = $previousXp < 0 ? abs($previousXp) : 0;
+
+            if ($previousXp < 0) {
+                $lockedStudent->academy_xp_points = 0;
+                $lockedStudent->save();
+                $lockedStudent->refresh();
+            }
+
+            return [
+                'student_id'        => $lockedStudent->id,
+                'previous_xp'       => $previousXp,
+                'restored_xp'       => $restoredXp,
+                'academy_xp_points' => (int) $lockedStudent->academy_xp_points,
+                'level_stats'       => $this->levelStats((int) $lockedStudent->academy_xp_points),
             ];
         });
     }
