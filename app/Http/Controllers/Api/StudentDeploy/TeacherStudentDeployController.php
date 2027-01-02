@@ -8,6 +8,7 @@ use App\Models\StudentDeployment;
 use App\Services\StudentDeploy\ProjectArchiveValidator;
 use App\Services\StudentDeploy\StudentDeployAiAuditService;
 use App\Services\StudentDeploy\StudentDeployPublisher;
+use App\Services\StudentDeploy\StudentDeploySecurityAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,6 +42,7 @@ class TeacherStudentDeployController extends Controller
         private readonly ProjectArchiveValidator $validator,
         private readonly StudentDeployPublisher $publisher,
         private readonly StudentDeployAiAuditService $aiAudit,
+        private readonly StudentDeploySecurityAuditService $securityAudit,
     ) {
     }
 
@@ -225,12 +227,34 @@ class TeacherStudentDeployController extends Controller
     }
 
     /**
+     * POST /api/teacher/student-projects/{deployment}/security-scan
+     * Dedicated 2-Layer Server & Infrastructure Security Audit (Code + Nginx/Docker + Gemini AppSec)
+     * with step-by-step teacher-to-student remediation guidance.
+     */
+    public function securityScan(StudentDeployment $deployment)
+    {
+        $report = $this->securityAudit->auditAndSave($deployment);
+
+        return response()->json([
+            'message' => $report['ai_used']
+                ? 'Audit Sécurité Serveur (Code + Nginx/Docker + IA Gemini) terminé.'
+                : 'Audit Sécurité Serveur (Scanner local + Infra Nginx/Docker) terminé.',
+            'report'  => $report,
+            'data'    => $deployment->fresh([
+                'student:id,firstname,lastname,email,degree_id,group_id',
+                'student.degree:id,name',
+                'reviewer:id,firstname,lastname',
+            ]),
+        ]);
+    }
+
+    /**
      * POST /api/teacher/student-projects/{deployment}/approve
      */
     public function approve(Request $request, StudentDeployment $deployment)
     {
         $data = $request->validate([
-            'review_feedback' => ['nullable', 'string', 'max:1000'],
+            'review_feedback' => ['nullable', 'string', 'max:4000'],
         ]);
 
         $deployment->reviewed_by = $request->user()->id;
@@ -261,7 +285,7 @@ class TeacherStudentDeployController extends Controller
     public function reject(Request $request, StudentDeployment $deployment)
     {
         $data = $request->validate([
-            'review_feedback' => ['required', 'string', 'min:3', 'max:1000'],
+            'review_feedback' => ['required', 'string', 'min:3', 'max:4000'],
         ]);
 
         $deployment->reviewed_by = $request->user()->id;
@@ -289,7 +313,7 @@ class TeacherStudentDeployController extends Controller
     public function suspend(Request $request, StudentDeployment $deployment)
     {
         $data = $request->validate([
-            'review_feedback' => ['nullable', 'string', 'max:1000'],
+            'review_feedback' => ['nullable', 'string', 'max:4000'],
         ]);
 
         $deployment->reviewed_by = $request->user()->id;

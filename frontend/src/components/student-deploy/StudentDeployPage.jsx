@@ -469,7 +469,7 @@ export default function StudentDeployPage() {
                         <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                         Actualiser
                       </Button>
-                      {deployEnabled && (
+                      {deployEnabled && deployment.status !== "published" && (
                         <Button
                           variant="destructive"
                           size="sm"
@@ -500,7 +500,7 @@ export default function StudentDeployPage() {
                         Commentaire du professeur
                         {deployment.reviewer ? ` (${deployment.reviewer.firstname} ${deployment.reviewer.lastname})` : ""}
                       </div>
-                      <div>{deployment.review_feedback}</div>
+                      <div className="whitespace-pre-line">{deployment.review_feedback}</div>
                     </div>
                   )}
 
@@ -548,7 +548,7 @@ export default function StudentDeployPage() {
               </Card>
             )}
 
-            {/* Deploy / Update Form OR Locked Notice */}
+            {/* Deploy / Update Form OR Locked Notice (Teacher Lock OR Already Published 1-Project Limit) */}
             {!deployEnabled ? (
               <Card className="rounded-2xl border-amber-500/40 bg-amber-500/5">
                 <CardContent className="p-8 text-center space-y-3">
@@ -560,6 +560,30 @@ export default function StudentDeployPage() {
                     Votre professeur d&apos;informatique a temporairement fermé l&apos;envoi de projets web.
                     Continuez à préparer votre code dans l&apos;Espace Informatique : le déploiement sera débloqué en séance.
                   </p>
+                </CardContent>
+              </Card>
+            ) : deployment?.status === "published" ? (
+              <Card className="rounded-2xl border-emerald-500/40 bg-emerald-500/5">
+                <CardContent className="p-8 text-center space-y-3">
+                  <div className="h-12 w-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 grid place-items-center mx-auto">
+                    <CheckCircle2 className="h-6 w-6" />
+                  </div>
+                  <h2 className="text-lg font-bold">
+                    Projet déjà publié en ligne (1 seul projet autorisé par élève)
+                  </h2>
+                  <p className="text-sm text-muted-foreground max-w-lg mx-auto">
+                    Votre projet <strong>« {deployment.title} »</strong> a été validé et déployé avec succès sur{" "}
+                    <span className="font-mono text-indigo-600 dark:text-indigo-400">{deployment.live_url}</span>.
+                    Pour déployer un autre projet, demandez d&apos;abord à votre professeur d&apos;informatique de supprimer le projet actuel.
+                  </p>
+                  <div className="pt-1">
+                    <Button asChild size="sm" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white">
+                      <a href={deployment.live_url} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                        Ouvrir mon site en ligne
+                      </a>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             ) : (

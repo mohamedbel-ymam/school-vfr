@@ -635,6 +635,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
                 ->where('path', '.*');
             Route::post('{deployment}/ai-scan',        [TeacherStudentDeployController::class, 'aiScan'])
                 ->middleware('throttle:30,1,teacher_ai_scan');
+            Route::post('{deployment}/security-scan',  [TeacherStudentDeployController::class, 'securityScan'])
+                ->middleware('throttle:30,1,teacher_security_scan');
             Route::post('{deployment}/approve',        [TeacherStudentDeployController::class, 'approve']);
             Route::post('{deployment}/reject',         [TeacherStudentDeployController::class, 'reject']);
             Route::post('{deployment}/suspend',        [TeacherStudentDeployController::class, 'suspend']);

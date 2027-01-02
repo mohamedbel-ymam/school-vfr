@@ -22,6 +22,7 @@ const StudentDeployApi = {
   previewUrl: (id, entryFile = "index.html") =>
     `${API_BASE}/api/teacher/student-projects/${id}/preview/${encodeURIComponent(entryFile)}`,
   aiScan: (id) => axiosClient.post(`/teacher/student-projects/${id}/ai-scan`),
+  securityScan: (id) => axiosClient.post(`/teacher/student-projects/${id}/security-scan`),
   approve: (id, review_feedback = "") =>
     axiosClient.post(`/teacher/student-projects/${id}/approve`, {
       review_feedback: review_feedback || null,

@@ -38,12 +38,16 @@ class StudentDeployController extends Controller
         $scheme = (string) config('services.student_deploy.scheme', 'https');
         $domain = ltrim((string) config('services.student_deploy.domain', 'takwa-projets.com'), '.');
 
+        $lockedBecausePublished = $deployment !== null && $deployment->status === StudentDeployment::STATUS_PUBLISHED;
+
         return response()->json([
-            'data'           => $deployment,
-            'deploy_enabled' => AppSetting::isStudentDeployAccessEnabled(),
-            'reserved_slug'  => $slug,
-            'target_url'     => "{$scheme}://{$slug}.{$domain}",
-            'limits'         => [
+            'data'                     => $deployment,
+            'deploy_enabled'           => AppSetting::isStudentDeployAccessEnabled(),
+            'can_redeploy'             => !$lockedBecausePublished,
+            'locked_because_published' => $lockedBecausePublished,
+            'reserved_slug'            => $slug,
+            'target_url'               => "{$scheme}://{$slug}.{$domain}",
+            'limits'                   => [
                 'max_static_mb' => (int) config('services.student_deploy.max_static_mb', 10),
                 'max_flask_mb'  => (int) config('services.student_deploy.max_flask_mb', 15),
                 'max_files'     => (int) config('services.student_deploy.max_files', 100),
@@ -94,6 +98,17 @@ class StudentDeployController extends Controller
         }
 
         $student = $request->user();
+        $existing = StudentDeployment::where('user_id', $student->id)->first();
+
+        // Strict rule: 1 deployed project per student. Once published, student cannot deploy another
+        // project unless the Informatique teacher explicitly deletes the current published project.
+        if ($existing && $existing->status === StudentDeployment::STATUS_PUBLISHED) {
+            return response()->json([
+                'message' => "Un seul projet déployé est autorisé par élève. Votre projet « {$existing->title} » est déjà publié en ligne sur {$existing->live_url}. Pour déployer un autre projet, demandez d'abord à votre professeur d'informatique de supprimer l'actuel.",
+                'error'   => 'already_published_locked',
+            ], 409);
+        }
+
         $staged = $this->validator->stageProject(
             $student->id,
             $validated['project_type'],
@@ -105,28 +120,31 @@ class StudentDeployController extends Controller
             ]
         );
 
-        $existing = StudentDeployment::where('user_id', $student->id)->first();
         $slug = $existing?->slug ?? $this->slugs->resolveForStudent($student);
 
         if ($existing) {
             $existing->fill([
-                'title'            => trim(strip_tags($validated['title'])),
-                'description'      => isset($validated['description']) ? trim(strip_tags((string) $validated['description'])) : null,
-                'project_type'     => $validated['project_type'],
-                'source_mode'      => $validated['source_mode'] ?? ($inlineFiles ? 'ide_publish' : 'upload'),
-                'status'           => StudentDeployment::STATUS_PENDING,
-                'staging_path'     => $staged['staging_path'],
-                'files_manifest'   => $staged['files_manifest'],
-                'total_size_bytes' => $staged['total_size_bytes'],
-                'file_count'       => $staged['file_count'],
-                'entry_file'       => $staged['entry_file'],
-                'version'          => $existing->version + 1,
-                'submitted_at'     => now(),
-                'review_feedback'  => null,
-                'ai_verdict'       => null,
-                'ai_score'         => null,
-                'ai_report'        => null,
-                'ai_audited_at'    => null,
+                'title'               => trim(strip_tags($validated['title'])),
+                'description'         => isset($validated['description']) ? trim(strip_tags((string) $validated['description'])) : null,
+                'project_type'        => $validated['project_type'],
+                'source_mode'         => $validated['source_mode'] ?? ($inlineFiles ? 'ide_publish' : 'upload'),
+                'status'              => StudentDeployment::STATUS_PENDING,
+                'staging_path'        => $staged['staging_path'],
+                'files_manifest'      => $staged['files_manifest'],
+                'total_size_bytes'    => $staged['total_size_bytes'],
+                'file_count'          => $staged['file_count'],
+                'entry_file'          => $staged['entry_file'],
+                'version'             => $existing->version + 1,
+                'submitted_at'        => now(),
+                'review_feedback'     => null,
+                'ai_verdict'          => null,
+                'ai_score'            => null,
+                'ai_report'           => null,
+                'ai_audited_at'       => null,
+                'security_status'     => null,
+                'security_score'      => null,
+                'security_report'     => null,
+                'security_audited_at' => null,
             ])->save();
             $deployment = $existing;
         } else {
@@ -222,6 +240,13 @@ class StudentDeployController extends Controller
         $deployment = StudentDeployment::where('user_id', $request->user()->id)->first();
         if (!$deployment) {
             return response()->json(['message' => 'Aucun projet déployé trouvé.'], 404);
+        }
+
+        if ($deployment->status === StudentDeployment::STATUS_PUBLISHED) {
+            return response()->json([
+                'message' => "Un projet déjà validé et publié en ligne ne peut être supprimé que par votre professeur d'informatique.",
+                'error'   => 'cannot_delete_published_project',
+            ], 403);
         }
 
         $this->publisher->purgeFilesAndRuntime($deployment);

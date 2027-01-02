@@ -198,7 +198,7 @@ class StudentProjectDeploymentTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.live_url', 'https://youssef-alami.takwa-projets.com');
 
-        // Redeploying updates version on the same single slug and awaits re-approval
+        // Once published, student CANNOT deploy another project (1 deployed project per student -> 409)
         $this->actingAs($this->infoStudent, 'sanctum')
             ->postJson('/api/student-projects/deploy', [
                 'title'        => 'Mon Portfolio v2',
@@ -207,9 +207,36 @@ class StudentProjectDeploymentTest extends TestCase
                     'index.html' => '<!doctype html><html><body><h1>Version 2</h1></body></html>',
                 ],
             ])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'already_published_locked');
+
+        // Student CANNOT self-delete a published project (403)
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->deleteJson('/api/student-projects/me')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'cannot_delete_published_project');
+
+        // GET /me reports locked_because_published = true, can_redeploy = false
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->getJson('/api/student-projects/me')
             ->assertOk()
-            ->assertJsonPath('data.slug', 'youssef-alami')
-            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('locked_because_published', true)
+            ->assertJsonPath('can_redeploy', false);
+
+        // Only after CS Teacher deletes the published project can the student deploy a new one
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->deleteJson("/api/teacher/student-projects/{$deploymentId}")
+            ->assertOk();
+
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->postJson('/api/student-projects/deploy', [
+                'title'        => 'Mon Nouveau Projet',
+                'project_type' => 'static_web',
+                'inline_files' => [
+                    'index.html' => '<!doctype html><html><body><h1>Nouveau Projet</h1></body></html>',
+                ],
+            ])
+            ->assertCreated()
             ->assertJsonPath('data.status', 'pending_review');
     }
 
@@ -435,5 +462,83 @@ class StudentProjectDeploymentTest extends TestCase
             ->assertOk();
 
         $this->assertDatabaseMissing('student_deployments', ['id' => $deploymentId]);
+    }
+
+    public function test_teacher_server_security_audit_detects_risks_and_returns_step_by_step_student_guidance(): void
+    {
+        config()->set('services.smart_scan.driver', 'mock');
+
+        // Student submits a Flask app with SSTI (render_template_string), os.environ access & write on /app:ro
+        $res = $this->actingAs($this->infoStudent, 'sanctum')
+            ->postJson('/api/student-projects/deploy', [
+                'title'        => 'App Flask À Auditer',
+                'project_type' => 'python_flask',
+                'inline_files' => [
+                    'app.py' => implode("\n", [
+                        'import os',
+                        'from flask import Flask, render_template_string',
+                        'app = Flask(__name__)',
+                        '@app.route("/")',
+                        'def home():',
+                        '    secret = os.environ.get("APP_KEY")',
+                        '    open("notes.txt", "w").write("test")',
+                        '    return render_template_string("<h1>Hello</h1>")',
+                    ]),
+                ],
+            ])
+            ->assertCreated();
+
+        $id = (int) $res->json('data.id');
+
+        // Non-CS teacher CANNOT run security audit
+        $this->actingAs($this->mathTeacher, 'sanctum')
+            ->postJson("/api/teacher/student-projects/{$id}/security-scan")
+            ->assertStatus(403);
+
+        // CS teacher runs dedicated 2-layer Server & Infrastructure Security Audit
+        $scan = $this->actingAs($this->csTeacher, 'sanctum')
+            ->postJson("/api/teacher/student-projects/{$id}/security-scan")
+            ->assertOk()
+            ->assertJsonPath('report.security_status', 'danger')
+            ->assertJsonPath('report.safe_to_publish', false)
+            ->assertJsonPath('data.security_status', 'danger');
+
+        $findings = $scan->json('report.findings');
+        $this->assertNotEmpty($findings);
+        $this->assertNotEmpty($findings[0]['what_happened']);
+        $this->assertNotEmpty($findings[0]['server_impact']);
+        $this->assertNotEmpty($findings[0]['student_steps']);
+        $this->assertNotEmpty($scan->json('report.infra_checks'));
+        $this->assertCount(5, $scan->json('report.pillars'));
+        $this->assertNotEmpty($scan->json('report.teacher_guidance_message'));
+        $this->assertNotEmpty($scan->json('report.next_deploy_checklist'));
+
+        // Teacher rejects with guidance -> student CAN resubmit a corrected version (since not yet published)
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->postJson("/api/teacher/student-projects/{$id}/reject", [
+                'review_feedback' => $scan->json('report.teacher_guidance_message'),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+
+        $this->actingAs($this->infoStudent, 'sanctum')
+            ->postJson('/api/student-projects/deploy', [
+                'title'        => 'App Flask Corrigée',
+                'project_type' => 'python_flask',
+                'inline_files' => [
+                    'app.py' => "from flask import Flask, render_template\napp = Flask(__name__)\n@app.route('/')\ndef home():\n    return render_template('index.html')\n",
+                    'templates/index.html' => '<!doctype html><html><body><h1>Propre</h1></body></html>',
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending_review')
+            ->assertJsonPath('data.security_status', null);
+
+        // Re-running security scan on the clean project now passes as safe!
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->postJson("/api/teacher/student-projects/{$id}/security-scan")
+            ->assertOk()
+            ->assertJsonPath('report.security_status', 'safe')
+            ->assertJsonPath('report.safe_to_publish', true);
     }
 }

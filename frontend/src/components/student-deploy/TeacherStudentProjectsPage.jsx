@@ -21,11 +21,14 @@ import {
   Sparkles,
   Lock,
   Unlock,
+  ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
 import StudentDeployApi from "../../services/api/StudentDeployApi";
 import AiAuditReportCard, { AiVerdictBadge } from "./AiAuditReportCard";
+import SecurityAuditReportCard, { SecurityVerdictBadge } from "./SecurityAuditReportCard";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card, CardContent } from "../ui/card";
@@ -89,6 +92,8 @@ export default function TeacherStudentProjectsPage() {
   const [feedback, setFeedback] = useState("");
   const [acting, setActing] = useState(false);
   const [scanningAi, setScanningAi] = useState(false);
+  const [scanningSecurity, setScanningSecurity] = useState(false);
+  const [overrideDangerConfirmed, setOverrideDangerConfirmed] = useState(false);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -117,6 +122,7 @@ export default function TeacherStudentProjectsPage() {
 
   const openReviewModal = async (proj) => {
     setActiveProject(proj);
+    setOverrideDangerConfirmed(false);
     setFeedback(proj.review_feedback || "");
     const defaultTab = proj.project_type === "static_web" ? "preview" : "code";
     setReviewTab(defaultTab);
@@ -170,6 +176,29 @@ export default function TeacherStudentProjectsPage() {
       toast.error(err?.response?.data?.message || "Impossible de lancer l'audit IA.");
     } finally {
       setScanningAi(false);
+    }
+  };
+
+  const handleSecurityScan = async (proj) => {
+    setScanningSecurity(true);
+    setOverrideDangerConfirmed(false);
+    try {
+      const res = await StudentDeployApi.securityScan(proj.id);
+      const updated = res?.data?.data;
+      if (updated) {
+        setActiveProject(updated);
+        setProjects((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      }
+      const st = res?.data?.report?.security_status;
+      if (st === "danger") {
+        toast.error("ALERTE SÉCURITÉ SERVEUR détectée ! Consultez le rapport détaillé avant de publier.");
+      } else {
+        toast.success(res?.data?.message || "Audit Sécurité Serveur terminé.");
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible de lancer l'audit sécurité serveur.");
+    } finally {
+      setScanningSecurity(false);
     }
   };
 
@@ -379,7 +408,7 @@ export default function TeacherStudentProjectsPage() {
                       <th className="text-left p-3 font-semibold">Élève &amp; Classe</th>
                       <th className="text-left p-3 font-semibold">Projet &amp; Sous-domaine</th>
                       <th className="text-left p-3 font-semibold">Type &amp; Taille</th>
-                      <th className="text-left p-3 font-semibold">Audit IA</th>
+                      <th className="text-left p-3 font-semibold">Audits IA &amp; Sécurité</th>
                       <th className="text-left p-3 font-semibold">Statut</th>
                       <th className="text-right p-3 font-semibold">Actions</th>
                     </tr>
@@ -411,8 +440,13 @@ export default function TeacherStudentProjectsPage() {
                               {p.file_count} fichier(s) • {formatBytes(p.total_size_bytes)} • v{p.version}
                             </div>
                           </td>
-                          <td className="p-3">
-                            <AiVerdictBadge verdict={p.ai_verdict} score={p.ai_score} />
+                          <td className="p-3 space-y-1">
+                            <div>
+                              <AiVerdictBadge verdict={p.ai_verdict} score={p.ai_score} />
+                            </div>
+                            <div>
+                              <SecurityVerdictBadge status={p.security_status} score={p.security_score} />
+                            </div>
                           </td>
                           <td className="p-3 space-y-1">
                             <Badge variant="outline" className={`text-[11px] ${st.cls}`}>
@@ -515,21 +549,51 @@ export default function TeacherStudentProjectsPage() {
                     </Button>
                   </div>
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={scanningAi}
-                    onClick={() => handleAiScan(activeProject)}
-                    className="rounded-xl text-xs bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
-                  >
-                    {scanningAi ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5" />
-                    )}
-                    {activeProject.ai_report ? "Relancer l'Audit IA + Tests" : "Scanner avec l'IA avant validation"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={scanningAi}
+                      onClick={() => handleAiScan(activeProject)}
+                      className="rounded-xl text-xs bg-indigo-600 hover:bg-indigo-500 text-white gap-1.5"
+                    >
+                      {scanningAi ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {activeProject.ai_report ? "Relancer Audit Projet" : "1. Scanner Qualité (IA)"}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={scanningSecurity}
+                      onClick={() => handleSecurityScan(activeProject)}
+                      className="rounded-xl text-xs bg-rose-600 hover:bg-rose-500 text-white gap-1.5"
+                    >
+                      {scanningSecurity ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      )}
+                      {activeProject.security_report
+                        ? "Relancer Audit Sécurité Serveur"
+                        : "2. Audit Sécurité Serveur (Nginx / Docker / IA)"}
+                    </Button>
+                  </div>
                 </div>
+
+                {/* Dedicated Server & Infrastructure Security Audit Card */}
+                {activeProject.security_report && (
+                  <SecurityAuditReportCard
+                    report={activeProject.security_report}
+                    onCopyGuidance={(text) => {
+                      setFeedback(text);
+                      toast.success("Guide d'étapes copié dans la remarque pour l'élève !");
+                    }}
+                  />
+                )}
 
                 {/* AI + Preflight Audit Panel */}
                 {activeProject.ai_report && (
@@ -603,6 +667,28 @@ export default function TeacherStudentProjectsPage() {
                   />
                 </div>
 
+                {/* Danger Override Guard before publishing */}
+                {activeProject.security_status === "danger" && (
+                  <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 p-3 text-xs text-rose-900 dark:text-rose-100 space-y-2">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <ShieldAlert className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                      Publication déconseillée : l&apos;audit sécurité serveur a détecté un niveau DANGER.
+                    </div>
+                    <p className="opacity-90">
+                      Utilisez « Copier le guide d&apos;étapes → remarque élève » puis « Demander corrections » pour guider l&apos;élève avant le prochain déploiement.
+                    </p>
+                    <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={overrideDangerConfirmed}
+                        onChange={(e) => setOverrideDangerConfirmed(e.target.checked)}
+                        className="rounded border-rose-500"
+                      />
+                      <span>Je confirme avoir vérifié le code manuellement (faux positif) et j&apos;autorise la publication.</span>
+                    </label>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex items-center gap-2">
                     {activeProject.status === "published" && (
@@ -646,7 +732,7 @@ export default function TeacherStudentProjectsPage() {
                     <Button
                       type="button"
                       size="sm"
-                      disabled={acting}
+                      disabled={acting || (activeProject.security_status === "danger" && !overrideDangerConfirmed)}
                       onClick={() => handleApprove(activeProject)}
                       className="rounded-xl text-xs bg-emerald-600 hover:bg-emerald-500 text-white"
                     >

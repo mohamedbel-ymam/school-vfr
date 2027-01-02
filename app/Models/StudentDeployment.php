@@ -45,6 +45,10 @@ class StudentDeployment extends Model
         'ai_score',
         'ai_report',
         'ai_audited_at',
+        'security_status',
+        'security_score',
+        'security_report',
+        'security_audited_at',
         'published_at',
     ];
 
@@ -56,10 +60,13 @@ class StudentDeployment extends Model
         'version'          => 'integer',
         'submitted_at'     => 'datetime',
         'reviewed_at'      => 'datetime',
-        'ai_score'         => 'integer',
-        'ai_report'        => 'array',
-        'ai_audited_at'    => 'datetime',
-        'published_at'     => 'datetime',
+        'ai_score'            => 'integer',
+        'ai_report'           => 'array',
+        'ai_audited_at'       => 'datetime',
+        'security_score'      => 'integer',
+        'security_report'     => 'array',
+        'security_audited_at' => 'datetime',
+        'published_at'        => 'datetime',
     ];
 
     protected $appends = ['live_url'];
