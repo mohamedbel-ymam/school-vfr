@@ -249,10 +249,10 @@ export const router = createBrowserRouter([
               { path: "attendance", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "attendance/:degreeId", element: withSuspense(TeacherAttendanceDegrees) },
               { path: "elab", element: withSuspense(ElabHubPage) },
-              { path: "vitrine-projets", element: withSuspense(StaffShowcasePage) },
               {
                 element: <InformatiqueRoute />,
                 children: [
+                  { path: "vitrine-projets", element: withSuspense(StaffShowcasePage) },
                   { path: "academie", element: withSuspense(AcademyControlPage) },
                   { path: "academie/seance/:sessionId", element: withSuspense(AcademyLiveSessionPage) },
                 ],

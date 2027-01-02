@@ -444,6 +444,18 @@ export default function TeacherStudentProjectsPage() {
                                   </a>
                                 </Button>
                               )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={acting}
+                                onClick={() => handleDelete(p)}
+                                title="Supprimer définitivement ce projet"
+                                className="h-8 rounded-xl text-xs border-rose-500/40 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                Supprimer
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -609,13 +621,13 @@ export default function TeacherStudentProjectsPage() {
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       disabled={acting}
                       onClick={() => handleDelete(activeProject)}
-                      className="rounded-xl text-xs text-destructive hover:bg-destructive/10"
+                      className="rounded-xl text-xs border-rose-500/40 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5 mr-1.5" />
-                      Supprimer
+                      Supprimer le projet
                     </Button>
                   </div>
 

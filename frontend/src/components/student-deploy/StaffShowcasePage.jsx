@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Rocket,
   GraduationCap,
+  Trash2,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -25,6 +26,7 @@ export default function StaffShowcasePage() {
   const canModerate = user?.can_access_informatique === true;
 
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState(null);
   const [projects, setProjects] = useState([]);
   const [domain, setDomain] = useState("takwa-projets.com");
   const [search, setSearch] = useState("");
@@ -46,6 +48,20 @@ export default function StaffShowcasePage() {
   useEffect(() => {
     loadShowcase();
   }, [loadShowcase]);
+
+  const handleDelete = async (proj) => {
+    if (!window.confirm(`Supprimer définitivement le projet « ${proj.title} » (${proj.live_url}) ?`)) return;
+    setDeletingId(proj.id);
+    try {
+      const res = await StudentDeployApi.remove(proj.id);
+      toast.success(res?.data?.message || "Projet supprimé définitivement.");
+      setProjects((prev) => prev.filter((item) => item.id !== proj.id));
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Impossible de supprimer ce projet.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -70,7 +86,7 @@ export default function StaffShowcasePage() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Vitrine Privée • Enseignants &amp; Administration uniquement
+              Vitrine Privée • Professeur d&apos;Informatique &amp; Administration
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
               <Globe className="h-6 w-6 text-sky-400" />
@@ -173,13 +189,30 @@ export default function StaffShowcasePage() {
                   {p.live_url}
                 </div>
 
-                <div className="pt-2 mt-auto">
-                  <Button asChild size="sm" className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white">
+                <div className="pt-2 mt-auto flex items-center gap-2">
+                  <Button asChild size="sm" className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white">
                     <a href={p.live_url} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                      Ouvrir le site de l&apos;élève
+                      Ouvrir le site
                     </a>
                   </Button>
+                  {canModerate && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={deletingId === p.id}
+                      onClick={() => handleDelete(p)}
+                      title="Supprimer définitivement ce projet"
+                      className="rounded-xl border-rose-500/40 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                    >
+                      {deletingId === p.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

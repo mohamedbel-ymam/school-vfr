@@ -186,8 +186,13 @@ class StudentProjectDeploymentTest extends TestCase
         $this->assertStringNotContainsString('Mon Portfolio', $showcaseHtml);
         $this->assertStringNotContainsString('youssef-alami.takwa-projets.com', $showcaseHtml);
 
-        // Staff (any teacher & admin) CAN view the private showcase gallery
+        // Non-Informatique teachers (e.g. Math) CANNOT view the student projects showcase (403)
         $this->actingAs($this->mathTeacher, 'sanctum')
+            ->getJson('/api/staff/student-projects/showcase')
+            ->assertStatus(403);
+
+        // Informatique teacher CAN view the private showcase gallery
+        $this->actingAs($this->csTeacher, 'sanctum')
             ->getJson('/api/staff/student-projects/showcase')
             ->assertOk()
             ->assertJsonCount(1, 'data')
@@ -416,5 +421,19 @@ class StudentProjectDeploymentTest extends TestCase
                 'inline_files' => ['index.html' => '<h1>Allowed</h1>'],
             ])
             ->assertCreated();
+
+        $deploymentId = StudentDeployment::where('user_id', $this->infoStudent->id)->value('id');
+
+        // Non-Informatique teacher CANNOT delete a student project
+        $this->actingAs($this->mathTeacher, 'sanctum')
+            ->deleteJson("/api/teacher/student-projects/{$deploymentId}")
+            ->assertStatus(403);
+
+        // Informatique teacher CAN delete a student project permanently
+        $this->actingAs($this->csTeacher, 'sanctum')
+            ->deleteJson("/api/teacher/student-projects/{$deploymentId}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('student_deployments', ['id' => $deploymentId]);
     }
 }

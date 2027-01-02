@@ -619,9 +619,9 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             Route::delete('me',        [StudentDeployController::class, 'destroy']);
         });
 
-    // Vitrine privée des projets publiés — UNIQUEMENT pour Enseignants & Administration (pas d'accès public ni élève/parent)
+    // Vitrine privée des projets publiés — UNIQUEMENT pour Professeur d'Informatique & Administration
     Route::get('staff/student-projects/showcase', [PublicStudentDeployController::class, 'index'])
-        ->middleware('role:teacher|admin|superadmin');
+        ->middleware(['role:teacher|admin|superadmin', 'informatique.access:academy_teacher']);
 
     // Professeur d'informatique + Admin : verrouillage, prévisualisation, audit IA, validation, publication & suspension
     Route::prefix('teacher/student-projects')

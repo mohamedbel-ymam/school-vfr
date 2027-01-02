@@ -9,7 +9,7 @@ class PublicStudentDeployController extends Controller
 {
     /**
      * GET /api/staff/student-projects/showcase
-     * Private showcase gallery — strictly authenticated Teachers & Admins ONLY (no public/student/parent access).
+     * Private showcase gallery — strictly Informatique Teacher & Admins ONLY (no other teachers, public, students or parents).
      */
     public function index()
     {
