@@ -124,14 +124,20 @@ class WeeklyAttendanceSheetService
             ->orderBy('firstname')
             ->get(['id', 'firstname', 'lastname', 'degree_id', 'group_id']);
 
-        // QR Code Payload: {"classe_id": X, "semaine_num": Y, "annee": Z, "version": 1.0}
-        $qrPayload = json_encode([
+        // Signed QR Code Payload (HMAC-SHA256 to prevent forged/tampered QR payloads)
+        $qrData = [
             'classe_id'   => $degreeId,
             'group_id'    => $groupId,
             'semaine_num' => $weekNumber,
             'annee'       => $year,
-            'version'     => 1.0,
-        ], JSON_UNESCAPED_SLASHES);
+            'version'     => 2,
+        ];
+        $qrData['sig'] = substr(
+            hash_hmac('sha256', json_encode($qrData, JSON_UNESCAPED_SLASHES), (string) config('app.key')),
+            0,
+            16
+        );
+        $qrPayload = json_encode($qrData, JSON_UNESCAPED_SLASHES);
 
         // Generate SVG base64 for DomPDF embedding
         $qrSvg = (string) QrCode::size(120)->generate($qrPayload);

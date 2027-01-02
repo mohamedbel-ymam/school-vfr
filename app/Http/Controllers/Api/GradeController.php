@@ -99,8 +99,8 @@ class GradeController extends Controller
                 return response()->json(['message' => 'Vous n\'êtes pas autorisé à noter cette matière.'], 403);
             }
 
-            // Enforce class/degree scope when student belongs to a degree
-            if ($student->degree_id !== null && !$user->canAccessDegree((int) $student->degree_id)) {
+            // Enforce class/degree scope strictly (fail-closed if student has no degree)
+            if ($student->degree_id === null || !$user->canAccessDegree((int) $student->degree_id)) {
                 return response()->json(['message' => 'Cet élève n\'appartient pas à vos classes assignées.'], 403);
             }
         }

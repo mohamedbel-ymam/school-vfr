@@ -31,7 +31,7 @@ class TestAssignmentController extends Controller
             if (!$student->isStudent()) {
                 continue;
             }
-            if (!$user->isAdminOrSuperAdmin() && $student->degree_id !== null && !$user->canAccessDegree((int) $student->degree_id)) {
+            if (!$user->isAdminOrSuperAdmin() && ($student->degree_id === null || !$user->canAccessDegree((int) $student->degree_id))) {
                 return response()->json(['message' => 'Un ou plusieurs élèves n\'appartiennent pas à vos classes assignées.'], 403);
             }
             $validIds[] = $student->id;

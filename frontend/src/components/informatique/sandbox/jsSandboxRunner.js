@@ -27,6 +27,7 @@ export function runJsInSandbox(code, timeoutMs = 3000) {
     };
 
     const onMessage = (event) => {
+      if (event.source !== iframe.contentWindow || event.origin !== "null") return;
       const data = event?.data;
       if (!data || data.runId !== runId) return;
       finish({

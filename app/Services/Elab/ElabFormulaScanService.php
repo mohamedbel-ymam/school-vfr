@@ -56,7 +56,7 @@ class ElabFormulaScanService
             ];
         }
 
-        $endpoint = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
+        $endpoint = "{$baseUrl}/models/{$model}:generateContent";
 
         $generationConfig = [
             'temperature'      => 0.1,
@@ -71,6 +71,7 @@ class ElabFormulaScanService
 
         try {
             $response = Http::timeout(25)
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->acceptJson()
                 ->post($endpoint, [
                     'contents' => [

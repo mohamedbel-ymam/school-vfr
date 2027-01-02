@@ -191,13 +191,18 @@ class User extends Authenticatable
     {
         $normalized = array_map(fn ($r) => strtolower((string) $r), $roles);
 
-        if (method_exists($this, 'hasAnyRole')) {
+        if (method_exists($this, 'hasAnyRole') && method_exists($this, 'getRoleNames')) {
             try {
                 if ($this->hasAnyRole($normalized)) {
                     return true;
                 }
+                // If explicit Spatie roles exist for this user, trust Spatie as source of truth
+                // and do NOT fall back to a potentially stale legacy `users.role` column.
+                if ($this->getRoleNames()->isNotEmpty()) {
+                    return false;
+                }
             } catch (\Throwable $e) {
-                // Fall back to column check if Spatie tables are unavailable
+                // Fall back to column check only if Spatie tables are unavailable
             }
         }
 
@@ -328,7 +333,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Determine whether this teacher can grade/manage a given subject.
+     * Determine whether this teacher can grade/manage a given subject (fail-closed).
      */
     public function canTeachSubject(int $subjectId): bool
     {
@@ -340,19 +345,19 @@ class User extends Authenticatable
             return false;
         }
 
-        if ($this->subject_id !== null && (int) $this->subject_id !== $subjectId) {
-            // Also allow if explicitly scheduled for that subject in timetables
-            $teachesViaTimetable = DB::table('timetables')
+        if ($this->subject_id !== null && (int) $this->subject_id === $subjectId) {
+            return true;
+        }
+
+        // Also allow if explicitly scheduled for that subject in timetables or monthly plans
+        return DB::table('timetables')
+            ->where('teacher_id', $this->id)
+            ->where('subject_id', $subjectId)
+            ->exists()
+            || DB::table('monthly_subject_plans')
                 ->where('teacher_id', $this->id)
                 ->where('subject_id', $subjectId)
                 ->exists();
-
-            if (!$teachesViaTimetable) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

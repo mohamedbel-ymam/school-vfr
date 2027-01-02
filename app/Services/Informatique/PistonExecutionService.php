@@ -59,10 +59,10 @@ class PistonExecutionService
                     ],
                 ],
                 'stdin'           => $stdin,
-                'compile_timeout' => $compileTimeoutMs,
-                'run_timeout'     => $runTimeoutMs,
-                'compile_memory_limit' => -1,
-                'run_memory_limit'     => -1,
+                'compile_timeout'      => $compileTimeoutMs,
+                'run_timeout'          => $runTimeoutMs,
+                'compile_memory_limit' => (int) config('services.piston.compile_memory_limit', 256 * 1024 * 1024),
+                'run_memory_limit'     => (int) config('services.piston.run_memory_limit', 256 * 1024 * 1024),
             ]);
         } catch (ConnectionException $e) {
             throw new RuntimeException(

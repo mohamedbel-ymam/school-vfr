@@ -1,4 +1,4 @@
-# Ignore local/Windows dependencies & build artifacts from Docker context
+# Ignore local/Windows dependencies, build artifacts, backups & VPS scripts from Docker context
 node_modules
 **/node_modules
 vendor
@@ -9,6 +9,11 @@ frontend/dist
 .env.*
 !.env.example
 .phpunit.result.cache
+backups/
+*.sql
+*.sql.gz
+deploy/
+storage/app/private/backups/
 storage/logs/*.log
 storage/framework/cache/*
 storage/framework/sessions/*

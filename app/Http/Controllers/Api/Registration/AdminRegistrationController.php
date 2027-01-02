@@ -392,11 +392,27 @@ class AdminRegistrationController extends Controller
         }
 
         $result = DB::transaction(function () use ($request, $application, $notes, $studentEmail, $studentPhone) {
-            $parentEmail = strtolower(trim($application->parent_email));
-            $parentPhone = trim($application->parent_phone);
+            /** @var RegistrationApplication $lockedApp */
+            $lockedApp = RegistrationApplication::query()
+                ->whereKey($application->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            // 1. Find existing parent by email (sibling support — prevents duplicate parent accounts!)
+            if ($lockedApp->status === RegistrationApplication::STATUS_APPROVED) {
+                abort(response()->json(['message' => 'Ce dossier a déjà été validé.'], 409));
+            }
+
+            $parentEmail = strtolower(trim($lockedApp->parent_email));
+            $parentPhone = trim($lockedApp->parent_phone);
+
+            // 1. Find existing parent by email (sibling support) — MUST actually have parent role!
             $parent = User::where('email', $parentEmail)->first();
+            if ($parent && !$parent->isParent()) {
+                abort(response()->json([
+                    'message' => "L'adresse e-mail parent ({$parentEmail}) appartient déjà à un compte non-parent.",
+                ], 422));
+            }
+
             $parentCreated = false;
             $parentTempPassword = null;
 
@@ -405,11 +421,11 @@ class AdminRegistrationController extends Controller
                 $safeParentPhone = User::where('phone', $parentPhone)->exists() ? null : $parentPhone;
 
                 $parent = User::create([
-                    'firstname' => $application->parent_first_name,
-                    'lastname'  => $application->parent_last_name,
+                    'firstname' => $lockedApp->parent_first_name,
+                    'lastname'  => $lockedApp->parent_last_name,
                     'email'     => $parentEmail,
                     'phone'     => $safeParentPhone,
-                    'address'   => $application->address,
+                    'address'   => $lockedApp->address,
                     'password'  => Hash::make($parentTempPassword),
                 ]);
                 $parent->syncRoleEverywhere('parent');
@@ -420,35 +436,35 @@ class AdminRegistrationController extends Controller
             $studentTempPassword = Str::password(10, true, true, false, false);
 
             $student = User::create([
-                'firstname'         => $application->first_name,
-                'lastname'          => $application->last_name,
-                'date_of_birth'     => $application->date_of_birth?->format('Y-m-d'),
-                'gender'            => $application->gender,
-                'address'           => $application->address,
+                'firstname'         => $lockedApp->first_name,
+                'lastname'          => $lockedApp->last_name,
+                'date_of_birth'     => $lockedApp->date_of_birth?->format('Y-m-d'),
+                'gender'            => $lockedApp->gender,
+                'address'           => $lockedApp->address,
                 'phone'             => $studentPhone,
                 'email'             => $studentEmail,
                 'password'          => Hash::make($studentTempPassword),
-                'degree_id'         => $application->requested_class_id,
+                'degree_id'         => $lockedApp->requested_class_id,
                 'student_parent_id' => $parent->id,
             ]);
             $student->syncRoleEverywhere('student');
 
             // 3. Mark whitelist entry as used if present
             EligibleStudentWhitelist::query()
-                ->where('period_id', $application->period_id)
-                ->whereRaw('UPPER(student_code) = ?', [strtoupper(trim($application->student_code))])
+                ->where('period_id', $lockedApp->period_id)
+                ->whereRaw('UPPER(student_code) = ?', [strtoupper(trim($lockedApp->student_code))])
                 ->update(['is_used' => true]);
 
             // 4. Mark application as approved
-            $application->update([
+            $lockedApp->update([
                 'status'      => RegistrationApplication::STATUS_APPROVED,
-                'admin_notes' => $notes !== null ? trim(strip_tags((string) $notes)) : $application->admin_notes,
+                'admin_notes' => $notes !== null ? trim(strip_tags((string) $notes)) : $lockedApp->admin_notes,
                 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => now(),
             ]);
 
             return [
-                'application' => $application->fresh()->load(['requestedClass:id,name', 'reviewer:id,firstname,lastname']),
+                'application' => $lockedApp->fresh()->load(['requestedClass:id,name', 'reviewer:id,firstname,lastname']),
                 'credentials' => [
                     'student' => [
                         'id'       => $student->id,

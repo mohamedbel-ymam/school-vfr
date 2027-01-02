@@ -262,19 +262,29 @@ class ProjectArchiveValidator
                     ]);
                 }
 
-                $uncompressed = (int) ($stat['size'] ?? 0);
-                $runningBytes += $uncompressed;
-                if ($runningBytes > $maxBytes) {
-                    $limitMb = (int) round($maxBytes / (1024 * 1024));
-                    throw ValidationException::withMessages([
-                        'archive' => ["L'archive décompressée dépasse la limite autorisée ({$limitMb} Mo)."],
-                    ]);
-                }
-
-                $content = $zip->getFromIndex($i);
-                if ($content === false) {
+                // Stream entry in bounded 64KB chunks so forged ZIP headers / zip bombs cannot OOM PHP
+                $stream = $zip->getStreamIndex($i);
+                if ($stream === false) {
                     continue;
                 }
+
+                $content = '';
+                while (!feof($stream)) {
+                    $chunk = fread($stream, 65536);
+                    if ($chunk === false) {
+                        break;
+                    }
+                    $runningBytes += strlen($chunk);
+                    if ($runningBytes > $maxBytes) {
+                        fclose($stream);
+                        $limitMb = (int) round($maxBytes / (1024 * 1024));
+                        throw ValidationException::withMessages([
+                            'archive' => ["L'archive décompressée dépasse la limite autorisée ({$limitMb} Mo)."],
+                        ]);
+                    }
+                    $content .= $chunk;
+                }
+                fclose($stream);
 
                 $cleanPath = $this->sanitizeRelativePath($rawName);
                 $collected[$cleanPath] = $content;
@@ -315,6 +325,14 @@ class ProjectArchiveValidator
             }
 
             $cleanPath = $this->sanitizeRelativePath($rawName);
+            $fileSize = (int) ($file->getSize() ?: 0);
+            if (($runningBytes + $fileSize) > $maxBytes) {
+                $limitMb = (int) round($maxBytes / (1024 * 1024));
+                throw ValidationException::withMessages([
+                    'files' => ["La taille totale dépasse la limite autorisée ({$limitMb} Mo)."],
+                ]);
+            }
+
             $content = file_get_contents($file->getRealPath());
             if ($content === false) {
                 continue;

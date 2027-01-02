@@ -58,16 +58,31 @@ class AdminUserController extends Controller
 
     public function revoke(Request $r, User $user)
     {
+        if ((int) $r->user()->id === (int) $user->id) {
+            return response()->json(['message' => 'Vous ne pouvez pas retirer votre propre rôle administrateur.'], 422);
+        }
+
+        if ($user->isSuperAdmin() && !$r->user()->isSuperAdmin()) {
+            return response()->json(['message' => 'Seul un super-administrateur peut modifier un super-administrateur.'], 403);
+        }
+
         if (! $user->hasRole('admin')) {
             return response()->json(['message' => 'Cet utilisateur n’est pas administrateur.'], 200);
         }
 
-        $adminCount = User::whereHas('roles', fn($qq) => $qq->where('name', 'admin'))->count();
+        $adminCount = User::whereHas('roles', fn($qq) => $qq->whereIn('name', ['admin', 'superadmin']))->count();
         if ($adminCount <= 1) {
             return response()->json(['message' => 'Impossible de retirer le dernier administrateur.'], 422);
         }
 
         $user->removeRole('admin');
-        return response()->json(['message' => 'Rôle administrateur retiré.', 'user' => $user]);
+
+        // Keep legacy `users.role` synchronized so revoked admins do not retain policy/helper privileges
+        $remainingRole = $user->fresh('roles')?->getRoleNames()->first();
+        if (!$user->hasRole('superadmin')) {
+            $user->forceFill(['role' => $remainingRole ? strtolower((string) $remainingRole) : 'student'])->save();
+        }
+
+        return response()->json(['message' => 'Rôle administrateur retiré.', 'user' => $user->fresh('roles')]);
     }
 }

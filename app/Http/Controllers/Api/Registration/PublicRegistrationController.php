@@ -10,6 +10,7 @@ use App\Models\RegistrationApplication;
 use App\Models\RegistrationPeriod;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class PublicRegistrationController extends Controller
@@ -97,7 +98,7 @@ class PublicRegistrationController extends Controller
         if ($existing) {
             return response()->json([
                 'eligible' => false,
-                'message'  => "Une demande de préinscription est déjà enregistrée pour ce code élève (Référence : {$existing->reference_number}). Utilisez la page de suivi.",
+                'message'  => "Une demande de préinscription est déjà enregistrée pour ce code élève. Utilisez la page de suivi avec votre numéro de référence.",
             ], 422);
         }
 
@@ -174,128 +175,143 @@ class PublicRegistrationController extends Controller
             }
         }
 
-        // 2. Prevent duplicate active application for same code in this period
-        $dup = RegistrationApplication::query()
-            ->where('period_id', $period->id)
-            ->whereRaw('UPPER(student_code) = ?', [$code])
-            ->whereIn('status', [
-                RegistrationApplication::STATUS_PENDING,
-                RegistrationApplication::STATUS_TEST_SCHEDULED,
-                RegistrationApplication::STATUS_TEST_PASSED,
-                RegistrationApplication::STATUS_APPROVED,
-            ])
-            ->first();
+        // 2-4 + Create atomically inside a DB transaction with row locks to prevent TOCTOU races
+        $txResult = DB::transaction(function () use ($period, $data, $code, $classId, $request) {
+            // Serialize concurrent applications targeting the same class
+            Degree::query()->whereKey($classId)->lockForUpdate()->firstOrFail();
 
-        if ($dup) {
-            return response()->json([
-                'message' => "Un dossier de préinscription existe déjà pour ce code élève (Référence : {$dup->reference_number}).",
-                'errors'  => ['student_code' => ['Code élève déjà préinscrit pour cette session.']],
-            ], 422);
-        }
-
-        // 3. Whitelist check when pre-authorization is required
-        if ($period->require_pre_authorization) {
-            $entry = EligibleStudentWhitelist::query()
+            // 2. Prevent duplicate active application for same code in this period
+            $dup = RegistrationApplication::query()
                 ->where('period_id', $period->id)
                 ->whereRaw('UPPER(student_code) = ?', [$code])
+                ->whereIn('status', [
+                    RegistrationApplication::STATUS_PENDING,
+                    RegistrationApplication::STATUS_TEST_SCHEDULED,
+                    RegistrationApplication::STATUS_TEST_PASSED,
+                    RegistrationApplication::STATUS_APPROVED,
+                ])
+                ->lockForUpdate()
                 ->first();
 
-            if (
-                !$entry
-                || mb_strtolower(trim($entry->last_name)) !== mb_strtolower(trim($data['last_name']))
-            ) {
+            if ($dup) {
                 return response()->json([
-                    'message' => "Accès refusé : votre code élève ou nom de famille ne correspond pas à la liste des élèves pré-autorisés.",
-                ], 403);
-            }
-
-            if ($entry->is_used) {
-                return response()->json([
-                    'message' => "Ce code élève a déjà été utilisé.",
-                ], 409);
-            }
-
-            if ($entry->target_class_id !== null && (int) $entry->target_class_id !== $classId) {
-                return response()->json([
-                    'message' => "Votre pré-autorisation correspond uniquement à la classe qui vous a été assignée.",
-                    'errors'  => ['requested_class_id' => ['Classe différente de celle pré-autorisée.']],
+                    'message' => "Un dossier de préinscription existe déjà pour ce code élève. Utilisez la page de suivi avec votre numéro de référence.",
+                    'errors'  => ['student_code' => ['Code élève déjà préinscrit pour cette session.']],
                 ], 422);
             }
-        }
 
-        // 4. Capacity check per class if configured
-        if ($period->max_capacity_per_class !== null) {
-            $enrolledCount = User::query()
-                ->where('role', 'student')
-                ->where('degree_id', $classId)
-                ->count();
-            $pendingApps = RegistrationApplication::query()
-                ->where('period_id', $period->id)
-                ->where('requested_class_id', $classId)
-                ->where('status', RegistrationApplication::STATUS_PENDING)
-                ->count();
+            // 3. Whitelist check when pre-authorization is required
+            if ($period->require_pre_authorization) {
+                $entry = EligibleStudentWhitelist::query()
+                    ->where('period_id', $period->id)
+                    ->whereRaw('UPPER(student_code) = ?', [$code])
+                    ->lockForUpdate()
+                    ->first();
 
-            if (($enrolledCount + $pendingApps) >= $period->max_capacity_per_class) {
-                return response()->json([
-                    'message' => "Cette classe a atteint sa capacité maximale d'inscription pour cette session.",
-                    'errors'  => ['requested_class_id' => ['Capacité maximale atteinte pour cette classe.']],
-                ], 422);
-            }
-        }
-
-        // 5. Store uploaded documents strictly in PRIVATE storage (storage/app/private/registrations/{period_id})
-        $storedDocs = [];
-        $files = $request->file('documents', []);
-        $labels = $request->input('document_labels', []);
-        if (is_array($files)) {
-            foreach ($files as $idx => $file) {
-                if (!$file || !$file->isValid()) {
-                    continue;
+                if (
+                    !$entry
+                    || mb_strtolower(trim($entry->last_name)) !== mb_strtolower(trim($data['last_name']))
+                ) {
+                    return response()->json([
+                        'message' => "Accès refusé : votre code élève ou nom de famille ne correspond pas à la liste des élèves pré-autorisés.",
+                    ], 403);
                 }
-                $path = Storage::disk('local')->putFile('registrations/' . $period->id, $file);
-                $storedDocs[] = [
-                    'label'         => trim(strip_tags((string) ($labels[$idx] ?? 'Pièce justificative ' . ($idx + 1)))),
-                    'path'          => $path,
-                    'original_name' => basename((string) $file->getClientOriginalName()),
-                    'mime'          => (string) $file->getMimeType(),
-                    'size'          => (int) $file->getSize(),
-                ];
+
+                if ($entry->is_used) {
+                    return response()->json([
+                        'message' => "Ce code élève a déjà été utilisé.",
+                    ], 409);
+                }
+
+                if ($entry->target_class_id !== null && (int) $entry->target_class_id !== $classId) {
+                    return response()->json([
+                        'message' => "Votre pré-autorisation correspond uniquement à la classe qui vous a été assignée.",
+                        'errors'  => ['requested_class_id' => ['Classe différente de celle pré-autorisée.']],
+                    ], 422);
+                }
             }
-        }
 
-        $application = RegistrationApplication::create([
-            'period_id'          => $period->id,
-            'reference_number'   => RegistrationApplication::generateReferenceNumber($period->academic_year),
-            'student_code'       => $code,
-            'first_name'         => trim(strip_tags($data['first_name'])),
-            'last_name'          => trim(strip_tags($data['last_name'])),
-            'date_of_birth'      => $data['date_of_birth'],
-            'gender'             => $data['gender'],
-            'email'              => strtolower(trim($data['email'])),
-            'phone'              => isset($data['phone']) ? trim($data['phone']) : null,
-            'address'            => isset($data['address']) ? trim(strip_tags($data['address'])) : null,
-            'requested_class_id' => $classId,
-            'parent_first_name'  => trim(strip_tags($data['parent_first_name'])),
-            'parent_last_name'   => trim(strip_tags($data['parent_last_name'])),
-            'parent_email'       => strtolower(trim($data['parent_email'])),
-            'parent_phone'       => trim($data['parent_phone']),
-            'documents'          => $storedDocs,
-            'status'             => RegistrationApplication::STATUS_PENDING,
-        ])->load('requestedClass:id,name');
+            // 4. Capacity check per class (counts pending + test_scheduled + test_passed!)
+            if ($period->max_capacity_per_class !== null) {
+                $enrolledCount = User::query()
+                    ->where('role', 'student')
+                    ->where('degree_id', $classId)
+                    ->count();
+                $activeApps = RegistrationApplication::query()
+                    ->where('period_id', $period->id)
+                    ->where('requested_class_id', $classId)
+                    ->whereIn('status', [
+                        RegistrationApplication::STATUS_PENDING,
+                        RegistrationApplication::STATUS_TEST_SCHEDULED,
+                        RegistrationApplication::STATUS_TEST_PASSED,
+                    ])
+                    ->lockForUpdate()
+                    ->count();
 
-        return response()->json([
-            'message' => 'Votre demande de préinscription a bien été enregistrée ! Conservez votre numéro de suivi pour connaître la date du test d\'admission.',
-            'data'    => [
-                'reference_number' => $application->reference_number,
-                'student_code'     => $application->student_code,
-                'student_name'     => $application->first_name . ' ' . $application->last_name,
-                'requested_class'  => $application->requestedClass?->name,
-                'academic_year'    => $period->academic_year,
-                'status'           => $application->status,
-                'documents_count'  => count($storedDocs),
-                'submitted_at'     => $application->created_at?->toIso8601String(),
-            ],
-        ], 201);
+                if (($enrolledCount + $activeApps) >= $period->max_capacity_per_class) {
+                    return response()->json([
+                        'message' => "Cette classe a atteint sa capacité maximale d'inscription pour cette session.",
+                        'errors'  => ['requested_class_id' => ['Capacité maximale atteinte pour cette classe.']],
+                    ], 422);
+                }
+            }
+
+            // 5. Store uploaded documents strictly in PRIVATE storage (storage/app/private/registrations/{period_id})
+            $storedDocs = [];
+            $files = $request->file('documents', []);
+            $labels = $request->input('document_labels', []);
+            if (is_array($files)) {
+                foreach ($files as $idx => $file) {
+                    if (!$file || !$file->isValid()) {
+                        continue;
+                    }
+                    $path = Storage::disk('local')->putFile('registrations/' . $period->id, $file);
+                    $storedDocs[] = [
+                        'label'         => trim(strip_tags((string) ($labels[$idx] ?? 'Pièce justificative ' . ($idx + 1)))),
+                        'path'          => $path,
+                        'original_name' => basename((string) $file->getClientOriginalName()),
+                        'mime'          => (string) $file->getMimeType(),
+                        'size'          => (int) $file->getSize(),
+                    ];
+                }
+            }
+
+            $application = RegistrationApplication::create([
+                'period_id'          => $period->id,
+                'reference_number'   => RegistrationApplication::generateReferenceNumber($period->academic_year),
+                'student_code'       => $code,
+                'first_name'         => trim(strip_tags($data['first_name'])),
+                'last_name'          => trim(strip_tags($data['last_name'])),
+                'date_of_birth'      => $data['date_of_birth'],
+                'gender'             => $data['gender'],
+                'email'              => strtolower(trim($data['email'])),
+                'phone'              => isset($data['phone']) ? trim($data['phone']) : null,
+                'address'            => isset($data['address']) ? trim(strip_tags($data['address'])) : null,
+                'requested_class_id' => $classId,
+                'parent_first_name'  => trim(strip_tags($data['parent_first_name'])),
+                'parent_last_name'   => trim(strip_tags($data['parent_last_name'])),
+                'parent_email'       => strtolower(trim($data['parent_email'])),
+                'parent_phone'       => trim($data['parent_phone']),
+                'documents'          => $storedDocs,
+                'status'             => RegistrationApplication::STATUS_PENDING,
+            ])->load('requestedClass:id,name');
+
+            return response()->json([
+                'message' => 'Votre demande de préinscription a bien été enregistrée ! Conservez votre numéro de suivi pour connaître la date du test d\'admission.',
+                'data'    => [
+                    'reference_number' => $application->reference_number,
+                    'student_code'     => $application->student_code,
+                    'student_name'     => $application->first_name . ' ' . $application->last_name,
+                    'requested_class'  => $application->requestedClass?->name,
+                    'academic_year'    => $period->academic_year,
+                    'status'           => $application->status,
+                    'documents_count'  => count($storedDocs),
+                    'submitted_at'     => $application->created_at?->toIso8601String(),
+                ],
+            ], 201);
+        });
+
+        return $txResult;
     }
 
     /**
@@ -344,7 +360,6 @@ class PublicRegistrationController extends Controller
                 'test_location'    => $app->test_location,
                 'test_score'       => $app->test_score,
                 'test_passed'      => $app->test_passed,
-                'admin_notes'      => $app->admin_notes,
                 'submitted_at'     => $app->created_at?->toIso8601String(),
                 'reviewed_at'      => $app->reviewed_at?->toIso8601String(),
             ],

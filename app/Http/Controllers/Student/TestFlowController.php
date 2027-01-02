@@ -86,15 +86,56 @@ class TestFlowController extends Controller
         });
     }
 
-    /** Load attempt data (test + questions WITHOUT correct_answer + real remaining timer) */
-    public function getAttempt(Request $request, TestAttempt $attempt)
+    /** Verify attempt ownership, validity (not invalidated by teacher/admin), active test & unlocked assignment */
+    protected function guardAttemptWritable(Request $request, TestAttempt $attempt): ?\Illuminate\Http\JsonResponse
     {
         if ((int) $attempt->student_id !== (int) $request->user()->id) {
             return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
         }
 
+        if (!$attempt->is_valid) {
+            return response()->json([
+                'error'   => 'Attempt invalidated',
+                'message' => "Cette tentative a été invalidée par l'enseignant ou l'administration.",
+            ], 403);
+        }
+
         if ($attempt->completed_at !== null) {
-            return response()->json(['error' => 'Already submitted', 'message' => 'Cette tentative est déjà terminée.'], 409);
+            return response()->json([
+                'error'   => 'Already submitted',
+                'message' => 'Cette tentative est déjà terminée.',
+                'score'   => $attempt->score,
+            ], 409);
+        }
+
+        $test = $attempt->test;
+        if (!$test || !$test->is_active) {
+            return response()->json([
+                'error'   => 'Test inactive',
+                'message' => "Ce test n'est plus actif.",
+            ], 403);
+        }
+
+        $isLocked = TestAssignment::where('test_id', $test->id)
+            ->where('student_id', $attempt->student_id)
+            ->where('is_locked', true)
+            ->exists();
+
+        if ($isLocked) {
+            return response()->json([
+                'error'   => 'Assignment locked',
+                'message' => 'Votre accès à ce test est verrouillé.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    /** Load attempt data (test + questions WITHOUT correct_answer + real remaining timer) */
+    public function getAttempt(Request $request, TestAttempt $attempt)
+    {
+        if ($err = $this->guardAttemptWritable($request, $attempt)) {
+            return $err;
         }
 
         $test = $attempt->test;
@@ -116,12 +157,8 @@ class TestFlowController extends Controller
     /** Save answer for a question */
     public function saveAnswer(Request $request, TestAttempt $attempt)
     {
-        if ((int) $attempt->student_id !== (int) $request->user()->id) {
-            return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
-        }
-
-        if ($attempt->completed_at !== null) {
-            return response()->json(['error' => 'Attempt already submitted', 'message' => 'Tentative déjà soumise.'], 409);
+        if ($err = $this->guardAttemptWritable($request, $attempt)) {
+            return $err;
         }
 
         $test = $attempt->test;
@@ -158,55 +195,52 @@ class TestFlowController extends Controller
         return response()->json(['message' => 'Saved']);
     }
 
-    /** Submit attempt (idempotent, N+1 free grading) */
+    /** Submit attempt (atomic transaction with lockForUpdate, never overrides teacher invalidation) */
     public function submitAttempt(Request $request, TestAttempt $attempt)
     {
-        if ((int) $attempt->student_id !== (int) $request->user()->id) {
-            return response()->json(['error' => 'Not allowed', 'message' => 'Accès interdit.'], 403);
-        }
+        return DB::transaction(function () use ($request, $attempt) {
+            /** @var TestAttempt $lockedAttempt */
+            $lockedAttempt = TestAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
-        if ($attempt->completed_at !== null) {
-            return response()->json([
-                'message' => 'Tentative déjà soumise.',
-                'score'   => $attempt->score,
-            ], 409);
-        }
+            if ($err = $this->guardAttemptWritable($request, $lockedAttempt)) {
+                return $err;
+            }
 
-        $test = $attempt->test;
+            $test = $lockedAttempt->test;
 
-        // Preload all questions once to avoid N+1 inside grading loop
-        $questions = $test->questions()->get()->keyBy('id');
-        $answers = TestAttemptAnswer::where('attempt_id', $attempt->id)->get();
-        $correct = 0;
+            // Preload all questions once to avoid N+1 inside grading loop
+            $questions = $test->questions()->get()->keyBy('id');
+            $answers = TestAttemptAnswer::where('attempt_id', $lockedAttempt->id)->get();
+            $correct = 0;
 
-        foreach ($answers as $a) {
-            $question = $questions->get($a->question_id);
-            if ($question) {
-                $expected = $question->correct_answer;
-                $isCorrect = $expected !== null && (string) $expected === (string) $a->student_answer;
-                if ($isCorrect) {
-                    $correct++;
-                }
-                if ($a->is_correct !== $isCorrect) {
-                    $a->update(['is_correct' => $isCorrect]);
+            foreach ($answers as $a) {
+                $question = $questions->get($a->question_id);
+                if ($question) {
+                    $expected = $question->correct_answer;
+                    $isCorrect = $expected !== null && (string) $expected === (string) $a->student_answer;
+                    if ($isCorrect) {
+                        $correct++;
+                    }
+                    if ($a->is_correct !== $isCorrect) {
+                        $a->update(['is_correct' => $isCorrect]);
+                    }
                 }
             }
-        }
 
-        $totalQuestions = (int) $test->total_questions > 0
-            ? (int) $test->total_questions
-            : max(1, $questions->count());
+            $totalQuestions = (int) $test->total_questions > 0
+                ? (int) $test->total_questions
+                : max(1, $questions->count());
 
-        $gradeValue = (float) ($test->grade_value ?? 20);
-        $score = round(($correct / $totalQuestions) * $gradeValue, 2);
+            $gradeValue = (float) ($test->grade_value ?? 20);
+            $score = round(($correct / $totalQuestions) * $gradeValue, 2);
 
-        $attempt->update([
-            'score'        => $score,
-            'completed_at' => now(),
-            'is_valid'     => true,
-        ]);
+            $lockedAttempt->update([
+                'score'        => $score,
+                'completed_at' => now(),
+            ]);
 
-        return response()->json(['message' => 'Submitted', 'score' => $score]);
+            return response()->json(['message' => 'Submitted', 'score' => $score]);
+        });
     }
 
     /** View result */

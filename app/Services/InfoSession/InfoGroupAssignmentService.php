@@ -46,7 +46,8 @@ class InfoGroupAssignmentService
         $cap = max(1, min($cap, self::DEFAULT_MAX_CAPACITY));
 
         return DB::transaction(function () use ($student, $degreeId, $cap) {
-            $degree = Degree::findOrFail($degreeId);
+            // Lock the Degree row to serialize new group creation per degree under concurrent approvals
+            $degree = Degree::query()->whereKey($degreeId)->lockForUpdate()->firstOrFail();
 
             // Lock all groups of this degree to prevent race conditions exceeding 12 students
             $groups = Group::query()

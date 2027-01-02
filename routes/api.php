@@ -192,7 +192,7 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         Route::get('experiments/{experiment:slug}', [LabExperimentController::class, 'show']);
         Route::get('formula-scan/quota',            [ElabFormulaScanController::class, 'quota']);
         Route::post('formula-scan',                 [ElabFormulaScanController::class, 'scan'])
-            ->middleware('throttle:60,1,elab_formula_scan');
+            ->middleware('throttle:15,1,elab_formula_scan');
     });
 
     /* ------------- Admin / Superadmin Area ------------- */
@@ -291,7 +291,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
             // Scanned paper sheet generation & OMR processing
             Route::get('attendance/weekly-sheet/pdf',  [AttendanceSheetController::class, 'generateWeeklyPdf']);
             Route::get('attendance/weekly-sheet/data', [AttendanceSheetController::class, 'getSheetData']);
-            Route::post('attendance/upload-scan',      [ScanProcessingController::class, 'uploadScan']);
+            Route::post('attendance/upload-scan',      [ScanProcessingController::class, 'uploadScan'])
+                ->middleware('throttle:20,1,attendance_scan');
             Route::post('attendance/confirm-scan',     [ScanProcessingController::class, 'confirmScan']);
 
             // Smart Scan (AI Vision multimodal scanner for Absences, Grades & Teacher Evaluations)
@@ -404,7 +405,8 @@ Route::middleware([EnsureFrontendRequestsAreStateful::class, 'auth:sanctum', 'th
         ->group(function () {
             Route::get('weekly-sheet/pdf',  [AttendanceSheetController::class, 'generateWeeklyPdf']);
             Route::get('weekly-sheet/data', [AttendanceSheetController::class, 'getSheetData']);
-            Route::post('upload-scan',      [ScanProcessingController::class, 'uploadScan']);
+            Route::post('upload-scan',      [ScanProcessingController::class, 'uploadScan'])
+                ->middleware('throttle:20,1,attendance_scan');
             Route::post('confirm-scan',     [ScanProcessingController::class, 'confirmScan']);
         });
 

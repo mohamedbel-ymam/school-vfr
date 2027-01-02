@@ -191,6 +191,11 @@ class AcademyStudentController extends Controller
         $student = $request->user();
         $this->abortUnlessEligible($student);
 
+        $session->loadMissing('track:id,title,slug,language,color,is_active');
+        if (!$session->is_published || !$session->track?->is_active) {
+            return response()->json(['message' => 'Cette séance n\'est pas disponible.'], 403);
+        }
+
         $access = $this->accessService->resolveSessionAccessForStudent($student, $session->id);
         if (!$access['unlocked']) {
             return response()->json([
@@ -408,6 +413,11 @@ class AcademyStudentController extends Controller
         $student = $request->user();
         $this->abortUnlessEligible($student);
 
+        $session->loadMissing('track:id,is_active');
+        if (!$session->is_published || !$session->track?->is_active) {
+            return response()->json(['message' => 'Cette séance n\'est pas disponible.'], 403);
+        }
+
         $access = $this->accessService->resolveSessionAccessForStudent($student, $session->id);
         if (!$access['unlocked']) {
             return response()->json(['message' => 'Cette séance est verrouillée.'], 403);
@@ -444,6 +454,11 @@ class AcademyStudentController extends Controller
         /** @var User $student */
         $student = $request->user();
         $this->abortUnlessEligible($student);
+
+        $task->loadMissing('session.track:id,is_active');
+        if (!$task->is_active || !$task->session?->is_published || !$task->session?->track?->is_active) {
+            return response()->json(['message' => 'Cette quête n\'est pas disponible.'], 403);
+        }
 
         $access = $this->accessService->resolveSessionAccessForStudent($student, (int) $task->academy_session_id);
         if (!$access['unlocked']) {

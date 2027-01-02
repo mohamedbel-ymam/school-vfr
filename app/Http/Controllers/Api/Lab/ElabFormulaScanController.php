@@ -58,13 +58,23 @@ class ElabFormulaScanController extends Controller
             'text_input'   => ['required_if:mode,keyboard', 'nullable', 'string', 'max:500'],
         ]);
 
-        // Enforce 5/day student quota; Teachers & Admins have unlimited access
+        // Enforce 5/day student quota ATOMICALLY before calling Gemini (prevents TOCTOU burst bypass)
         $isUnlimited = $user->isAdminOrSuperAdmin() || $user->isTeacher();
         $cacheKey = $this->quotaCacheKey((int) $user->id);
+        $quotaReserved = false;
 
         if (!$isUnlimited) {
-            $usedToday = (int) Cache::get($cacheKey, 0);
-            if ($usedToday >= self::STUDENT_DAILY_LIMIT) {
+            $lock = Cache::lock("elab_scan_quota_lock:{$user->id}", 5);
+            $quotaReserved = $lock->block(3, function () use ($cacheKey) {
+                $usedToday = (int) Cache::get($cacheKey, 0);
+                if ($usedToday >= self::STUDENT_DAILY_LIMIT) {
+                    return false;
+                }
+                Cache::put($cacheKey, $usedToday + 1, now()->endOfDay());
+                return true;
+            });
+
+            if (!$quotaReserved) {
                 return response()->json([
                     'message' => "Limite quotidienne atteinte (5 scans IA / jour). Tu peux toujours saisir directement ta formule au clavier !",
                     'quota'   => $this->buildQuotaPayload($user),
@@ -81,15 +91,18 @@ class ElabFormulaScanController extends Controller
                 textInput: $validated['text_input'] ?? null,
             );
         } catch (RuntimeException $e) {
+            // Refund reserved slot on scan error so failed reads don't burn daily student quota
+            if ($quotaReserved) {
+                Cache::lock("elab_scan_quota_lock:{$user->id}", 5)->block(3, function () use ($cacheKey) {
+                    $cur = (int) Cache::get($cacheKey, 0);
+                    Cache::put($cacheKey, max(0, $cur - 1), now()->endOfDay());
+                });
+            }
+
             return response()->json([
                 'message' => $e->getMessage(),
                 'quota'   => $this->buildQuotaPayload($user),
             ], 422);
-        }
-
-        if (!$isUnlimited) {
-            $usedToday = (int) Cache::get($cacheKey, 0) + 1;
-            Cache::put($cacheKey, $usedToday, now()->endOfDay());
         }
 
         return response()->json([

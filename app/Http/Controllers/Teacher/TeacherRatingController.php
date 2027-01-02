@@ -53,7 +53,7 @@ class TeacherRatingController extends Controller
         }
 
         $user = $request->user();
-        if (!$user->isAdminOrSuperAdmin() && $student->degree_id !== null && !$user->canAccessDegree((int) $student->degree_id)) {
+        if (!$user->isAdminOrSuperAdmin() && ($student->degree_id === null || !$user->canAccessDegree((int) $student->degree_id))) {
             return response()->json(['message' => 'Cet élève n\'appartient pas à vos classes assignées.'], 403);
         }
 

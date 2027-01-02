@@ -23,11 +23,16 @@ export const MathFormula: React.FC<MathFormulaProps> = ({
         displayMode: block,
         throwOnError: false,
         strict: false,
+        trust: false,
       });
     } catch {
-      return tex;
+      return null;
     }
   }, [tex, block]);
+
+  if (html === null) {
+    return <span className={`inline-block align-middle leading-normal ${className}`}>{tex}</span>;
+  }
 
   return (
     <span

@@ -28,7 +28,7 @@ export function isSafeUrl(url) {
   if (typeof url !== "string") return false;
   const trimmed = url.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")) return true;
   try {
     const parsed = new URL(trimmed, window.location.origin);
     return ["http:", "https:", "mailto:"].includes(parsed.protocol);

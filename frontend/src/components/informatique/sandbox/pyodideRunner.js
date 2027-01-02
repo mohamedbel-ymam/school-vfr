@@ -1,13 +1,25 @@
 /**
- * 100% Client-Side Python Execution Engine via Pyodide (WebAssembly) inside a Web Worker.
+ * 100% Client-Side Python Execution Engine via Pyodide (WebAssembly) inside an
+ * isolated opaque-origin sandboxed iframe (`sandbox="allow-scripts"`, NO `allow-same-origin`).
+ * - Prevents untrusted student Python code (`import js`) from accessing parent origin
+ *   cookies, Sanctum sessions, XSRF-TOKEN, IndexedDB, or authenticated same-origin fetch().
  * - Lazy-loaded ONLY when a user runs Python code.
  * - Zero server execution (no PHP exec/shell_exec).
- * - Automatic 6-second timeout kills infinite loops cleanly via worker.terminate().
+ * - Automatic timeout kills infinite loops cleanly by destroying the sandboxed iframe.
  */
 
 const PYODIDE_INDEX_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.4/full/";
 
-const WORKER_SOURCE = `
+function buildIsolatedPyodideHtml() {
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; worker-src blob:;" />
+</head>
+<body>
+<script>
+const WORKER_SOURCE = \`
 let pyodideReadyPromise = null;
 
 async function getPyodide() {
@@ -25,10 +37,9 @@ self.onmessage = async (event) => {
     let stdout = "";
     let stderr = "";
 
-    pyodide.setStdout({ batched: (msg) => { stdout += msg + "\\n"; } });
-    pyodide.setStderr({ batched: (msg) => { stderr += msg + "\\n"; } });
+    pyodide.setStdout({ batched: (msg) => { stdout += msg + "\\\\n"; } });
+    pyodide.setStderr({ batched: (msg) => { stderr += msg + "\\\\n"; } });
 
-    // Execute user code in an isolated dictionary namespace
     const ns = pyodide.globals.get("dict")();
     let runtimeError = null;
     try {
@@ -80,44 +91,108 @@ self.onmessage = async (event) => {
     });
   }
 };
-`;
+\`;
 
-let activeWorker = null;
-let workerBlobUrl = null;
-let reqSeq = 0;
+let innerWorker = null;
+let blobUrl = null;
 
-function ensureWorker() {
-  if (!activeWorker) {
-    if (!workerBlobUrl) {
-      workerBlobUrl = URL.createObjectURL(
-        new Blob([WORKER_SOURCE], { type: "application/javascript" })
-      );
+function ensureInnerWorker() {
+  if (!innerWorker) {
+    if (!blobUrl) {
+      blobUrl = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "application/javascript" }));
     }
-    activeWorker = new Worker(workerBlobUrl);
+    innerWorker = new Worker(blobUrl);
+    innerWorker.onmessage = (e) => {
+      window.parent.postMessage({ type: "pyodide-result", payload: e.data }, "*");
+    };
   }
-  return activeWorker;
+  return innerWorker;
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const data = event.data || {};
+  if (data.type === "pyodide-exec") {
+    ensureInnerWorker().postMessage({
+      id: data.id,
+      code: String(data.code || ""),
+      tests: Array.isArray(data.tests) ? data.tests : [],
+    });
+  }
+});
+
+window.parent.postMessage({ type: "pyodide-ready" }, "*");
+</script>
+</body>
+</html>`;
+}
+
+let activeFrame = null;
+let frameReadyPromise = null;
+let reqSeq = 0;
+let bootedOnce = false;
+
+function ensureSandboxFrame() {
+  if (activeFrame && frameReadyPromise) {
+    return frameReadyPromise;
+  }
+
+  const iframe = document.createElement("iframe");
+  // Strict opaque origin ("null"): NO allow-same-origin -> zero access to parent cookies/session/DOM
+  iframe.setAttribute("sandbox", "allow-scripts");
+  iframe.setAttribute("referrerpolicy", "no-referrer");
+  iframe.style.display = "none";
+  iframe.srcdoc = buildIsolatedPyodideHtml();
+
+  activeFrame = iframe;
+  frameReadyPromise = new Promise((resolve) => {
+    const onReady = (event) => {
+      if (
+        event.source === iframe.contentWindow &&
+        event.origin === "null" &&
+        event.data?.type === "pyodide-ready"
+      ) {
+        window.removeEventListener("message", onReady);
+        resolve(iframe);
+      }
+    };
+    window.addEventListener("message", onReady);
+    document.body.appendChild(iframe);
+  });
+
+  return frameReadyPromise;
 }
 
 export function resetPythonWorker() {
-  if (activeWorker) {
-    activeWorker.terminate();
-    activeWorker = null;
+  if (activeFrame) {
+    if (activeFrame.parentNode) {
+      activeFrame.parentNode.removeChild(activeFrame);
+    }
+    activeFrame = null;
   }
+  frameReadyPromise = null;
 }
 
 /**
- * Execute Python code client-side in Pyodide WebAssembly Worker.
+ * Execute Python code client-side in an isolated Pyodide WebAssembly sandbox.
  * First run downloads Pyodide (~10MB cached by browser) — give 45s on first boot, 6s thereafter.
+ * Pass `{ ephemeral: true }` when teachers execute untrusted student submissions so the
+ * sandbox is destroyed immediately after execution.
  */
-let bootedOnce = false;
+export function runPythonInSandbox(code, tests = [], options = {}) {
+  const { ephemeral = false } = options || {};
 
-export function runPythonInSandbox(code, tests = []) {
-  return new Promise((resolve) => {
-    const worker = ensureWorker();
+  return new Promise(async (resolve) => {
+    if (ephemeral) {
+      resetPythonWorker();
+    }
+
+    const iframe = await ensureSandboxFrame();
     const id = ++reqSeq;
-    const timeoutMs = bootedOnce ? 6000 : 45000;
+    const timeoutMs = bootedOnce && !ephemeral ? 6000 : 45000;
 
     const timer = setTimeout(() => {
+      window.removeEventListener("message", onMsg);
       resetPythonWorker();
       resolve({
         ok: false,
@@ -125,7 +200,7 @@ export function runPythonInSandbox(code, tests = []) {
         stderr: "",
         error:
           "Temps d'exécution dépassé (boucle infinie probable). L'interpréteur Python a été réinitialisé par sécurité.",
-        testResults: tests.map((t) => ({
+        testResults: (Array.isArray(tests) ? tests : []).map((t) => ({
           label: t.label || "Test",
           passed: false,
           detail: "Temps dépassé",
@@ -133,15 +208,25 @@ export function runPythonInSandbox(code, tests = []) {
       });
     }, timeoutMs);
 
-    const onMsg = (e) => {
-      if (e.data?.id !== id) return;
+    const onMsg = (event) => {
+      if (event.source !== iframe.contentWindow || event.origin !== "null") return;
+      if (event.data?.type !== "pyodide-result") return;
+      const payload = event.data.payload;
+      if (!payload || payload.id !== id) return;
+
       clearTimeout(timer);
-      worker.removeEventListener("message", onMsg);
+      window.removeEventListener("message", onMsg);
       bootedOnce = true;
-      resolve(e.data);
+      if (ephemeral) {
+        resetPythonWorker();
+      }
+      resolve(payload);
     };
 
-    worker.addEventListener("message", onMsg);
-    worker.postMessage({ id, code: String(code || ""), tests });
+    window.addEventListener("message", onMsg);
+    iframe.contentWindow.postMessage(
+      { type: "pyodide-exec", id, code: String(code || ""), tests },
+      "*"
+    );
   });
 }

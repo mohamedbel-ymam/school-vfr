@@ -242,7 +242,8 @@ export default function InformatiqueTeacherPage() {
     try {
       const res = await runPythonInSandbox(
         activeSub.submitted_code.python,
-        reviewExercise?.expected_output_or_tests || []
+        reviewExercise?.expected_output_or_tests || [],
+        { ephemeral: true }
       );
       setPyRunRes(res);
     } finally {

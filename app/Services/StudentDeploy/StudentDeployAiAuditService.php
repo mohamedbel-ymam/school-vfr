@@ -158,8 +158,9 @@ Réponds UNIQUEMENT en JSON strict respectant exactement ce schéma :
 PROMPT;
 
         try {
-            $url = "{$baseUrl}/models/{$model}:generateContent?key={$apiKey}";
+            $url = "{$baseUrl}/models/{$model}:generateContent";
             $response = Http::timeout(25)
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->acceptJson()
                 ->post($url, [
                     'contents' => [[

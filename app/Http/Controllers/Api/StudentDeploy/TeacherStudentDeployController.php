@@ -155,7 +155,9 @@ class TeacherStudentDeployController extends Controller
         $absStaging = realpath(storage_path('app/' . ltrim((string) $deployment->staging_path, '/')));
         $target = $absStaging ? realpath($absStaging . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel)) : false;
 
-        if (!$absStaging || !$target || !str_starts_with($target, $absStaging) || !File::isFile($target)) {
+        $absStagingPrefix = $absStaging ? (rtrim($absStaging, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) : '';
+
+        if (!$absStaging || !$target || !str_starts_with($target, $absStagingPrefix) || !File::isFile($target)) {
             return response()->json(['message' => 'Fichier introuvable dans la version soumise.'], 404);
         }
 
@@ -183,7 +185,9 @@ class TeacherStudentDeployController extends Controller
         $absStaging = realpath(storage_path('app/' . ltrim((string) $deployment->staging_path, '/')));
         $target = $absStaging ? realpath($absStaging . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel)) : false;
 
-        if (!$absStaging || !$target || !str_starts_with($target, $absStaging) || !File::isFile($target)) {
+        $absStagingPrefix = $absStaging ? (rtrim($absStaging, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) : '';
+
+        if (!$absStaging || !$target || !str_starts_with($target, $absStagingPrefix) || !File::isFile($target)) {
             abort(404, 'Ressource introuvable.');
         }
 

@@ -23,6 +23,20 @@ return Application::configure(basePath: dirname(__DIR__))
         // 🚪 Safe unauthenticated redirection for APIs (avoids 500 Route [login] not defined)
         $middleware->redirectGuestsTo(fn ($request) => $request->expectsJson() ? null : '/connexion');
 
+        // 🛡️ Trusted reverse proxies (Nginx / Cloudflare / Render) so IP rate limiters use real client IP
+        $trustedProxies = trim((string) env('TRUSTED_PROXIES', ''));
+        if ($trustedProxies !== '') {
+            $middleware->trustProxies(
+                at: $trustedProxies === '*'
+                    ? '*'
+                    : array_values(array_filter(array_map('trim', explode(',', $trustedProxies)))),
+                headers: \Illuminate\Http\Request::HEADER_X_FORWARDED_FOR
+                    | \Illuminate\Http\Request::HEADER_X_FORWARDED_HOST
+                    | \Illuminate\Http\Request::HEADER_X_FORWARDED_PORT
+                    | \Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO
+            );
+        }
+
         // 🌍 Global CORS
         $middleware->use([
             HandleCors::class,

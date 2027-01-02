@@ -39,4 +39,17 @@ class UpdateInfoLessonRequest extends FormRequest
             'is_published'                           => ['sometimes', 'boolean'],
         ];
     }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($v) {
+            $classId = $this->input('class_id');
+            if ($classId !== null) {
+                $allowed = InformatiqueAccess::teacherClassIds($this->user());
+                if (!empty($allowed) && !in_array((int) $classId, $allowed, true)) {
+                    $v->errors()->add('class_id', "Vous n'êtes pas affecté à cette classe en Informatique.");
+                }
+            }
+        });
+    }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Monitor, Tablet, Smartphone, ShieldCheck } from "lucide-react";
 
 /**
@@ -14,7 +14,7 @@ function buildSandboxedSrcDoc(html, css, tests = [], testReqId = null) {
       ? `<script>
 (function() {
   window.addEventListener("load", function() {
-    var tests = ${JSON.stringify(tests)};
+    var tests = ${JSON.stringify(tests).replace(/</g, "\\u003c")};
     var results = tests.map(function(t) {
       var passed = false;
       var detail = "";
@@ -80,6 +80,7 @@ export default function HtmlCssSandbox({
 }) {
   const [viewport, setViewport] = useState("desktop"); // desktop | tablet | mobile
   const [reqId, setReqId] = useState(null);
+  const iframeRef = useRef(null);
 
   useEffect(() => {
     if (!testTrigger) return;
@@ -89,6 +90,7 @@ export default function HtmlCssSandbox({
   useEffect(() => {
     if (!reqId) return undefined;
     const handler = (event) => {
+      if (event.source !== iframeRef.current?.contentWindow || event.origin !== "null") return;
       if (event.data?.type === "info-html-test-result" && event.data?.requestId === reqId) {
         onTestResults?.(event.data.results || []);
       }
@@ -145,6 +147,7 @@ export default function HtmlCssSandbox({
 
       <div className="flex-1 bg-slate-200/70 dark:bg-slate-900/70 p-3 flex justify-center overflow-auto min-h-[300px]">
         <iframe
+          ref={iframeRef}
           key={reqId || "preview"}
           title="Aperçu HTML/CSS sécurisé"
           sandbox="allow-scripts"

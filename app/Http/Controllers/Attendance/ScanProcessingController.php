@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\AttendanceSession;
 use App\Models\AttendanceStat;
+use App\Models\User;
 use App\Services\Attendance\SheetOmrService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,9 +40,9 @@ class ScanProcessingController extends Controller
         $ext = strtolower($file->extension() ?: 'png');
         $filename = 'scan_' . date('Ymd_His') . '_' . Str::random(12) . '.' . $ext;
 
-        $path = $file->storeAs('attendance_scans', $filename, 'public');
-        $fullPath = Storage::disk('public')->path($path);
-        $publicUrl = asset('storage/' . $path);
+        // Store scanned attendance sheets strictly on PRIVATE local disk (contains minor PII)
+        $path = $file->storeAs('private/attendance_scans', $filename, 'local');
+        $fullPath = Storage::disk('local')->path($path);
 
         $degreeId   = $request->filled('degree_id') ? (int) $request->degree_id : null;
         $weekNumber = $request->filled('week_number') ? (int) $request->week_number : null;
@@ -51,6 +52,25 @@ class ScanProcessingController extends Controller
             try {
                 $decoded = json_decode($request->qr_data, true);
                 if (is_array($decoded)) {
+                    // Verify HMAC signature when present (v2+ signed sheets)
+                    if (isset($decoded['sig']) || (isset($decoded['version']) && (int) $decoded['version'] >= 2)) {
+                        $providedSig = (string) ($decoded['sig'] ?? '');
+                        $unsigned = $decoded;
+                        unset($unsigned['sig']);
+                        $expectedSig = substr(
+                            hash_hmac('sha256', json_encode($unsigned, JSON_UNESCAPED_SLASHES), (string) config('app.key')),
+                            0,
+                            16
+                        );
+                        if ($providedSig === '' || !hash_equals($expectedSig, $providedSig)) {
+                            Storage::disk('local')->delete($path);
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Signature du QR code invalide ou falsifiée.',
+                            ], 422);
+                        }
+                    }
+
                     $degreeId   = $degreeId ?: (isset($decoded['classe_id']) ? (int) $decoded['classe_id'] : null);
                     $weekNumber = $weekNumber ?: (isset($decoded['semaine_num']) ? (int) $decoded['semaine_num'] : null);
                     $year       = $year ?: (isset($decoded['annee']) ? (int) $decoded['annee'] : null);
@@ -66,26 +86,30 @@ class ScanProcessingController extends Controller
                 $degreeId,
                 $weekNumber,
                 $year,
-                $publicUrl
+                null
             );
+
+            // Clean up raw private scan file after OMR analysis completes
+            Storage::disk('local')->delete($path);
 
             return response()->json([
                 'success' => true,
                 'scan'    => [
                     'filename'   => $filename,
-                    'public_url' => $publicUrl,
-                    'path'       => $path,
+                    'public_url' => null,
+                    'path'       => null,
                 ],
                 'data'    => $analysis,
             ]);
         } catch (\Throwable $e) {
+            Storage::disk('local')->delete($path);
             Log::warning('Attendance scan analysis failed', ['error' => $e->getMessage()]);
 
             return response()->json([
                 'success' => false,
                 'message' => "Erreur lors de l'analyse de l'image. Vérifiez le format et la résolution du scan.",
                 'scan'    => [
-                    'public_url' => $publicUrl,
+                    'public_url' => null,
                 ],
             ], 422);
         }
@@ -110,7 +134,15 @@ class ScanProcessingController extends Controller
         $now = now();
 
         $sessionIds = collect($validated['records'])->pluck('session_id')->unique()->all();
-        $sessions = AttendanceSession::whereIn('id', $sessionIds)->get(['id', 'session_date'])->keyBy('id');
+        $sessions = AttendanceSession::whereIn('id', $sessionIds)->get(['id', 'degree_id', 'session_date'])->keyBy('id');
+
+        // Verify every referenced user is actually a student belonging to the session's degree
+        $studentIds = collect($validated['records'])->pluck('student_id')->map(fn ($id) => (int) $id)->unique()->all();
+        $studentsById = User::query()
+            ->whereIn('id', $studentIds)
+            ->with('roles:id,name')
+            ->get(['id', 'role', 'degree_id'])
+            ->keyBy('id');
 
         $rowsToUpsert = [];
         $affectedStudentIds = [];
@@ -122,6 +154,18 @@ class ScanProcessingController extends Controller
             }
 
             $studentId = (int) $item['student_id'];
+            $student = $studentsById->get($studentId);
+            if (
+                !$student
+                || !$student->isStudent()
+                || ($session->degree_id !== null && (int) $student->degree_id !== (int) $session->degree_id)
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "L'utilisateur #{$studentId} n'est pas un élève valide de la classe de la séance #{$session->id}.",
+                ], 422);
+            }
+
             $affectedStudentIds[$studentId] = true;
 
             $rawStatus = strtolower(trim($item['status']));
